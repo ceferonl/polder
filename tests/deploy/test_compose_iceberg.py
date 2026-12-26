@@ -78,7 +78,7 @@ def _own_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def render(tmp_path: Path, env: dict[str, str]) -> Services:
-    """Return the services of the whole stack, with every overlay of the Beelink."""
+    """Return the services of the whole stack, with every overlay of the demo-host."""
     return render_project(tmp_path, {**PLATFORM_REQUIRED_ENV, **env}, files=tuple(demo_host_files()))["services"]
 
 

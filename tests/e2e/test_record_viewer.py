@@ -264,7 +264,7 @@ def test_failed_delete_keeps_old_file(tmp_path: Path) -> None:
 def test_secrets_folder_is_a_setting(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, setting: str | None, folder: str
 ) -> None:
-    """The login file goes to the folder of `SRDP_SECRETS_DIR`, or else to the folder of the Beelink."""
+    """The login file goes to the folder of `SRDP_SECRETS_DIR`, or else to the folder of the demo-host."""
     token_file = tmp_path / "admin.pat"
     token_file.write_text("synthetic")
     ensure = create_autospec(ensure_viewer)

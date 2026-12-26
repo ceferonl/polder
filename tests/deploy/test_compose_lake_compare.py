@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Render the Beelink stack with the comparison overlay and check who reaches Lakekeeper and what `parity` gets."""
+"""Render the demo-host stack with the comparison overlay and check who reaches Lakekeeper and what `parity` gets."""
 
 import json
 import re
@@ -58,7 +58,7 @@ def _own_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def render(tmp_path: Path, *profiles: str, **env: str) -> Services:
-    """Return the services of the Beelink stack with the overlay loaded last."""
+    """Return the services of the demo-host stack with the overlay loaded last."""
     files = (*demo_host_files(), OVERLAY_FILE)
     return render_project(tmp_path, {**COMPARE_ENV, **env}, *profiles, files=files)["services"]
 

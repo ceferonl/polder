@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Check the Beelink Compose override: Traefik binds only to SRDP_BIND_ADDRESS, loopback by default."""
+"""Check the demo-host Compose override: Traefik binds only to SRDP_BIND_ADDRESS, loopback by default."""
 
 import os
 import shutil
@@ -30,7 +30,7 @@ RECIPES = (
     "_beelink-down",
     "_beelink-fail-orphaned-runs",
 )
-# The overlays between the development override and the Beelink override, in load order.
+# The overlays between the development override and the demo-host override, in load order.
 LAKEHOUSE_OVERLAYS = ("platform", "hr")
 OVERLAYS = (*LAKEHOUSE_OVERLAYS, "integration", "hr-integration", "demo-host-integration")
 PROFILE_OVERLAYS = {"integratie": OVERLAYS, "lakehouse": LAKEHOUSE_OVERLAYS}
@@ -71,7 +71,7 @@ PLATFORM_REQUIRED_ENV = {
 
 
 def demo_host_files(profile: str = "integratie") -> list[Path]:
-    """Return the Compose files that the Beelink recipes load for a stack profile, in order."""
+    """Return the Compose files that the demo-host recipes load for a stack profile, in order."""
     overlays = [DOCKER_DIR / f"docker-compose.{name}.yml" for name in PROFILE_OVERLAYS[profile]]
     return [COMPOSE_FILE, DEV_OVERRIDE_FILE, *overlays, DEMO_HOST_FILE]
 
@@ -99,18 +99,18 @@ def mapping_value(node: yaml.Node, key: str) -> yaml.Node:
 
 
 def traefik_ports() -> yaml.Node:
-    """Return the YAML node of the Traefik ports in the Beelink override, with its tag."""
+    """Return the YAML node of the Traefik ports in the demo-host override, with its tag."""
     services = mapping_value(yaml.compose(DEMO_HOST_FILE.read_text()), "services")
     return mapping_value(mapping_value(services, "traefik"), "ports")
 
 
 def test_demo_host_ports_replace_the_base_list() -> None:
-    """The Traefik ports in the Beelink override carry the Compose tag !override."""
+    """The Traefik ports in the demo-host override carry the Compose tag !override."""
     assert traefik_ports().tag == "!override"
 
 
 def test_demo_host_ports_use_srdp_bind_address() -> None:
-    """Every Traefik port in the Beelink override starts with SRDP_BIND_ADDRESS."""
+    """Every Traefik port in the demo-host override starts with SRDP_BIND_ADDRESS."""
     ports = [item.value for item in traefik_ports().value]
     assert ports
     assert all(port.startswith(BIND_PREFIX) for port in ports), ports
@@ -118,7 +118,7 @@ def test_demo_host_ports_use_srdp_bind_address() -> None:
 
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 def test_demo_host_stack_publishes_only_loopback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every port the Beelink file list publishes binds 127.0.0.1, and Traefik publishes only 80 and 443."""
+    """Every port the demo-host file list publishes binds 127.0.0.1, and Traefik publishes only 80 and 443."""
     monkeypatch.delenv("SRDP_BIND_ADDRESS", raising=False)
     for name in PLATFORM_REQUIRED_ENV:
         monkeypatch.delenv(name, raising=False)
@@ -134,7 +134,7 @@ def test_demo_host_stack_publishes_only_loopback(tmp_path: Path, monkeypatch: py
 
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 def test_demo_host_gateway_has_no_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Beelink file list publishes no port of the Gravitee gateway, so only Traefik reaches it."""
+    """The demo-host file list publishes no port of the Gravitee gateway, so only Traefik reaches it."""
     for name in PLATFORM_REQUIRED_ENV:
         monkeypatch.delenv(name, raising=False)
     services = render_project(tmp_path, PLATFORM_REQUIRED_ENV, files=tuple(demo_host_files()))["services"]
@@ -152,7 +152,7 @@ def test_demo_host_recipes_load_files_in_order() -> None:
 
 @pytest.mark.skipif(JUST is None, reason="needs just")
 def test_demo_host_set_has_every_overlay() -> None:
-    """The Beelink set loads the platform, HR and integration overlays, with the Beelink override last."""
+    """The demo-host set loads the platform, HR and integration overlays, with the demo-host override last."""
     files = run_just("--evaluate", "demo_host_compose_files").stdout.strip().split(":")
     assert {f"docker-compose.{name}.yml" for name in OVERLAYS} <= set(files)
     assert files[-1] == "docker-compose.demo-host.yml"
@@ -161,7 +161,7 @@ def test_demo_host_set_has_every_overlay() -> None:
 @pytest.mark.skipif(JUST is None, reason="needs just")
 @pytest.mark.parametrize("profile", ["integratie", "lakehouse"])
 def test_profile_selects_demo_host_files(profile: str) -> None:
-    """SRDP_STACK_PROFILE selects the file list of the Beelink recipes."""
+    """SRDP_STACK_PROFILE selects the file list of the demo-host recipes."""
     files = run_just("--evaluate", "demo_host_compose_files", profile=profile).stdout.strip().split(":")
     assert files == [path.name for path in demo_host_files(profile)]
 
@@ -211,7 +211,7 @@ def test_recipe_sets_login_public_host(recipe: str) -> None:
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 @pytest.mark.parametrize("profiles", PROFILES)
 def test_demo_host_tmpfs_has_no_uid_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profiles: str) -> None:
-    """No tmpfs of the Beelink stack sets uid= or gid=, which rootless Podman rejects."""
+    """No tmpfs of the demo-host stack sets uid= or gid=, which rootless Podman rejects."""
     for name in PLATFORM_REQUIRED_ENV:
         monkeypatch.delenv(name, raising=False)
     env = {**PLATFORM_REQUIRED_ENV, "COMPOSE_PROFILES": profiles}
@@ -228,7 +228,7 @@ def test_demo_host_tmpfs_has_no_uid_options(tmp_path: Path, monkeypatch: pytest.
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 @pytest.mark.parametrize("profiles", PROFILES)
 def test_demo_host_bind_mounts_have_selinux_z(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profiles: str) -> None:
-    """Every bind mount of the Beelink stack carries the shared SELinux label z, except a host path of a service with label=disable."""
+    """Every bind mount of the demo-host stack carries the shared SELinux label z, except a host path of a service with label=disable."""
     for name in PLATFORM_REQUIRED_ENV:
         monkeypatch.delenv(name, raising=False)
     env = {**PLATFORM_REQUIRED_ENV, "COMPOSE_PROFILES": profiles}
@@ -264,7 +264,7 @@ def test_demo_host_traefik_binds_low_ports(tmp_path: Path, monkeypatch: pytest.M
 
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 def test_demo_host_services_skip_srdp_uid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No Beelink service runs as SRDP_UID or SRDP_GID, which rootless Podman maps to a sub-uid."""
+    """No demo-host service runs as SRDP_UID or SRDP_GID, which rootless Podman maps to a sub-uid."""
     uid_env = {"SRDP_UID": "4242", "SRDP_GID": "4243"}
     for name in (*PLATFORM_REQUIRED_ENV, *uid_env):
         monkeypatch.delenv(name, raising=False)
@@ -319,7 +319,7 @@ def test_demo_host_run_sets_compose_file() -> None:
 
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 def test_demo_host_runs_monitoring(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Beelink file list renders every monitoring service without a profile flag, one Prometheus and one Grafana."""
+    """The demo-host file list renders every monitoring service without a profile flag, one Prometheus and one Grafana."""
     for name in PLATFORM_REQUIRED_ENV:
         monkeypatch.delenv(name, raising=False)
     services = render_project(tmp_path, PLATFORM_REQUIRED_ENV, files=tuple(demo_host_files()))["services"]
@@ -331,7 +331,7 @@ def test_demo_host_runs_monitoring(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 def test_demo_host_proxy_uses_podman_socket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """On the Beelink only the socket proxy mounts the Podman socket, and Alloy runs as its image user."""
+    """On the demo-host only the socket proxy mounts the Podman socket, and Alloy runs as its image user."""
     for name in PLATFORM_REQUIRED_ENV:
         monkeypatch.delenv(name, raising=False)
     services = render_project(tmp_path, PLATFORM_REQUIRED_ENV, files=tuple(demo_host_files()))["services"]

@@ -246,7 +246,7 @@ def test_sections_in_order() -> None:
 
 
 def test_placeholders_listed() -> None:
-    """The first table lists every placeholder with a Beelink value."""
+    """The first table lists every placeholder with a demo-host value."""
     rows = _table_rows(_section("Invulpunten"))
     assert [row[0].strip("`") for row in rows] == list(PLACEHOLDERS)
     assert all(row[1] for row in rows)
@@ -493,10 +493,10 @@ def test_one_sentence_per_line() -> None:
 
 
 def test_two_moments_cover_all_steps() -> None:
-    """Both moments run all steps, on the Beelink."""
+    """Both moments run all steps, on the demo-host."""
     rows = {r[0]: r[1:] for r in _table_rows(_subsection("Formulier voor de uitkomst", "Twee momenten"))}
     assert all(cell.startswith("Alle stappen") for cell in rows["Inhoud"])
-    assert rows["Omgeving"] == ["Beelink", "Beelink"]
+    assert rows["Omgeving"] == ["Demo-host", "Demo-host"]
 
 
 def test_outcome_rules() -> None:
@@ -583,7 +583,7 @@ def test_qlik_cleanup_in_reset() -> None:
     """RS-4 removes every part in the Qlik tenant and reports on #414."""
     row = next(r for r in _table_rows(_section("Reset")) if r[0] == "RS-4")
     assert "#414" in row[2]
-    for part in ("`cubetest`", "`cubedirect`", "`cube_gateway`", "`beelink`", "`spike317`"):
+    for part in ("`cubetest`", "`cubedirect`", "`cube_gateway`", "`QLIK_GATEWAY`", "`spike317`"):
         assert part in _section("Reset"), part
 
 

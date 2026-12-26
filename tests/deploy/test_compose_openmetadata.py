@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Check the openmetadata Compose profile, its Traefik routing and its Beelink settings."""
+"""Check the openmetadata Compose profile, its Traefik routing and its demo-host settings."""
 
 from pathlib import Path
 from typing import Any
@@ -41,7 +41,7 @@ def om_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, An
 
 @pytest.fixture
 def demo_host_om_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """The Beelink stack rendered with the openmetadata profile."""
+    """The demo-host stack rendered with the openmetadata profile."""
     clear_env(monkeypatch)
     return render_project(tmp_path, PLATFORM_REQUIRED_ENV, PROFILE, files=tuple(demo_host_files()))["services"]
 
@@ -117,14 +117,14 @@ def test_dagster_code_hr_gets_om_variables(om_services: dict[str, Any]) -> None:
 
 @needs_docker
 def test_demo_host_om_mounts_have_z(demo_host_om_services: dict[str, Any]) -> None:
-    """Every bind mount of the Beelink stack with the profile carries the SELinux label z."""
+    """Every bind mount of the demo-host stack with the profile carries the SELinux label z."""
     unlabelled = unlabelled_mounts(demo_host_om_services)
     assert not unlabelled, unlabelled
 
 
 @needs_docker
 def test_demo_host_om_tmpfs_has_no_uid(demo_host_om_services: dict[str, Any]) -> None:
-    """No tmpfs of the Beelink stack with the profile sets uid= or gid=."""
+    """No tmpfs of the demo-host stack with the profile sets uid= or gid=."""
     rejected = sorted(
         f"{name}: {mount}"
         for name, service in demo_host_om_services.items()
@@ -136,7 +136,7 @@ def test_demo_host_om_tmpfs_has_no_uid(demo_host_om_services: dict[str, Any]) ->
 
 @needs_docker
 def test_demo_host_om_skips_srdp_uid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No service of the Beelink stack with the profile runs as SRDP_UID or SRDP_GID."""
+    """No service of the demo-host stack with the profile runs as SRDP_UID or SRDP_GID."""
     uid_env = {"SRDP_UID": "4242", "SRDP_GID": "4243"}
     clear_env(monkeypatch, *uid_env)
     services = render_project(tmp_path, {**PLATFORM_REQUIRED_ENV, **uid_env}, PROFILE, files=tuple(demo_host_files()))[
@@ -151,7 +151,7 @@ def test_demo_host_om_skips_srdp_uid(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def test_traefik_mounts_om_routing() -> None:
-    """The platform overlay mounts the routing file, and the Beelink file mounts it with the label z."""
+    """The platform overlay mounts the routing file, and the demo-host file mounts it with the label z."""
     assert ROUTING_MOUNT in platform_services()["traefik"]["volumes"]
     # ComposeLoader subclasses SafeLoader and only adds the two Compose merge tags.
     demo_host_traefik = yaml.load(DEMO_HOST_FILE.read_text(), Loader=ComposeLoader)["services"]["traefik"]  # noqa: S506

@@ -49,7 +49,7 @@ Start de stack van pad D lokaal met `just integration-up -d`.
 
 Om alles sinds de start te lezen, draai `just hr-contract-events dump`.
 
-## De demo op de Beelink draaien
+## De demo op de demo-host draaien
 
 Start eerst de gedeelde stack.
 
@@ -66,7 +66,7 @@ just beelink-run soap-send xsd-invalid
 just beelink-run hr-contract-events dump
 ```
 
-Gebruik op de Beelink altijd `dump`.
+Gebruik op de demo-host altijd `dump`.
 Zonder `dump` blijft het recept lopen en houdt het de lock van de stack vast.
 Elk volgend `beelink-run`-recept wacht dan tot je het stopt.
 
@@ -116,7 +116,7 @@ Dit toont dat `camel` de afzender een fout geeft als de broker uitvalt.
 
 Een wijziging van een wachtwoord voor de keystore of de truststore past de bestaande sleutels niet aan.
 De volumes `srdp-soap-sender-keys` en `srdp-soap-camel-trust` houden de oude bestanden.
-Er is geen Beelink-recept dat deze volumes verwijdert.
+Er is geen demo-host-recept dat deze volumes verwijdert.
 Vraag de eigenaar van de stack om ze te verwijderen en de stack opnieuw te starten.
 
 ## Keuzes voor de koppeling

@@ -1,8 +1,8 @@
-# Runbook voor de SRDP-compose op de Beelink
+# Runbook voor de SRDP-compose op de demo-host
 
-Deze pagina beschrijft hoe de demo-stack op de Beelink start, draait en stopt.
+Deze pagina beschrijft hoe de demo-stack op de demo-host start, draait en stopt.
 De stack draait onder rootless Podman van de gebruiker die de eigenaar-clone bezit.
-De eigenaar-clone is `~/repositories/polder-stack`.
+Het commando `just --evaluate stack_owner` toont het pad van de eigenaar-clone.
 De variabele `SRDP_STACK_OWNER` overschrijft dat pad.
 De Docker CLI met de Compose-plugin praat via `DOCKER_HOST` met de Podman-socket van die gebruiker.
 Traefik bindt alleen op `SRDP_BIND_ADDRESS`, standaard `127.0.0.1`, op poort 80 en 443.
@@ -11,8 +11,8 @@ De Mac bereikt de stack via een SSH-tunnel.
 ## Hostvoorwaarden
 
 Doe deze stappen één keer.
-De Beelink draait Fedora met SELinux in de modus enforcing.
-De Beelink-overrides geven elke bind-mount het label `z`, dus SELinux vraagt geen eigen stap.
+De demo-host draait Fedora met SELinux in de modus enforcing.
+De demo-host-overrides geven elke bind-mount het label `z`, dus SELinux vraagt geen eigen stap.
 
 1. Laat gebruikers vanaf poort 80 binden, met een bestand in `/etc/sysctl.d/`.
 
@@ -55,7 +55,7 @@ Het eenmalig overzetten van de stack die nu draait, staat in issue #84.
 1. Clone de repo vanuit een bestaande checkout naar de map van de eigenaar.
 
    ```bash
-   git clone "$(git remote get-url origin)" "${SRDP_STACK_OWNER:-$HOME/repositories/polder-stack}"
+   git clone "$(git remote get-url origin)" "$(just --evaluate stack_owner)"
    ```
 
 2. Verplaats `deploy/docker/.env`, `deploy/docker/certs/`, `deploy/docker/login-client.pat` en `deploy/zitadel-admin/` uit de oude checkout naar dezelfde paden in de eigenaar-clone.
@@ -134,7 +134,7 @@ Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
 
 ## Pad D: CDC met Debezium
 
-De Beelink-stack laadt standaard `docker-compose.integration.yml` en `docker-compose.hr-integration.yml` na de platform-overlay en de HR-overlay.
+De demo-host-stack laadt standaard `docker-compose.integration.yml` en `docker-compose.hr-integration.yml` na de platform-overlay en de HR-overlay.
 De eerste bevat naast Gravitee ook `srdp-kafka`, `srdp-kafka-init`, `srdp-gold-event-listener` en `srdp-kafka-connect`.
 De tweede bevat `srdp-hr-source-cdc-init`.
 Het bestand `docker-compose.demo-host-integration.yml` geeft de bind-mounts van deze laag het label `z`.
@@ -269,7 +269,7 @@ Het leest ook gestopte containers, zoals de init-containers.
 Alloy vervangt `code`, `state` en de waarde van `password=` door `<redacted>` voordat een regel naar Loki gaat.
 `docker logs` toont de regel nog volledig.
 Alloy heeft geen containersocket en leest de logs via `tcp://socket-proxy:2375`.
-De Beelink-override koppelt de rootless Podman-socket alleen aan `socket-proxy`.
+De demo-host-override koppelt de rootless Podman-socket alleen aan `socket-proxy`.
 De proxy draait met `user: "65532:0"`, en groep 0 is de groep van de eigenaar van de socket.
 Node-exporter en `socket-proxy` hebben `label=disable`.
 De Podman-socket en de host-root `/` van node-exporter zijn zonder `z` gekoppeld.
@@ -313,7 +313,7 @@ De proxy logt die 503 niet en de container blijft `Up`.
 
 ### Meting van de socket-proxy
 
-De meting is van 2026-12-24, op de Beelink met Podman 5.8.4.
+De meting is van 2026-12-24, op de demo-host met Podman 5.8.4.
 De stack ging van commit `7abfee0` naar commit `15db1d1`.
 Een eerdere uitrol op dezelfde dag ging van `293a6e8`, zonder socket-proxy, naar `7abfee0`.
 Beide uitrollen waren een upgrade van een draaiende stack.
@@ -355,7 +355,7 @@ Alloy gaf een minuut na de start één waarschuwing, `could not transfer logs`.
 
 ### Meting van het eigen netwerk
 
-De meting is van 2026-12-25, op de Beelink met Podman 5.8.4.
+De meting is van 2026-12-25, op de demo-host met Podman 5.8.4.
 De stack ging van commit `6c9bdef` naar commit `9e6e3504`.
 De uitrol eindigde om 02:08:38 UTC met exitcode 0.
 De oude stack had geen `srdp-socket-proxy`, niet in Compose en niet als container.
@@ -427,7 +427,7 @@ De eigen login van Grafana staat uit, dus het wachtwoord opent geen sessie.
 ### Gemeten geheugen
 
 Deze metingen komen uit de tijd dat de overlay van pad D nog een eigen Prometheus en Grafana had, met de limieten van toen.
-De meting is van 2026-12-23, op de Beelink.
+De meting is van 2026-12-23, op de demo-host.
 De stack ging van commit `e83a798` naar commit `c1eeaf4`, als upgrade van een draaiende stack.
 De versies zijn Gravitee 4.14.17, Prometheus 3.17.0 en Grafana 13.4.0.
 De getallen komen uit `docker stats --no-stream`, na verkeer op beide API-versies.
@@ -445,14 +445,14 @@ De cgroup van Grafana bereikte de limiet 430 keer, zonder dat de kernel Grafana 
 
 Daarom heeft Grafana nu een limiet van 384m, met `GOMEMLIMIT` op 300MiB.
 Grafana slaat ook alerting, de nieuwsfeed, de preinstall van plugins en de check op plugin-updates over.
-De nieuwe limiet is gemeten op 2026-12-23 in een losse testcontainer op de Beelink, met dezelfde image, provisioning en instellingen.
+De nieuwe limiet is gemeten op 2026-12-23 in een losse testcontainer op de demo-host, met dezelfde image, provisioning en instellingen.
 Na drie keer laden van het dashboard toonde `docker stats` 270,4 MiB, dat is 70 procent van 384m.
 De cgroup had 257 MiB anoniem geheugen en 45 MiB bestandscache, bereikte de limiet niet en gebruikte geen swap.
 Met dezelfde instellingen en een limiet van 256m was `memory.current` 252 MiB, met 37 MiB swap en 15 keer de limiet.
 
 #### Gemeten op de stack met de limiet van 384m
 
-De meting is van 2026-12-23, op de Beelink met Podman 5.8.4.
+De meting is van 2026-12-23, op de demo-host met Podman 5.8.4.
 De stack ging van commit `eeabeed` naar commit `faa3a4c`, als upgrade van een draaiende stack met `just beelink-up 9`.
 Het volume `srdp-grafana-data` bleef bestaan.
 De versies zijn Gravitee 4.14.17, Prometheus 3.17.0 en Grafana 13.4.0.
@@ -490,7 +490,7 @@ docker run --rm --network srdp-monitoring docker.io/curlimages/curl@sha256:7e445
 
 #### Gemeten geheugen van uc3-camel
 
-De meting is van 2026-12-23, op de Beelink met Podman, als upgrade van een draaiende stack naar commit `dcf771b`.
+De meting is van 2026-12-23, op de demo-host met Podman, als upgrade van een draaiende stack naar commit `dcf771b`.
 De getallen komen uit `docker stats --no-stream`, na een geslaagde en een mislukte levering.
 
 | Container | Geheugen | Limiet |
@@ -531,8 +531,8 @@ De demo staat in `docs/demo/kafka-events.md`.
 
 ## Testset voor een cloudrun
 
-De testset van `docs/demo/testset-cloudrun.md` draait ook op de Beelink.
-De Beelink gebruikt een mkcert-certificaat, dus geef het CA-bestand mee.
+De testset van `docs/demo/testset-cloudrun.md` draait ook op de demo-host.
+De demo-host gebruikt een mkcert-certificaat, dus geef het CA-bestand mee.
 De set wist de demodata.
 Het profiel `lakehouse` draait op beide standen van de stack.
 Het profiel `integratie` vraagt een stack met de integratielaag.
@@ -672,7 +672,7 @@ Het recept draait `scripts/orphaned_runs.py` in de container `dagster-daemon` (#
 Elke sessie mag dat altijd doen.
 
 De recepten `platform-up` en `platform-down` weigeren zolang de map van de eigenaar bestaat.
-Gebruik op de Beelink altijd de `beelink-*`-recepten.
+Gebruik op de demo-host altijd de `beelink-*`-recepten.
 
 Een maintainer of een agent kan een vastgelopen lease wissen.
 Controleer eerst dat de sessie van de houder niet meer draait.
@@ -684,7 +684,7 @@ Het demoscript doorloopt stap 0 tot en met 5 tegen de live stack.
 Stap 6 draait alleen in pad D en voert `cdc-update` en `cdc-delete` uit, met een run na elk commando.
 In pad D wacht het script na elk seed-commando maximaal 60 seconden op de CDC-topics.
 Het draait twee keer achter elkaar.
-Draai het op de Beelink zo.
+Draai het op de demo-host zo.
 
 ```bash
 just beelink-up
@@ -693,10 +693,10 @@ just beelink-run platform-demo
 
 Elke run begint met `seed reset` en wist dus de demodata.
 Het script pauzeert alleen `chain_schedule` tijdens de run.
-Draai `just platform-demo` niet rechtstreeks op de Beelink, want dat omzeilt de lease.
+Draai `just platform-demo` niet rechtstreeks op de demo-host, want dat omzeilt de lease.
 Het script heeft het secretbestand `~/.config/platform/zitadel-service-accounts.secrets` nodig (#64).
 `just beelink-zitadel` maakt dit bestand aan.
-Het bestand moet bestaan in de thuismap van de Beelink-gebruiker die `beelink-run` draait.
+Het bestand moet bestaan in de thuismap van de demo-host-gebruiker die `beelink-run` draait.
 De Entra-login is een handmatige test (#28).
 Draai op de Mac `just platform-demo`.
 
@@ -755,7 +755,7 @@ Geeft een stap exitcode 75, rond dan eerst ander werk af en probeer de stap opni
 4. Toon de profielen die al aanstaan.
 
    ```bash
-   sed -n 's/^COMPOSE_PROFILES=//p' "${SRDP_STACK_OWNER:-$HOME/repositories/polder-stack}/deploy/docker/.env"
+   sed -n 's/^COMPOSE_PROFILES=//p' "$(just --evaluate stack_owner)/deploy/docker/.env"
    ```
 
 5. Pauzeer de schedule en wacht op de laatste run, zoals in [De keten met de hand draaien](#de-keten-met-de-hand-draaien).
@@ -886,7 +886,7 @@ Geen commando in dit runbook toont die eerdere start.
 Weet je het niet zeker, doe dan eerst stap 1 tot en met 7 van die sectie en ga terug met [Terug naar DuckLake](#terug-naar-ducklake).
 
 De melding van zo'n mislukte start en de oorzaak staan onder [Lakekeeper is bootstrapped by another identity](../07-troubleshooting.md#lakekeeper-is-bootstrapped-by-another-identity).
-De herstelstappen daar gelden niet voor de Beelink, en voor de Beelink bestaat geen getest herstel.
+De herstelstappen daar gelden niet voor de demo-host, en voor de demo-host bestaat geen getest herstel.
 
 De vergelijking heeft het standaardprofiel `integratie` nodig, omdat de route over de CDC-topics Kafka leest.
 Draai `unset SRDP_STACK_PROFILE` en laat de variabele voor elke stap leeg.
@@ -949,8 +949,8 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
 
 ## De stack openen vanaf de Mac
 
-1. Kopieer alleen `rootCA.pem` uit de map die `mkcert -CAROOT` op de Beelink toont naar een eigen map op de Mac.
-   De CA-sleutel `rootCA-key.pem` blijft op de Beelink.
+1. Kopieer alleen `rootCA.pem` uit de map die `mkcert -CAROOT` op de demo-host toont naar een eigen map op de Mac.
+   De CA-sleutel `rootCA-key.pem` blijft op de demo-host.
 2. Vertrouw de CA op de Mac.
 
    ```bash
@@ -958,7 +958,7 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
    ```
 
    De Mac vertrouwt nu elk certificaat dat deze CA tekent, voor elk domein.
-   De CA-sleutel blijft daarom op de Beelink.
+   De CA-sleutel blijft daarom op de demo-host.
    Maak dit ongedaan als de demo eindigt.
 
    ```bash
@@ -966,15 +966,17 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
    ```
 
 3. Open de tunnel.
+   Zet eerst je eigen SSH-alias onder `DEMO_HOST_SSH_ALIAS` in `~/.config/platform/demo-host.conf`.
+   Laad dat bestand in dezelfde shell en open daarna de tunnel.
 
    ```bash
-   sudo ssh -F "$HOME/.ssh/config" -N -L 127.0.0.1:443:127.0.0.1:443 <beelink>
+   . ~/.config/platform/demo-host.conf
+   sudo ssh -F "$HOME/.ssh/config" -N -L 127.0.0.1:443:127.0.0.1:443 "${DEMO_HOST_SSH_ALIAS:?}"
    ```
 
-   Vervang `<beelink>` door je eigen SSH-alias.
    Je hebt `sudo` nodig, omdat macOS alleen root poort 443 op loopback laat binden.
    Onder `sudo` wijst `~` in de SSH-config naar de home van root.
-   Geef daarom je sleutel mee, bijvoorbeeld `sudo ssh -F "$HOME/.ssh/config" -i "$HOME/.ssh/<sleutel>" -N -L 127.0.0.1:443:127.0.0.1:443 <beelink>`.
+   Geef daarom je sleutel mee, bijvoorbeeld `sudo ssh -F "$HOME/.ssh/config" -i "$HOME/.ssh/<sleutel>" -N -L 127.0.0.1:443:127.0.0.1:443 "${DEMO_HOST_SSH_ALIAS:?}"`.
    Dat is de betrouwbare route, want dit runbook toetst niet of `sudo` `SSH_AUTH_SOCK` behoudt.
    Bind de tunnel nooit aan `0.0.0.0` en gebruik nooit `-g`, want dan staat de stack open op het netwerk.
 4. Open `https://dagster.<domein>` in de browser en log in via Zitadel.

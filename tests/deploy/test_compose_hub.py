@@ -60,14 +60,14 @@ def test_openmetadata_profile_adds_catalog(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_integration_layer_adds_the_portal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Beelink stack with the integration layer shows grafana and the portal."""
+    """The demo-host stack with the integration layer shows grafana and the portal."""
     environment = hub_environment(tmp_path, PLATFORM_REQUIRED_ENV, tuple(demo_host_files("integratie")))
 
     assert hub_active(environment, monkeypatch) == BASE | {"grafana", "portal"}
 
 
 def test_lakehouse_has_no_portal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Beelink lakehouse stack shows grafana and no portal."""
+    """The demo-host lakehouse stack shows grafana and no portal."""
     environment = hub_environment(tmp_path, PLATFORM_REQUIRED_ENV, tuple(demo_host_files("lakehouse")))
 
     assert hub_active(environment, monkeypatch) == BASE | {"grafana"}

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Spike #249: Unity Catalog OSS as catalog with DuckDB, deltalake and PyIceberg on S3 without STS.
-# A separate Compose project: it never touches the shared SRDP stack or the Beelink stack.
+# A separate Compose project: it never touches the shared SRDP stack or the demo-host stack.
 # Start it through `just spike-unity-run <local|ovh>`, which passes
 # ~/.config/platform/unity-spike.secrets and ~/.config/platform/iceberg-spike.secrets as env files.
 name: srdp-unity-spike

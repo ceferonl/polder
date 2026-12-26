@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Lease logic for the shared Compose stack on the Beelink.
+"""Lease logic for the shared Compose stack on the demo-host.
 
 One lease file names the worktree that may change the stack.
 This module holds the pure functions that decide who gets the lease.
@@ -75,7 +75,7 @@ ALLOWED_ENV = {
     "SETUP_GARAGE_ENABLED": re.compile(r"true|false"),
 }
 COMPOSE_DIR = "deploy/docker"
-# Files that `up --compose-file` may add after the files of the Beelink stack.
+# Files that `up --compose-file` may add after the files of the demo-host stack.
 ALLOWED_COMPOSE_FILES = ("docker-compose.lake-compare.yml",)
 # The Justfile adds this file to demo_host_compose_files, the list of the private _beelink-* recipes.
 EXTRA_FILE_VARIABLE = "SRDP_EXTRA_COMPOSE_FILE"

@@ -931,7 +931,7 @@ def test_demo_host_up_passes_extras_literally(tmp_path):
     ("extra", "last"), [({}, "docker-compose.demo-host.yml"), ({"SRDP_EXTRA_COMPOSE_FILE": OVERLAY}, OVERLAY)]
 )
 def test_overlay_loads_last(extra, last):
-    """The extra file comes after the Beelink override, and the default list has none."""
+    """The extra file comes after the demo-host override, and the default list has none."""
     files = run_just(just_env(**extra), "--evaluate", "demo_host_compose_files").stdout.strip().split(":")
     assert files[-1] == last
     assert files.count("docker-compose.demo-host.yml") == 1

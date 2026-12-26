@@ -8,7 +8,7 @@ Elke stap heeft een vaste tijd, een scherm of commando, en een terugval.
 Dit draaiboek gebruikt de namen in de eerste kolom.
 Een andere omgeving wijzigt alleen deze tabel.
 
-| Invulpunt | Beelink (generale repetitie) | OVHcloud |
+| Invulpunt | Demo-host (generale repetitie) | OVHcloud |
 |---|---|---|
 | `<datum>` | in te vullen | in te vullen |
 | `<domein>` | de uitvoer van `just --evaluate domain` | in te vullen |
@@ -16,7 +16,7 @@ Een andere omgeving wijzigt alleen deze tabel.
 | `<run>` | `just beelink-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/demo_host_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
 | `<events>` | `just events`, zonder `beelink-run` | in te vullen na #105 |
 | `<exclusief>` | `just beelink-claim 480` | in te vullen |
-| `<toegang>` | de SSH-tunnel en de CA uit [het Beelink-runbook](demo-host-runbook.md) | in te vullen |
+| `<toegang>` | de SSH-tunnel en de CA uit [het demo-host-runbook](demo-host-runbook.md) | in te vullen |
 | `<qlik>` | de waarde van `QLIK_SHEET_URL` in `~/.config/platform/qlik-tenant.conf` op de machine van de presentator | dezelfde waarde, want de Qlik-tenant staat los van de stack |
 
 De schermen zijn de volgende adressen.
@@ -42,7 +42,7 @@ De platformlaag van de chart bevat de OEAPI, en de HR-laag bevat `hr-source`, `h
 Een zoekopdracht naar Kafka en Gravitee in `deploy/kubernetes/` geeft geen resultaat.
 De blokken GW en SB hebben daar dus nog geen uitrol, en die wacht op de integratielaag uit #105.
 Daarna zijn een nieuwe uitrol en een doorloop op die omgeving nodig.
-Een repetitie op de Beelink bewijst niets over een andere omgeving.
+Een repetitie op de demo-host bewijst niets over een andere omgeving.
 
 ## Indeling
 
@@ -87,7 +87,7 @@ Voor de stap-id's gelden drie regels.
 - Een nieuwe stap krijgt het volgende nummer in zijn blok.
 
 De korte opname uit #144 dekt DP-1 tot en met DP-5, ML-1 en GW-3.
-[Video 1](videos.md#video-1-de-hele-hr-keten-op-de-beelink) dekt ook SB-1, SB-3, SB-4 en ML-2, en laat DP-5 weg.
+[Video 1](videos.md#video-1-de-hele-hr-keten-op-de-demo-host) dekt ook SB-1, SB-3, SB-4 en ML-2, en laat DP-5 weg.
 
 Vragen komen na 30:00.
 Loopt een blok uit, dan kort de presentator in deze volgorde in: eerst DP-7, dan GW-4, dan DP-6, dan ML-2.
@@ -136,7 +136,7 @@ SB-1 toont het begin van die stroom.
 ## Voorbereiding
 
 De tijden zijn relatief ten opzichte van het begin van de demo.
-De doorloop van 2026-12-23 op de Beelink mat ruim 3 minuten voor VB-2, 18 minuten voor VB-3, 3 minuten voor VB-5 en 2 minuten voor VB-6.
+De doorloop van 2026-12-23 op de demo-host mat ruim 3 minuten voor VB-2, 18 minuten voor VB-3, 3 minuten voor VB-5 en 2 minuten voor VB-6.
 Een ketenrun duurde daar 60 tot 70 seconden.
 
 | Stap | Wanneer | Actie | Klaar als |
@@ -175,12 +175,12 @@ De levering logt dan "already delivered".
 
 ### De terminal klaarmaken (VB-8)
 
-De terminal van de presentator is een SSH-sessie op de Beelink.
+De terminal van de presentator is een SSH-sessie op de demo-host.
 Daar staan de secrets, de eigenaar-clone en `just beelink-run`.
 Het blok draait in die sessie.
 Draai elk `just`-commando in de worktree van VB-2, ook in de tweede terminal.
-Dat is de houder van de lease, zoals [het Beelink-runbook](demo-host-runbook.md#de-stack-delen) beschrijft.
-`mkcert -CAROOT` wijst dan naar de CA op de Beelink, zoals [het Beelink-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft.
+Dat is de houder van de lease, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-delen) beschrijft.
+`mkcert -CAROOT` wijst dan naar de CA op de demo-host, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft.
 Vervang `<domein>` door het domein uit [Invulpunten](#invulpunten) voordat je plakt.
 
 ```bash
@@ -585,7 +585,7 @@ In de grafiek van `UC3 dead letters` staat de dead letter dus van DP-3 tot SB-4,
 |---|---|---|
 | RS-1 | tussen twee doorlopen | Voer VB-5 tot en met VB-9 opnieuw uit |
 | RS-2 | na afloop | Zet `chain_schedule` aan, start `uc3-sftp-receiver` met `<run> uc3 start uc3-sftp-receiver` als die nog stilstaat, en geef de stack vrij met `just beelink-release` |
-| RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het Beelink-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
+| RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
 | RS-4 | na de laatste demo, uiterlijk op 2027-01-23 | Ruim de Qlik-tenant op met de stappen hieronder, en noem de verwijderde onderdelen in een comment op #414 |
 
 Een reset is altijd nodig.
@@ -598,7 +598,7 @@ Verwijder voor RS-4 deze onderdelen in de Qlik-tenant, in deze volgorde.
 
 1. Verwijder de apps `cubetest` en `cubedirect`.
 2. Verwijder de verbinding `cube_gateway`.
-3. Verwijder de gateway `beelink`.
+3. Verwijder de gateway met de naam onder `QLIK_GATEWAY` in `~/.config/platform/demo-host.conf`.
 4. Verwijder de space `spike317`.
 5. Verwijder `~/.config/platform/qlik-tenant.conf` op de machine van de presentator.
 
@@ -638,7 +638,7 @@ Wat de demo niet dekt, per usecase:
 - **Usecase 1:** De demo heeft geen echte HR-bron.
   De bron is een Postgres-database met fictieve data (zie `docs/reference/hr-model.md`).
   De demo toont geen verwijdering.
-  Het Beelink-runbook toont die stap onder "Een wijziging en een verwijdering tot in de API".
+  Het demo-host-runbook toont die stap onder "Een wijziging en een verwijdering tot in de API".
   OpenMetadata is een opt-in catalogus en staat standaard uit.
   Zij komt in de demo niet in beeld (zie `docs/reference/srdp.md`).
   Qlik toont geladen cijfers en leest Cube niet live.
@@ -704,13 +704,13 @@ Voer na "niet geslaagd" een nieuwe doorloop uit.
 |---|---|---|
 | Doel | Werkt elke stap? | Past de hele keten in 30 minuten, met spreektekst? |
 | Inhoud | Alle stappen | Alle stappen, met spreektekst |
-| Omgeving | Beelink | Beelink |
+| Omgeving | Demo-host | Demo-host |
 | Wie | Een agent of de presentator | De presentator, hardop |
 | Wanneer | Vóór de generale repetitie | Na een geslaagde doorloop |
 
 Een agent kan de doorloop alleen doen als hij een browser heeft.
 Een controller-run heeft geen browser.
-Op de Beelink is de browserkoppeling niet getest.
+Op de demo-host is de browserkoppeling niet getest.
 Draai de demo op de commit van de generale repetitie.
 Vraag bij een nieuwere commit op de stack eerst een nieuwe doorloop.
 

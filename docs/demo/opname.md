@@ -3,7 +3,7 @@
 Deze pagina beschrijft hoe de uitvoerder de opname van de keten maakt, controleert, verpakt en publiceert.
 De opname toont de bronwijziging van contract `100042-1` tot en met het API-antwoord via de gateway.
 Ze duurt hooguit 180 seconden.
-Draai `just demo-record` nooit rechtstreeks op de Beelink, want dat omzeilt de lease.
+Draai `just demo-record` nooit rechtstreeks op de demo-host, want dat omzeilt de lease.
 Draai het altijd met `just beelink-run demo-record`.
 De presentatie in `demo/presentatie/` gebruikt de opname als terugval en als slide 17.
 [Het draaiboek](draaiboek.md) verwijst naar deze pagina bij TL-1, TL-2 en regel 4 van de terugval.
@@ -12,13 +12,13 @@ Video 1 op die pagina toont de hele keten, met een mislukte levering en het hers
 
 ## Voorwaarden
 
-- Installeer `ffmpeg` en `ffprobe` op de Beelink (zie de [downloadpagina van FFmpeg](https://ffmpeg.org/download.html)).
+- Installeer `ffmpeg` en `ffprobe` op de demo-host (zie de [downloadpagina van FFmpeg](https://ffmpeg.org/download.html)).
 - Installeer `certutil` uit de NSS-tools (zie de [documentatie van NSS](https://firefox-source-docs.mozilla.org/security/nss/index.html)).
 - Installeer `git` (zie de [downloadpagina van Git](https://git-scm.com/downloads)).
 - Installeer `mkcert` (zie de [installatie-instructies van mkcert](https://github.com/FiloSottile/mkcert#installation)).
 - Rol de commit met de code van de opname uit met `just beelink-up`.
-- Houd de lease van de Beelink-stack vast.
-  [Het Beelink-runbook](demo-host-runbook.md#de-stack-delen) beschrijft de lease.
+- Houd de lease van de demo-host-stack vast.
+  [Het demo-host-runbook](demo-host-runbook.md#de-stack-delen) beschrijft de lease.
 - Gebruik `gh` met rechten om een release te maken.
 
 Het script controleert `ffmpeg`, `ffprobe`, `certutil` en `git` bij de start.

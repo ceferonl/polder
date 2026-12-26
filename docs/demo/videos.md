@@ -91,7 +91,7 @@ De scan leest geen afbeeldingen, canvassen, gesloten shadow roots of tekst uit C
 Ze mist ook een waarde die alleen tussen twee volledige scans in beeld staat, en dat kan bijna 2 seconden duren.
 Bekijk daarom na elke opname de hele video voordat iemand anders hem krijgt.
 
-## Video 1: de hele HR-keten op de Beelink
+## Video 1: de hele HR-keten op de demo-host
 
 Het bestand heet `video-1-hr-keten`.
 De video volgt de wijziging van contract `100042-1` van de bron tot het CSV-bestand bij de ontvanger.
@@ -164,7 +164,7 @@ Controleer dat met `docker ps -a --filter name=srdp-uc3-replay`.
 
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
-| Beelink, Compose | `94465538` | 2026-12-25 | 172,3 s | `video-1-hr-keten.webm` en `.srt` |
+| Demo-host, Compose | `94465538` | 2026-12-25 | 172,3 s | `video-1-hr-keten.webm` en `.srt` |
 
 Ondertitel 17 is na de opname gecorrigeerd in het `.srt`-bestand en in `ondertitels.md`.
 De eerste tekst noemde een onjuiste duur voor de vijf pogingen.

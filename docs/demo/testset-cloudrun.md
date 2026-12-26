@@ -27,14 +27,14 @@ Het recept heeft vier argumenten.
 | `ca` | Pad naar een CA-bestand. Laat het leeg om de systeemcertificaten te gebruiken. |
 
 Op een cloud blijft `ca` leeg, omdat het certificaat publiek is.
-Voor een mkcert-omgeving, zoals de Beelink, geef je het bestand `rootCA.pem` mee.
+Voor een mkcert-omgeving, zoals de demo-host, geef je het bestand `rootCA.pem` mee.
 Het recept stopt met code 2 bij een onbekend profiel, een onbekend target of een `ca`-bestand dat niet bestaat.
 
 Het profiel `integratie` draait na de pytest-run ook het SOAP-geval `valid`.
 Op target `kubernetes` slaat het recept die stap over en schrijft het de regel `NOT RUN: SOAP case valid, the recipe of the environment sends it`.
 Het recept van de omgeving stuurt dan zelf het SOAP-bericht, zoals `just azure-testset integratie` of `just scaleway-testset integratie`.
 
-Op de Beelink draai je het recept via `beelink-run`.
+Op de demo-host draai je het recept via `beelink-run`.
 Het runbook beschrijft dat in de sectie "Testset voor een cloudrun" van `docs/demo/demo-host-runbook.md`.
 
 ## Invoer van een cloudrun

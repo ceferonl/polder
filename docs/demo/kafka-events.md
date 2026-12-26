@@ -29,7 +29,7 @@ Het veld `run` bevat hetzelfde run-id als de run in Dagster.
 3. Start de listener met `just kafka start gold-event-listener`.
 4. Controleer dat de drie gemiste regels alsnog verschijnen.
 
-## Op de Beelink
+## Op de demo-host
 
 Start `just events` direct.
 Start `events` nooit via `beelink-run`.
@@ -44,7 +44,7 @@ Het recept `kafka` weigert elke andere actie en elke andere dienst.
 ## De toegang controleren
 
 1. Draai `just check-kafka-access`.
-   Op de Beelink draai je `just beelink-run check-kafka-access`.
+   Op de demo-host draai je `just beelink-run check-kafka-access`.
 2. Controleer dat het recept drie regels met `PASS` toont en stopt met exitcode 0.
 
 De drie controles bewijzen drie dingen.

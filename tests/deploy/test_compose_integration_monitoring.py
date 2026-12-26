@@ -93,7 +93,7 @@ def test_copied_secret_avoids_run_secrets() -> None:
 
 
 def test_gateway_publishes_no_port() -> None:
-    """The gateway publishes no port in the pad D overlay or its Beelink override."""
+    """The gateway publishes no port in the pad D overlay or its demo-host override."""
     demo_host = mapping_value(yaml.compose(DEMO_HOST_INTEGRATION_FILE.read_text()), "services")
     gateway = mapping_value(demo_host, "gravitee-gateway")
     assert "ports" not in integration_services()["gravitee-gateway"]

@@ -41,9 +41,9 @@ Daarom vervangen Compose en de HelmRelease van Gravitee het standaardwachtwoord 
 
 ## Starten
 
-1. Start op de Beelink de stack met `just beelink-up`.
-   De Beelink laadt de overlay `deploy/docker/docker-compose.integration.yml` standaard.
-   Met `SRDP_STACK_PROFILE=lakehouse` laadt de Beelink die overlay niet.
+1. Start op de demo-host de stack met `just beelink-up`.
+   De demo-host laadt de overlay `deploy/docker/docker-compose.integration.yml` standaard.
+   Met `SRDP_STACK_PROFILE=lakehouse` laadt de demo-host die overlay niet.
 2. Start op een laptop de stack met `just integration-up -d`.
    `just platform-up` blijft pad A, zonder gateway en zonder Kafka.
    Stap je over van `integration-up`, draai dan eerst `just integration-down`, want `platform-up` laat de broker, de listener, Debezium en de gateway draaien.
@@ -89,7 +89,7 @@ Traefik zet Grafana achter de SRDP-login.
 Wie niet is ingelogd, komt eerst bij Zitadel.
 Grafana toont elke bezoeker als anonieme kijker, dus een bezoeker kan niets wijzigen.
 De eigen login van Grafana staat uit.
-Op de Beelink staat het profiel aan.
+Op de demo-host staat het profiel aan.
 Elders zet je `monitoring` in `COMPOSE_PROFILES`, bijvoorbeeld met `COMPOSE_PROFILES=monitoring just integration-up`.
 Die variabele vervangt de waarde uit `deploy/docker/.env`, dus noem er ook elk ander profiel in dat je gebruikt, zoals `COMPOSE_PROFILES=s3,monitoring`.
 
@@ -125,7 +125,7 @@ Zo wek je fouten op voor het panel `API errors per status code`.
 3. Open het dashboard en wacht tot Prometheus de metrics heeft geschraapt.
    Dat duurt maximaal 15 seconden.
 
-De screenshot toont het dashboard op de Beelink op 2026-12-23, na verkeer met een 200, een 401 en een 429 op beide versies.
+De screenshot toont het dashboard op de demo-host op 2026-12-23, na verkeer met een 200, een 401 en een 429 op beide versies.
 De screenshot is van vóór #567 en toont nog de oude titels en een lijn per API-versie.
 
 ![Het dashboard Pad D: API gateway met de drie gateway-panels](../images/api-gateway.png)
@@ -205,7 +205,7 @@ gravitee -X POST "$M/apis/<api-id>/plans/<plan-id>/_close"
 gravitee -X DELETE "$M/apis/<api-id>"
 ```
 
-Op 2026-12-22 zijn al deze aanroepen getest op de Beelink met Gravitee 4.14.17.
+Op 2026-12-22 zijn al deze aanroepen getest op de demo-host met Gravitee 4.14.17.
 De test draaide op een proef-API met een plan van het type KEY_LESS en zonder abonnement.
 `_close` sluit in Gravitee ook de abonnementen van het plan, maar dat geval is niet getest.
 `DELETE` geeft 400 zolang de API draait of nog een gepubliceerd plan heeft.

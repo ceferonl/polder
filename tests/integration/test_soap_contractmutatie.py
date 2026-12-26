@@ -154,7 +154,7 @@ def parse_send(exit_code: int, stdout: str, stderr: str = "") -> SendResult:
 
 
 def _recipe(recipe: str, *args: str) -> list[str]:
-    """Build the command for a recipe, through beelink-run on the Beelink."""
+    """Build the command for a recipe, through beelink-run on the demo-host."""
     if os.environ.get("SRDP_SOAP_RUNNER") == "beelink":
         return ["just", "beelink-run", recipe, *args]
     return ["just", recipe, *args]

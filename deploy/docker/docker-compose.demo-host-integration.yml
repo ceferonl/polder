@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-# Beelink only, and only with the integration layer (SRDP_STACK_PROFILE=integratie).
+# Demo-host only, and only with the integration layer (SRDP_STACK_PROFILE=integratie).
 # docker-compose.demo-host.yml loads after this file and explains the rootless Podman settings.
 services:
-  # Compose merges volumes by target, so these mounts join the ones of the Beelink override.
+  # Compose merges volumes by target, so these mounts join the ones of the demo-host override.
   traefik:
     volumes:
       - "../../config/traefik/dynamic/gateway.yml:/etc/traefik/dynamic/gateway.yml:ro,z"

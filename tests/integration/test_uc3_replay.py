@@ -46,7 +46,7 @@ stack_only = pytest.mark.skipif(
 
 
 def recipe(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    """Run a recipe from the repo root, through ``beelink-run`` on the Beelink.
+    """Run a recipe from the repo root, through ``beelink-run`` on the demo-host.
 
     Args:
         *args: The recipe name and its arguments.

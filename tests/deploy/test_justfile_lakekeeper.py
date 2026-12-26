@@ -121,7 +121,7 @@ def test_restart_keeps_files_and_version(stack: Stack) -> None:
 
 
 def test_given_compose_files_win(stack: Stack) -> None:
-    """The Beelink recipe gives its own list of files."""
+    """The demo-host recipe gives its own list of files."""
     stack.run(COMPOSE_FILE="a.yml:b.yml")
 
     assert stack.calls("compose up")
@@ -173,7 +173,7 @@ def test_clients_on_ducklake_keep_running(stack: Stack) -> None:
 
 
 def test_demo_host_fails_orphaned_runs_last(stack: Stack) -> None:
-    """The Beelink recipe marks the runs that lost their process, after the code servers restarted."""
+    """The demo-host recipe marks the runs that lost their process, after the code servers restarted."""
     result = stack.run("_beelink-lakekeeper")
 
     assert result.returncode == 0, result.stderr

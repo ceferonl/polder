@@ -10,7 +10,7 @@ Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1` en SRDP `0.4.0-rc.2`,
 ## Automatisch instellen
 
 Het recept `just demo-accounts` zet alle instellingen van deze pagina in één keer.
-Op de Beelink heet het recept `just beelink-zitadel`.
+Op de demo-host heet het recept `just beelink-zitadel`.
 Draai eerst `just docker-oidc` of `just beelink-oidc`, zodat project `srdp` en app `oauth2-proxy` bestaan.
 
 Het recept doet het volgende:
@@ -46,7 +46,7 @@ Een bestaande IdP `Microsoft` houdt zijn instellingen.
 Na de eerste Entra-login draai je het recept nog een keer, zodat de nieuwe gebruiker de rol krijgt.
 Log daarna opnieuw in, want het token krijgt de rol pas bij een nieuwe login.
 
-Getest op 2026-12-22 op de Beelink, met rootless Podman en Zitadel `v4.11.1`.
+Getest op 2026-12-22 op de demo-host, met rootless Podman en Zitadel `v4.11.1`.
 
 Een testrun op Azure heeft geen Secret Manager van OVHcloud nodig.
 `just azure-up` leest `entra.secrets` uit `~/.config/platform/` en zet de IdP `Microsoft`.
@@ -152,7 +152,7 @@ Zitadel maakt bij de eerste login een eigen gebruiker aan.
 Je kent de rol `hr-reader` daarna met de hand toe in Zitadel.
 
 Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1`, Login V2 en een Entra-test-tenant.
-Opnieuw getest op 2026-12-22 op de Beelink met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,demo-host}.yml`, Zitadel `v4.11.1` en Login V2.
+Opnieuw getest op 2026-12-22 op de demo-host met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,demo-host}.yml`, Zitadel `v4.11.1` en Login V2.
 De login heeft de https-fix van #56 nodig.
 
 ### Gegevens van de app-registratie
@@ -283,7 +283,7 @@ Bij een volgende login toont Zitadel het formulier niet meer.
 
 De functie `claims` staat in [Controleren](#controleren).
 `roles` bevat `hr-reader`, en `aud` bevat het project-id.
-Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200 (getest op 2026-12-22 op de Beelink).
+Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200 (getest op 2026-12-22 op de demo-host).
 
 oauth2-proxy logt opnieuw in met de nieuwste Zitadel-sessie.
 Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stappen hierboven.
@@ -291,7 +291,7 @@ Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stap
 Het recept `entra-check` doet deze stappen automatisch en controleert ook `GET /catalog/tables`.
 Het recept `entra-check` heeft een argument `env` met de waarden `beelink`, `dev`, `stage` en `prod`.
 De standaard is `beelink`.
-Draai het op de Beelink met `just beelink-run entra-check`.
+Draai het op de demo-host met `just beelink-run entra-check`.
 Draai het voor een omgeving van pad C met `just entra-check dev` (of `stage` of `prod`).
 Het domein is dan de waarde van `global.domain` in `deploy/gitops/clusters/ovhcloud/<env>/apps/srdp-values.yaml`, en het recept zet geen eigen CA.
 Zet voor pad C `SRDP_PROJECT_ID` op het Zitadel-project-ID van die omgeving.
@@ -439,6 +439,6 @@ call -H "Authorization: Bearer $USER_TOKEN" "$API/catalog/tables"
 | Met `USER_TOKEN` van de Entra-gebruiker met `hr-reader` | 200 |
 | Met `USER_TOKEN` op `/catalog/tables` | 200, nu, zonder rolcontrole |
 
-De aanroep op `/catalog/tables` gaf 200 op 2026-12-22 op de Beelink.
-De aanroepen op `/persons` gaven op 2026-12-22 op de Beelink 401 zonder token, 403 met het token van `demo-norole` en 200 met `USER_TOKEN` van de Entra-gebruiker.
+De aanroep op `/catalog/tables` gaf 200 op 2026-12-22 op de demo-host.
+De aanroepen op `/persons` gaven op 2026-12-22 op de demo-host 401 zonder token, 403 met het token van `demo-norole` en 200 met `USER_TOKEN` van de Entra-gebruiker.
 Het account `demo-norole` had op 2026-12-22 nog een voorvoegsel in zijn naam.

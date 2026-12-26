@@ -17,11 +17,11 @@ Update that document in the same pull request.
 - Create, update and close issues and comments on GitHub yourself.
 - Do console steps yourself in the browser, such as in the Zitadel console.
 - Ask the user only for a decision that changes the scope or the design.
-- On the Beelink, change the Compose stack only through the `beelink-*` recipes.
-- Do not run `docker compose up`, `docker restart` or the `docker-*` recipes on the Beelink stack.
+- On the demo-host, change the Compose stack only through the `beelink-*` recipes.
+- Do not run `docker compose up`, `docker restart` or the `docker-*` recipes on the demo-host stack.
 - When a `beelink-*` recipe exits with 75, finish other work first.
 - Then retry with `just beelink-up 9`.
-- Clear a stuck Beelink lease yourself, when the session of its holder no longer runs. Follow `docs/demo/demo-host-runbook.md`.
+- Clear a stuck demo-host lease yourself, when the session of its holder no longer runs. Follow `docs/demo/demo-host-runbook.md`.
 
 ## Test runs on a cloud
 
@@ -45,11 +45,11 @@ Update that document in the same pull request.
 
 - Keep the platform secure by default. Only an explicit setting in `srdp.toml` makes a rule weaker.
 - Change Docker Compose and Kubernetes together in SRDP files. A demo overlay, such as `docker-compose.platform.yml` or `docker-compose.hr.yml`, is Compose only.
-- The Beelink runs the Compose stack under rootless Podman, with `docker-compose.demo-host.yml` loaded last.
+- The demo-host runs the Compose stack under rootless Podman, with `docker-compose.demo-host.yml` loaded last.
 - In a controller-run, use the `docker` CLI for the stack. It reaches Podman through `DOCKER_HOST`.
 - Do not use the `podman` CLI in a controller-run, because the unit sandbox blocks the Podman user namespace.
 - Run `uv run pytest tests/deploy/test_compose_demo_host.py` after each Compose change.
-- Fix a red Beelink test in `docker-compose.demo-host.yml`. Put the override of an integration service in `docker-compose.demo-host-integration.yml`. Keep the Mac files unchanged for the Beelink.
+- Fix a red demo-host test in `docker-compose.demo-host.yml`. Put the override of an integration service in `docker-compose.demo-host-integration.yml`. Keep the Mac files unchanged for the demo-host.
 - Keep SRDP inside its own unit, which is the Compose host or the SRDP namespace.
 - Never commit a secret, also not as a dev example. Never hardcode credentials, IP addresses or hostnames.
 - Read every credential from its secret with a fixed name in `deploy/secrets.toml`. Put no secret in `srdp.toml`.

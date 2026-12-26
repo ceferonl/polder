@@ -27,8 +27,8 @@ local_domain_args := domain_args + " --set-json 'zitadel.login.customConfigmapCo
 # Every hostname the stack serves, for the mkcert certificates. The wildcard
 # also covers a client project's own hostnames under the domain.
 domain_hosts := '"' + domain + '" "*.' + domain + '" "auth.' + domain + '" "marimo.' + domain + '" "dagster.' + domain + '" "streamlit.' + domain + '" "marquez.' + domain + '" "api.' + domain + '" "duckdb.' + domain + '"'
-# Compose files of the Beelink stack, in load order and relative to deploy/docker,
-# where the docker-* recipes run. The Beelink override loads last, after the platform, HR and integration overlays.
+# Compose files of the demo-host stack, in load order and relative to deploy/docker,
+# where the docker-* recipes run. The demo-host override loads last, after the platform, HR and integration overlays.
 # SRDP_STACK_PROFILE=lakehouse leaves out the integration layer, the default integratie keeps it.
 demo_host_profile := env("SRDP_STACK_PROFILE", "integratie")
 demo_host_default_files := if demo_host_profile == "integratie" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.integration.yml:docker-compose.hr-integration.yml:docker-compose.demo-host-integration.yml:docker-compose.demo-host.yml" } else if demo_host_profile == "lakehouse" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.demo-host.yml" } else { error("unknown SRDP_STACK_PROFILE '" + demo_host_profile + "', use integratie or lakehouse") }
@@ -259,9 +259,9 @@ platform_compose := "docker compose -f docker-compose.yml -f docker-compose.over
 # Login V2 picks http for a public host with "localhost" in it, see config/traefik/dynamic/login.yml.
 login_public_host := "auth." + uppercase(domain)
 
-# Refuse to run when the shared Beelink stack has an owner clone on this host.
+# Refuse to run when the shared demo-host stack has an owner clone on this host.
 _refuse-stack-owner:
-	owner={{quote(stack_owner)}}; if [ -d "$owner" ]; then echo "The stack owner '$owner' exists, so the Compose stack belongs to the shared Beelink stack. Use 'just beelink-up' and see docs/demo/demo-host-runbook.md." >&2; exit 1; fi
+	owner={{quote(stack_owner)}}; if [ -d "$owner" ]; then echo "The stack owner '$owner' exists, so the Compose stack belongs to the shared demo-host stack. Use 'just beelink-up' and see docs/demo/demo-host-runbook.md." >&2; exit 1; fi
 
 # Start the Compose stack with the platform and HR overlays. Pass -d to detach.
 platform-up *args: _refuse-stack-owner docker-tls docker-secrets
@@ -666,7 +666,7 @@ lake-parity:
 	# The route over the CDC topics needs Kafka, which only the integration layer starts.
 	on_db=$(docker ps --filter network=srdp-db --format '{{{{.Names}}')
 	if ! grep -qx srdp-kafka <<< "$on_db"; then
-		echo "lake-parity: srdp-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the Beelink with SRDP_STACK_PROFILE unset." >&2
+		echo "lake-parity: srdp-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the demo-host with SRDP_STACK_PROFILE unset." >&2
 		exit 2
 	fi
 	lake_format=$(docker inspect --format '{{{{range .Config.Env}}{{{{$pair := split . "="}}{{{{if eq (index $pair 0) "LAKE_FORMAT"}}{{{{index $pair 1}}{{{{end}}{{{{end}}' srdp-dagster-code-hr)
@@ -691,15 +691,15 @@ lake-parity:
 	fi
 	exit "$code"
 
-# ─── Beelink (rootless Podman, loopback only) ────────────────────────────────
+# ─── Demo-host (rootless Podman, loopback only) ────────────────────────────────
 
-# Clone that owns the shared Beelink stack, from SRDP_STACK_OWNER.
+# Clone that owns the shared demo-host stack, from SRDP_STACK_OWNER.
 stack_owner := env("SRDP_STACK_OWNER", home_directory() / "repositories" / "polder-stack")
 demo_host_stack := "uv run --no-project python scripts/demo_host_stack.py --owner " + quote(stack_owner)
 
 # Pass minutes to wait for a busy stack.
 # After the minutes, `--env KEY=VALUE` and `--compose-file <name>` change this stack until the next beelink-up.
-# Take the lease and start the shared Beelink stack from this worktree, SRDP_STACK_PROFILE=lakehouse without the integration layer.
+# Take the lease and start the shared demo-host stack from this worktree, SRDP_STACK_PROFILE=lakehouse without the integration layer.
 [positional-arguments]
 beelink-up wait='0' *args:
 	{{demo_host_stack}} up --wait {{quote(wait)}} "${@:2}"
@@ -708,35 +708,35 @@ beelink-up wait='0' *args:
 beelink-run recipe *args:
 	COMPOSE_FILE='{{demo_host_default_files}}' {{demo_host_stack}} run {{quote(recipe)}} {{args}}
 
-# Create or update the oauth2-proxy app in the Beelink Zitadel and recreate oauth2-proxy.
+# Create or update the oauth2-proxy app in the demo-host Zitadel and recreate oauth2-proxy.
 beelink-oidc:
 	{{demo_host_stack}} oidc
 
-# Create the service accounts of Lakekeeper in the Beelink Zitadel, see docker-lakekeeper.
+# Create the service accounts of Lakekeeper in the demo-host Zitadel, see docker-lakekeeper.
 beelink-lakekeeper:
 	{{demo_host_stack}} lakekeeper
 
-# Set the Zitadel settings of the platform in the Beelink stack, see demo-accounts.
+# Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
 beelink-zitadel *args:
 	{{demo_host_stack}} zitadel {{args}}
 
-# Stop the shared Beelink stack and keep the lease.
+# Stop the shared demo-host stack and keep the lease.
 beelink-down:
 	{{demo_host_stack}} down
 
-# Claim the lease of the shared Beelink stack for this worktree, for up to 480 minutes.
+# Claim the lease of the shared demo-host stack for this worktree, for up to 480 minutes.
 beelink-claim minutes='60':
 	{{demo_host_stack}} claim {{quote(minutes)}}
 
-# Release the lease of the shared Beelink stack.
+# Release the lease of the shared demo-host stack.
 beelink-release:
 	{{demo_host_stack}} release
 
-# Show who holds the lease of the shared Beelink stack.
+# Show who holds the lease of the shared demo-host stack.
 beelink-status:
 	{{demo_host_stack}} status
 
-# Owner recipe for beelink-up. Start the Compose stack on the Beelink, detached. See docs/demo/demo-host-runbook.md.
+# Owner recipe for beelink-up. Start the Compose stack on the demo-host, detached. See docs/demo/demo-host-runbook.md.
 _beelink-up *args: && _beelink-remove-inactive
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-up -d {{args}}
 
@@ -763,7 +763,7 @@ _beelink-oidc:
 _beelink-lakekeeper: && _beelink-fail-orphaned-runs
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-lakekeeper
 
-# Owner recipe for beelink-zitadel. Set the Zitadel settings of the platform in the Beelink stack, see demo-accounts.
+# Owner recipe for beelink-zitadel. Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
 _beelink-zitadel *args:
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just demo-accounts {{args}}
 

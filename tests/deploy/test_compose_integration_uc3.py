@@ -257,7 +257,7 @@ def test_known_hosts_line_names_port() -> None:
 
 
 def test_uc3_replay_bind_mounts_have_z(tmp_path: Path) -> None:
-    """Every bind mount of uc3-replay on the Beelink carries the SELinux label z, read-only."""
+    """Every bind mount of uc3-replay on the demo-host carries the SELinux label z, read-only."""
     replay = render_project(tmp_path, PLATFORM_REQUIRED_ENV, "uc3-replay", files=tuple(demo_host_files()))["services"][
         "uc3-replay"
     ]
@@ -269,7 +269,7 @@ def test_uc3_replay_bind_mounts_have_z(tmp_path: Path) -> None:
 
 
 def test_demo_host_file_lists_uc3_services() -> None:
-    """The Beelink integration override names the three UC3 services that bind-mount files."""
+    """The demo-host integration override names the three UC3 services that bind-mount files."""
     text = DEMO_HOST_INTEGRATION_FILE.read_text()
     for name in ("uc3-setup", "uc3-camel", "uc3-replay"):
         assert f"\n  {name}:\n" in text

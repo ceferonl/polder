@@ -91,7 +91,7 @@ def read_log(log: Path) -> list[str]:
 
 
 def test_default_env_is_demo_host(stubs: tuple[dict[str, str], Path]) -> None:
-    """Without env the recipe uses the Beelink domain and the mkcert CA."""
+    """Without env the recipe uses the demo-host domain and the mkcert CA."""
     env, log = stubs
     result = run_recipe(env)
     assert result.returncode == 0, result.stderr
