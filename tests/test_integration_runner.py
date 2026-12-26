@@ -26,5 +26,5 @@ def test_runner_uses_the_demo_host(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_unknown_runner_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     """Another value fails, so that no recipe bypasses the lease."""
     monkeypatch.setenv("SRDP_UC3_RUNNER", "other")
-    with pytest.raises(ValueError, match="SRDP_UC3_RUNNER"):
+    with pytest.raises(ValueError, match="'other' in SRDP_UC3_RUNNER"):
         recipe_runner("SRDP_UC3_RUNNER")

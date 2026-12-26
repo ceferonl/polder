@@ -208,6 +208,9 @@ Haal het slot daarom weg voordat je een commit zonder `wal_level=logical` uitrol
    `wal_level=logical` blijft staan, want het staat in `docker-compose.hr.yml`.
 3. Verwijder het slot met `SRDP_STACK_PROFILE=lakehouse just demo-host-run hr-cdc-drop-slot`.
 4. Zet je worktree op de oude commit.
+   Een commit van vóór [#597](https://github.com/ceferonl/polder/issues/597) heeft de recepten voor de host onder andere namen.
+   Zoek die namen in die commit op met `just --list`.
+   Gebruik in de volgende stappen de recepten met hetzelfde einde, zoals `-up`, `-run` en `-release`.
 5. Rol de oude commit uit met `just demo-host-up`.
 6. Geef de lease vrij met `just demo-host-release`.
 
@@ -223,6 +226,9 @@ De goudevents van die runs verschijnen daardoor nog een keer op `srdp.gold.mater
 UC3 levert niet dubbel, want zijn route slaat een verwerkte `ce_id` over.
 
 1. Zet je worktree op de oude commit.
+   Een commit van vóór [#597](https://github.com/ceferonl/polder/issues/597) heeft de recepten voor de host onder andere namen.
+   Zoek die namen in die commit op met `just --list`.
+   Gebruik in de volgende stappen de recepten met hetzelfde einde, zoals `-up`, `-run` en `-release`.
 2. Rol de commit uit met `just demo-host-up`.
 3. Zet de schedule weer aan met `just demo-host-run uc3-schedule on`.
 4. Geef de lease vrij met `just demo-host-release`.
