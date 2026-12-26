@@ -295,29 +295,4 @@ Over goud-events en leveringen:
 - Een ander Kafka-cluster begint weer bij de eerste offset.
   De leveringssensor bewaart daarom ook het id van het cluster, en begint op een nieuw cluster vooraan.
 
-Over SOAP:
-
-- Zonder een vast `signatureAlgorithm` en `signatureDigestAlgorithm` accepteert `WSS4JInInterceptor` ook RSA-SHA1 met SHA-1 (gemeten bij de bouw van #103).
-  De test `sha1SignatureIsRejected` in `SoapRouteTest.java` bewaakt de instelling in `SoapEndpointConfiguration.java`.
-- Zonder `DefaultCryptoCoverageChecker` is een geldige handtekening over een ander element ook genoeg, volgens de broncode en documentatie van CXF.
-- De cache tegen herhaalde berichten is na een herstart van Camel leeg, volgens de broncode van CXF.
-  Dan begrenst alleen de geldigheid van 300 seconden een herhaling.
-- Het schema is XSD 1.0 en toetst geen regels tussen velden, zoals een einddatum vóór de startdatum.
-  Een afnemer van het topic moet die regels zelf toetsen.
-- Kan de SOAP-route niet naar Kafka schrijven, dan krijgt de afzender een serverfout en komt er geen bericht op het dead-letter-topic.
-
-Over de gateway en het geheugen:
-
-- De JVM van de gateway kent de lokale CA niet, dus het startcommando in Compose voegt die toe aan een kopie van de truststore.
-- De DNS-resolver van Vert.x zet elke naam op `*.localhost` op loopback.
-  `vertx.disableDnsResolver=true` laat de JVM de resolver van het systeem gebruiken.
-- `clientIdClaim` moet `client_id` zijn, omdat een token van Zitadel geen `azp` heeft.
-- De standaardconfig van de management-API heeft vier gebruikers met bekende wachtwoorden.
-  `config/gravitee/management-api.yml` vervangt die config, dus houd die mount in stand.
-- De reporter naar Elasticsearch moet uit staan.
-  Anders blokkeert de gateway zijn event-loop, en bleef de scrape hangen (gemeten op 2026-12-23 met 4.14.17).
-- De metrics hebben geen label voor de API en geen `_bucket`-reeksen, dus een dashboard toont alleen de gemiddelde responstijd over beide versies samen.
-- De eerste aanroep van een nieuwe reeks telt niet mee in `rate`, omdat Gravitee de reeks pas bij die aanroep maakt.
-- UC3 heeft dezelfde limiet van zestig aanroepen per minuut als elke andere client.
-  Een grotere populatie kan een eigen plan vragen.
-- Een pod van de integratielaag kan `Running` blijven terwijl de Java-heap vol is, zoals [Troubleshooting](../07-troubleshooting.md#a-pod-restarts-with-oomkilled) beschrijft.
+De overige valkuilen staan bij [de SOAP-koppeling](../demo/soap-contractmutatie.md#valkuilen-van-de-koppeling) en bij [de gateway](../demo/api-gateway.md#valkuilen-van-de-gateway).
