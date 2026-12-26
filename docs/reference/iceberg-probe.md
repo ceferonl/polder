@@ -9,7 +9,7 @@ Een deel van de uitkomsten komt uit een losse controle buiten het script, en [Lo
 De tabellen bevatten alleen synthetische rijen.
 De run op de volledige stack staat in [Live op de Beelink](#live-op-de-beelink).
 
-[Spike #389](../research/2026-12-24-lakekeeper-oidc-rechten.md) beantwoordde de vragen over rechten per tabel, rollen en herstart al.
+[Spike #389](lakekeeper-rechten.md) beantwoordde de vragen over rechten per tabel, rollen en herstart al.
 Deze probe herhaalt daarvan alleen wat door Garage, HTTPS of een recht op het warehouse kan verschillen.
 
 ## Uitkomst per vraag
@@ -459,9 +459,10 @@ De chart in een cluster, de overlay voor productie, OVHcloud en een upgrade van 
 
 ## Niet gemeten
 
-- Object Storage van OVHcloud; [spike #369](../research/2026-12-24-iceberg-s3-ovhcloud.md) mat dat met andere versies en zonder deze login.
+- Object Storage van OVHcloud; [spike #369](lake-op-objectopslag.md) mat dat met andere versies en zonder deze login.
 - Kubernetes, en Docker op de Mac.
 - Een upgrade van Lakekeeper of OpenFGA.
 - Overschrijven van grote tabellen, en onderhoud dat de oude bestanden opruimt.
+  [Spike #602](openlakeforge.md#vergelijking-met-delete-plus-insert) verving daarna een tabel van 5 miljoen rijen, en ruimde met [Floe](openlakeforge.md#onderhoud-met-floe) snapshots en wezen op van een tabel die PyIceberg schreef.
 - De snelheid van `httplib` tegenover de standaardclient.
 - Een nieuw token in een dlt-run die langer duurt dan de geldigheid van het token.
