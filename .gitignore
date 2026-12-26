@@ -78,3 +78,6 @@ logs/
 # Claude Code worktrees
 .claude/worktrees/
 /.lighthouse/work/
+
+# Strix pentest output
+strix_runs/
