@@ -18,7 +18,7 @@ Video 1 op die pagina toont de hele keten, met een mislukte levering en het hers
 - Installeer `mkcert` (zie de [installatie-instructies van mkcert](https://github.com/FiloSottile/mkcert#installation)).
 - Rol de commit met de code van de opname uit met `just beelink-up`.
 - Houd de lease van de Beelink-stack vast.
-  [Het Beelink-runbook](beelink-runbook.md#de-stack-delen) beschrijft de lease.
+  [Het Beelink-runbook](demo-host-runbook.md#de-stack-delen) beschrijft de lease.
 - Gebruik `gh` met rechten om een release te maken.
 
 Het script controleert `ffmpeg`, `ffprobe`, `certutil` en `git` bij de start.

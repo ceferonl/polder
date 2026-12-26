@@ -13,10 +13,10 @@ Een andere omgeving wijzigt alleen deze tabel.
 | `<datum>` | in te vullen | in te vullen |
 | `<domein>` | de uitvoer van `just --evaluate domain` | in te vullen |
 | `<start>` | `just beelink-up` | de uitrol uit [ADR 0020](../adr/0020-ovhcloud-reference-deployment.md), zonder GW en SB |
-| `<run>` | `just beelink-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/beelink_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
+| `<run>` | `just beelink-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/demo_host_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
 | `<events>` | `just events`, zonder `beelink-run` | in te vullen na #105 |
 | `<exclusief>` | `just beelink-claim 480` | in te vullen |
-| `<toegang>` | de SSH-tunnel en de CA uit [het Beelink-runbook](beelink-runbook.md) | in te vullen |
+| `<toegang>` | de SSH-tunnel en de CA uit [het Beelink-runbook](demo-host-runbook.md) | in te vullen |
 | `<qlik>` | de waarde van `QLIK_SHEET_URL` in `~/.config/platform/qlik-tenant.conf` op de machine van de presentator | dezelfde waarde, want de Qlik-tenant staat los van de stack |
 
 De schermen zijn de volgende adressen.
@@ -179,8 +179,8 @@ De terminal van de presentator is een SSH-sessie op de Beelink.
 Daar staan de secrets, de eigenaar-clone en `just beelink-run`.
 Het blok draait in die sessie.
 Draai elk `just`-commando in de worktree van VB-2, ook in de tweede terminal.
-Dat is de houder van de lease, zoals [het Beelink-runbook](beelink-runbook.md#de-stack-delen) beschrijft.
-`mkcert -CAROOT` wijst dan naar de CA op de Beelink, zoals [het Beelink-runbook](beelink-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft.
+Dat is de houder van de lease, zoals [het Beelink-runbook](demo-host-runbook.md#de-stack-delen) beschrijft.
+`mkcert -CAROOT` wijst dan naar de CA op de Beelink, zoals [het Beelink-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft.
 Vervang `<domein>` door het domein uit [Invulpunten](#invulpunten) voordat je plakt.
 
 ```bash
@@ -585,7 +585,7 @@ In de grafiek van `UC3 dead letters` staat de dead letter dus van DP-3 tot SB-4,
 |---|---|---|
 | RS-1 | tussen twee doorlopen | Voer VB-5 tot en met VB-9 opnieuw uit |
 | RS-2 | na afloop | Zet `chain_schedule` aan, start `uc3-sftp-receiver` met `<run> uc3 start uc3-sftp-receiver` als die nog stilstaat, en geef de stack vrij met `just beelink-release` |
-| RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het Beelink-runbook](beelink-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
+| RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het Beelink-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
 | RS-4 | na de laatste demo, uiterlijk op 2027-01-23 | Ruim de Qlik-tenant op met de stappen hieronder, en noem de verwijderde onderdelen in een comment op #414 |
 
 Een reset is altijd nodig.

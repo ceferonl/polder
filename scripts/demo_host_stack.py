@@ -77,7 +77,7 @@ ALLOWED_ENV = {
 COMPOSE_DIR = "deploy/docker"
 # Files that `up --compose-file` may add after the files of the Beelink stack.
 ALLOWED_COMPOSE_FILES = ("docker-compose.lake-compare.yml",)
-# The Justfile adds this file to beelink_compose_files, the list of the private _beelink-* recipes.
+# The Justfile adds this file to demo_host_compose_files, the list of the private _beelink-* recipes.
 EXTRA_FILE_VARIABLE = "SRDP_EXTRA_COMPOSE_FILE"
 
 TIME_FORMAT = "%Y-%m-%d %H:%M"
@@ -732,7 +732,7 @@ def _check_owner(owner: Path) -> None:
         StackRefusedError: The owner is missing.
     """
     if not owner.is_dir():
-        msg = f"stack owner {owner} missing, see docs/demo/beelink-runbook.md"
+        msg = f"stack owner {owner} missing, see docs/demo/demo-host-runbook.md"
         raise StackRefusedError(msg)
 
 
@@ -967,7 +967,7 @@ def build_parser() -> argparse.ArgumentParser:
     Returns:
         The parser with the global owner option and the subcommands.
     """
-    parser = argparse.ArgumentParser(prog="beelink_stack")
+    parser = argparse.ArgumentParser(prog="demo_host_stack")
     parser.add_argument("--owner", type=Path, required=True, help="directory of the owner clone")
     commands = parser.add_subparsers(dest="command", required=True)
     claim_parser = commands.add_parser("claim", help="take or extend the lease")

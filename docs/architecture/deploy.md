@@ -79,7 +79,7 @@ De main-checkout blijft zo op `main`, terwijl de eigenaar van commit wisselt.
 De lease is een bestand, omdat elk commando van een agent een eigen proces is en een kale `flock` tussen twee commando's vervalt.
 De stack draait alleen gecommitte code, zodat een bewijs altijd een commit noemt.
 Elke uitrol maakt alle containers opnieuw aan, omdat Compose een gewijzigd bestand achter een bind-mount niet opmerkt.
-[De stack delen](../demo/beelink-runbook.md#de-stack-delen) bevat de commando's.
+[De stack delen](../demo/demo-host-runbook.md#de-stack-delen) bevat de commando's.
 
 ### Kubernetes
 
@@ -206,7 +206,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - Elke namespace van het integratiecluster weigert standaard uitgaand verkeer, behalve `flux-system` en `external-secrets`: `tests/deploy/test_gitops.py:test_every_namespace_denies_egress`.
 - De operatorroutes van de chart staan in pad C alleen op de private Traefik: `tests/deploy/test_gitops.py:test_leaf_chart_ops_routes_private`.
 - Flux installeert de platformchart alleen met een geldige handtekening van de releaseworkflow: `tests/deploy/test_gitops.py:test_srdp_chart_verifies_cosign`.
-- Een tweede worktree krijgt exitcode 75 zolang een ander de demostack houdt: `tests/deploy/test_beelink_stack.py:test_second_worktree_gets_exit_75`.
+- Een tweede worktree krijgt exitcode 75 zolang een ander de demostack houdt: `tests/deploy/test_demo_host_stack.py:test_second_worktree_gets_exit_75`.
 - De docs bevatten geen IPv4-adres, home-pad, e-mailadres of accountnummer, op benoemde uitzonderingen en `docs/specs` en `docs/research` na: `tests/docs/test_docs_patterns.py:test_docs_hold_no_sensitive_pattern`.
 
 ## Waar je begint met lezen
@@ -219,7 +219,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - `src/srdp/setup/bootstrap.py` maakt de databases en rollen.
 - `docs/reference/ovhcloud-lakehouse.md` legt uit waarom pad C zo in elkaar zit.
 - `src/srdp/setup/plan_guard.py` weigert een gevaarlijk plan van OpenTofu.
-- `scripts/beelink_stack.py` regelt de lease en de eigenaar-clone van de demo-host.
+- `scripts/demo_host_stack.py` regelt de lease en de eigenaar-clone van de demo-host.
 
 ## Afgewezen aanpakken
 
@@ -252,7 +252,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - De back-up [bevat geen Secrets](../06-deployment.md#what-the-backup-does-not-hold), en de Compose-stack heeft geen back-up.
 - De Compose-stack gaat overal uit van poort 443 zonder poort in de URL.
   Een hogere poort breekt de login.
-  De [hostvoorwaarden](../demo/beelink-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
+  De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
 - De volumes van de demo-host zijn gedeeld.
   Een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
 - Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker.

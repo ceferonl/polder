@@ -152,7 +152,7 @@ Zitadel maakt bij de eerste login een eigen gebruiker aan.
 Je kent de rol `hr-reader` daarna met de hand toe in Zitadel.
 
 Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1`, Login V2 en een Entra-test-tenant.
-Opnieuw getest op 2026-12-22 op de Beelink met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,beelink}.yml`, Zitadel `v4.11.1` en Login V2.
+Opnieuw getest op 2026-12-22 op de Beelink met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,demo-host}.yml`, Zitadel `v4.11.1` en Login V2.
 De login heeft de https-fix van #56 nodig.
 
 ### Gegevens van de app-registratie

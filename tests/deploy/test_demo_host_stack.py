@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Tests for the lease logic of scripts/beelink_stack.py."""
+"""Tests for the lease logic of scripts/demo_host_stack.py."""
 
 import importlib.util
 import json
@@ -22,12 +22,12 @@ OVERLAY = "docker-compose.lake-compare.yml"
 
 @pytest.fixture(scope="module")
 def stack() -> ModuleType:
-    """Load scripts/beelink_stack.py as a module."""
-    spec = importlib.util.spec_from_file_location("beelink_stack", REPO_ROOT / "scripts" / "beelink_stack.py")
+    """Load scripts/demo_host_stack.py as a module."""
+    spec = importlib.util.spec_from_file_location("demo_host_stack", REPO_ROOT / "scripts" / "demo_host_stack.py")
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    sys.modules["beelink_stack"] = module
+    sys.modules["demo_host_stack"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -202,7 +202,7 @@ def test_foreign_containers_outside_owner(stack, tmp_path):
     assert stack.foreign_containers(rows, owner) == ["srdp-dagster-code-hr"]
 
 
-SCRIPT = REPO_ROOT / "scripts" / "beelink_stack.py"
+SCRIPT = REPO_ROOT / "scripts" / "demo_host_stack.py"
 # The fake just logs each call, and its environment as one JSON object per line.
 FAKE_JUST = f"""#!/usr/bin/env bash
 echo "$PWD $*" >> "$FAKE_LOG"
@@ -519,7 +519,7 @@ def test_up_without_owner_takes_no_lease(repos, stack_env, tmp_path):
     done = run_stack(repos["a"], stack_env, missing, "up")
     assert done.returncode == 1
     assert str(missing) in done.stderr
-    assert "beelink-runbook" in done.stderr
+    assert "demo-host-runbook" in done.stderr
     assert not lease_path(stack_env).exists()
 
 
@@ -694,7 +694,7 @@ def test_down_without_owner_takes_no_lease(repos, stack_env, tmp_path):
     missing = tmp_path / "no-owner"
     done = run_stack(repos["a"], stack_env, missing, "down")
     assert done.returncode == 1
-    assert "beelink-runbook" in done.stderr
+    assert "demo-host-runbook" in done.stderr
     assert not lease_path(stack_env).exists()
     assert fake_log(stack_env) == []
 
@@ -903,17 +903,17 @@ def test_stack_owner_defaults_to_home(tmp_path):
 def test_public_recipe_calls_the_script(args, sub, tmp_path):
     """Each public recipe passes the owner and its subcommand to the script."""
     result = run_just(just_env(SRDP_STACK_OWNER=str(tmp_path)), "--dry-run", *args)
-    assert f"scripts/beelink_stack.py --owner '{tmp_path}' {sub}" in result.stderr
+    assert f"scripts/demo_host_stack.py --owner '{tmp_path}' {sub}" in result.stderr
 
 
 # just itself runs uv to read srdp.toml, so only the call of the lease script is a stub.
 STUB_UV = """#!/usr/bin/env bash
-case "$*" in *beelink_stack.py*) printf '<%s>' "$@" > "$STUB_LOG" ;; *) exec "$REAL_UV" "$@" ;; esac
+case "$*" in *demo_host_stack.py*) printf '<%s>' "$@" > "$STUB_LOG" ;; *) exec "$REAL_UV" "$@" ;; esac
 """
 
 
 @needs_just
-def test_beelink_up_passes_extras_literally(tmp_path):
+def test_demo_host_up_passes_extras_literally(tmp_path):
     """The recipe gives each option to the script as one argument, and no shell reads it."""
     stub = tmp_path / "uv"
     stub.write_text(STUB_UV)
@@ -928,13 +928,13 @@ def test_beelink_up_passes_extras_literally(tmp_path):
 
 @needs_just
 @pytest.mark.parametrize(
-    ("extra", "last"), [({}, "docker-compose.beelink.yml"), ({"SRDP_EXTRA_COMPOSE_FILE": OVERLAY}, OVERLAY)]
+    ("extra", "last"), [({}, "docker-compose.demo-host.yml"), ({"SRDP_EXTRA_COMPOSE_FILE": OVERLAY}, OVERLAY)]
 )
 def test_overlay_loads_last(extra, last):
     """The extra file comes after the Beelink override, and the default list has none."""
-    files = run_just(just_env(**extra), "--evaluate", "beelink_compose_files").stdout.strip().split(":")
+    files = run_just(just_env(**extra), "--evaluate", "demo_host_compose_files").stdout.strip().split(":")
     assert files[-1] == last
-    assert files.count("docker-compose.beelink.yml") == 1
+    assert files.count("docker-compose.demo-host.yml") == 1
 
 
 PUBLIC_RECIPES = [
@@ -962,9 +962,9 @@ def test_public_recipe_ignores_the_shell(args):
 @needs_just
 @pytest.mark.parametrize("overlay", [None, OVERLAY])
 @pytest.mark.parametrize("shell", ["docker-compose.prod.yml", OVERLAY])
-def test_beelink_run_takes_the_file_of_the_lease(stack, stack_env, tmp_path, overlay, shell):
+def test_demo_host_run_takes_the_file_of_the_lease(stack, stack_env, tmp_path, overlay, shell):
     """The real recipe with the real script gives the default files and the file of the lease once, whatever the shell says."""
-    files = run_just(just_env(), "--evaluate", "beelink_compose_files").stdout.strip()
+    files = run_just(just_env(), "--evaluate", "demo_host_compose_files").stdout.strip()
     lease = lease_of(stack, REPO_ROOT, commit="abc", since=datetime.now(UTC))
     path = lease_path(stack_env)
     path.parent.mkdir(parents=True)
@@ -1005,7 +1005,7 @@ def test_inactive_lake_services_are_removed(tmp_path, profiles, removed):
     result = run_just(env, "_beelink-remove-inactive")
     assert result.returncode == 0, result.stderr
     calls = [line for line in log.read_text().splitlines() if " rm " in line]
-    files = run_just(just_env(), "--evaluate", "beelink_compose_files").stdout.strip()
+    files = run_just(just_env(), "--evaluate", "demo_host_compose_files").stdout.strip()
     wanted = f"compose --profile iceberg --profile s3 rm --stop --force {removed} [{files}]"
     assert calls == ([wanted] if removed else [])
 

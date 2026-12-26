@@ -82,7 +82,7 @@ De stack draait uit de eigenaar-clone en niet uit je worktree.
    Voor de volledige lijst draai je in `deploy/docker` van de eigenaar-clone dit commando.
 
    ```bash
-   COMPOSE_FILE="$(just --evaluate beelink_compose_files)" SRDP_DOMAIN="$(just --evaluate domain)" SRDP_LOGIN_PUBLIC_HOST="$(just --evaluate login_public_host)" docker compose ps -a
+   COMPOSE_FILE="$(just --evaluate demo_host_compose_files)" SRDP_DOMAIN="$(just --evaluate domain)" SRDP_LOGIN_PUBLIC_HOST="$(just --evaluate login_public_host)" docker compose ps -a
    ```
 
    Elke dienst moet `running` tonen.
@@ -137,7 +137,7 @@ Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
 De Beelink-stack laadt standaard `docker-compose.integration.yml` en `docker-compose.hr-integration.yml` na de platform-overlay en de HR-overlay.
 De eerste bevat naast Gravitee ook `srdp-kafka`, `srdp-kafka-init`, `srdp-gold-event-listener` en `srdp-kafka-connect`.
 De tweede bevat `srdp-hr-source-cdc-init`.
-Het bestand `docker-compose.beelink-integration.yml` geeft de bind-mounts van deze laag het label `z`.
+Het bestand `docker-compose.demo-host-integration.yml` geeft de bind-mounts van deze laag het label `z`.
 Met `SRDP_STACK_PROFILE=lakehouse` laadt de stack deze drie bestanden niet.
 Een bestaand slot `hr_cdc` houdt dan WAL vast, met een grens van 1 GB.
 Volg bij een vervallen slot de sectie [Een vervallen slot](#een-vervallen-slot).
@@ -229,7 +229,7 @@ UC3 levert niet dubbel, want zijn route slaat een verwerkte `ce_id` over.
 
 ## Monitoring van het platform
 
-`docker-compose.beelink.yml` zet het profiel `monitoring` aan met `profiles: !reset []`.
+`docker-compose.demo-host.yml` zet het profiel `monitoring` aan met `profiles: !reset []`.
 Het profiel bevat `srdp-prometheus`, `srdp-loki`, `srdp-alloy`, `srdp-grafana`, `srdp-node-exporter`, `srdp-postgres-exporter` en `srdp-socket-proxy`.
 Geen van deze containers publiceert een poort.
 De geheugenlimieten zijn 384m voor Prometheus, 256m voor Loki, 128m voor Alloy, 384m voor Grafana en 64m voor node-exporter, postgres-exporter en socket-proxy.
@@ -601,7 +601,7 @@ Gebruik deze commando's.
 |---|---|
 | `just beelink-up` | Neemt of verlengt de lease en zet de commit van je worktree op de stack. |
 | `just beelink-up <minuten> --env KEY=VALUE --compose-file <naam>` | Start de stack met andere instellingen, zie [Extra opties van `beelink-up`](#extra-opties-van-beelink-up). Geef eerst het aantal minuten. |
-| `just beelink-run <recept> [args]` | Draait een recept bij de eigenaar. Alleen de recepten in `ALLOWED_RECIPES` van `scripts/beelink_stack.py` mogen draaien. `platform-up`, `platform-down` en `demo-accounts` staan daar niet in. |
+| `just beelink-run <recept> [args]` | Draait een recept bij de eigenaar. Alleen de recepten in `ALLOWED_RECIPES` van `scripts/demo_host_stack.py` mogen draaien. `platform-up`, `platform-down` en `demo-accounts` staan daar niet in. |
 | `just beelink-zitadel [secrets-map]` | Zet de Zitadel-instellingen van het platform bij de eigenaar, zoals `demo-accounts` dat doet. |
 | `just beelink-lakekeeper` | Maakt de accounts van Lakekeeper bij de eigenaar, zie [De stack op Iceberg draaien](#de-stack-op-iceberg-draaien). |
 | `just beelink-claim [minuten]` | Houdt de lease langer vast. De standaard is 60 minuten en het maximum is 480. |
@@ -725,7 +725,7 @@ Open `https://openmetadata.<domein>/` en log in bij Zitadel.
 Log daarna in bij OpenMetadata met het admin-account uit `~/.config/platform/openmetadata.secrets`.
 Onder Explore staan de tabellen van `srdp_ducklake` en `hr_source`.
 
-![Explore in OpenMetadata met de hr-tabellen in srdp_ducklake](../images/beelink-openmetadata-explore.png)
+![Explore in OpenMetadata met de hr-tabellen in srdp_ducklake](../images/demo-host-openmetadata-explore.png)
 
 `just beelink-run openmetadata-stop` en `just beelink-run openmetadata-start` stoppen en starten alleen de dienst `openmetadata`.
 

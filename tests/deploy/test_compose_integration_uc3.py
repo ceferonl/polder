@@ -12,14 +12,19 @@ from typing import Any
 
 import pytest
 from tests.deploy.test_compose import COMPOSE_FILE, render_project
-from tests.deploy.test_compose_beelink import BEELINK_INTEGRATION_FILE, DOCKER_DIR, PLATFORM_REQUIRED_ENV, beelink_files
+from tests.deploy.test_compose_demo_host import (
+    DEMO_HOST_INTEGRATION_FILE,
+    DOCKER_DIR,
+    PLATFORM_REQUIRED_ENV,
+    demo_host_files,
+)
 from tests.deploy.test_compose_integration import JUST, refused_before_compose, run_just
 
 PLATFORM_COMPOSE = DOCKER_DIR / "docker-compose.platform.yml"
 HR_COMPOSE = DOCKER_DIR / "docker-compose.hr.yml"
 INTEGRATION_COMPOSE = DOCKER_DIR / "docker-compose.integration.yml"
 HR_INTEGRATION_COMPOSE = DOCKER_DIR / "docker-compose.hr-integration.yml"
-STACK_SCRIPT = DOCKER_DIR.parents[1] / "scripts" / "beelink_stack.py"
+STACK_SCRIPT = DOCKER_DIR.parents[1] / "scripts" / "demo_host_stack.py"
 INTEGRATION_SETUP = DOCKER_DIR / "integration-setup.toml"
 KAFKA_INIT = DOCKER_DIR / "kafka-init.sh"
 KEYS_SCRIPT = DOCKER_DIR / "uc3-sftp-receiver" / "keys.sh"
@@ -253,7 +258,7 @@ def test_known_hosts_line_names_port() -> None:
 
 def test_uc3_replay_bind_mounts_have_z(tmp_path: Path) -> None:
     """Every bind mount of uc3-replay on the Beelink carries the SELinux label z, read-only."""
-    replay = render_project(tmp_path, PLATFORM_REQUIRED_ENV, "uc3-replay", files=tuple(beelink_files()))["services"][
+    replay = render_project(tmp_path, PLATFORM_REQUIRED_ENV, "uc3-replay", files=tuple(demo_host_files()))["services"][
         "uc3-replay"
     ]
     binds = [volume for volume in replay["volumes"] if volume["type"] == "bind"]
@@ -263,9 +268,9 @@ def test_uc3_replay_bind_mounts_have_z(tmp_path: Path) -> None:
         assert mount["bind"]["selinux"] == "z"
 
 
-def test_beelink_file_lists_uc3_services() -> None:
+def test_demo_host_file_lists_uc3_services() -> None:
     """The Beelink integration override names the three UC3 services that bind-mount files."""
-    text = BEELINK_INTEGRATION_FILE.read_text()
+    text = DEMO_HOST_INTEGRATION_FILE.read_text()
     for name in ("uc3-setup", "uc3-camel", "uc3-replay"):
         assert f"\n  {name}:\n" in text
 
@@ -402,7 +407,7 @@ def test_check_without_args_guards_empty_array() -> None:
 
 
 @needs_just
-def test_uc3_recipes_pass_beelink_run() -> None:
+def test_uc3_recipes_pass_demo_host_run() -> None:
     """Every UC3 recipe is on the list of recipes that beelink-run accepts."""
     assert set(UC3_RECIPES) <= runpy.run_path(str(STACK_SCRIPT))["ALLOWED_RECIPES"]
     listed = run_just("--summary").stdout.split()

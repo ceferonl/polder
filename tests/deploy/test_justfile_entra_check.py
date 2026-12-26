@@ -90,7 +90,7 @@ def read_log(log: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
-def test_default_env_is_beelink(stubs: tuple[dict[str, str], Path]) -> None:
+def test_default_env_is_demo_host(stubs: tuple[dict[str, str], Path]) -> None:
     """Without env the recipe uses the Beelink domain and the mkcert CA."""
     env, log = stubs
     result = run_recipe(env)

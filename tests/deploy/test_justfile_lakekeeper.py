@@ -172,7 +172,7 @@ def test_clients_on_ducklake_keep_running(stack: Stack) -> None:
     assert [call.split(" [")[0].split()[-1] for call in stack.calls("compose up")] == RESTART
 
 
-def test_beelink_fails_orphaned_runs_last(stack: Stack) -> None:
+def test_demo_host_fails_orphaned_runs_last(stack: Stack) -> None:
     """The Beelink recipe marks the runs that lost their process, after the code servers restarted."""
     result = stack.run("_beelink-lakekeeper")
 
@@ -183,7 +183,7 @@ def test_beelink_fails_orphaned_runs_last(stack: Stack) -> None:
     assert clients < len(log) - 1
 
 
-def test_beelink_failed_restart_keeps_runs(stack: Stack) -> None:
+def test_demo_host_failed_restart_keeps_runs(stack: Stack) -> None:
     """A restart that fails is reported, and no run is marked."""
     (stack.stubs / "exit-code").write_text("1\n")
 

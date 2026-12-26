@@ -264,7 +264,7 @@ Do these steps for the Compose stack in this order.
    Do not use the option `--profile` of `docker compose`, because setup does not see it.
 5. Start the stack again with `just docker-up`.
 
-On the shared Beelink stack, follow `docs/demo/beelink-runbook.md` instead.
+On the shared Beelink stack, follow `docs/demo/demo-host-runbook.md` instead.
 On Kubernetes, the header of `values-iceberg.yaml` gives the order.
 
 ### `srdp-setup` stops with `Invalid setup config` on Iceberg
@@ -318,7 +318,7 @@ Its init container `check-encryption-key` fails with `The key encryption-key of 
 - To prevent this, do the first start with `authorization = true`.
 
 Do not use these steps on the shared Beelink stack, because only the `beelink-*` recipes may change it.
-Follow the section "Terug naar DuckLake" in `docs/demo/beelink-runbook.md` there.
+Follow the section "Terug naar DuckLake" in `docs/demo/demo-host-runbook.md` there.
 
 **Warning:** Steps 2 and 4 delete the catalog and the files of all Iceberg tables, and you cannot undo that.
 Do these steps for the Compose stack in this order.

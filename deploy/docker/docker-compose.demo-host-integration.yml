@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Beelink only, and only with the integration layer (SRDP_STACK_PROFILE=integratie).
-# docker-compose.beelink.yml loads after this file and explains the rootless Podman settings.
+# docker-compose.demo-host.yml loads after this file and explains the rootless Podman settings.
 services:
   # Compose merges volumes by target, so these mounts join the ones of the Beelink override.
   traefik:

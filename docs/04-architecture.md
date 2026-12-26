@@ -444,7 +444,7 @@ The gRPC port of a code server has no login, so the code servers stay off `srdp-
 | Target | Settings |
 |:---|:---|
 | Compose | `LAKE_FORMAT=iceberg`, `COMPOSE_PROFILES=iceberg,s3` and `SETUP_GARAGE_ENABLED=true` |
-| Beelink stack | The same values as `--env` options of `just beelink-up`, see `docs/demo/beelink-runbook.md` |
+| Beelink stack | The same values as `--env` options of `just beelink-up`, see `docs/demo/demo-host-runbook.md` |
 | Chart | `values-iceberg.yaml`, which sets `lake.format: iceberg` and `lakekeeper.enabled: true`, with `lakekeeper.projectId` and `lakekeeper.s3` in your own values file |
 
 Set the profiles with `COMPOSE_PROFILES`, in `.env` or in the environment.
@@ -524,7 +524,7 @@ The command `just lake-parity` runs the HR chain on DuckLake and on Iceberg and 
 An operator runs it.
 CI does not run it, because it needs a running stack and empties the lake of that stack.
 The stack must include the integration layer, because one route reads the CDC topics from Kafka.
-The procedure for the Beelink stack is in `docs/demo/beelink-runbook.md`.
+The procedure for the Beelink stack is in `docs/demo/demo-host-runbook.md`.
 
 The overlay `deploy/docker/docker-compose.lake-compare.yml` adds this to a stack that stays on DuckLake:
 

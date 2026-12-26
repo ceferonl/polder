@@ -35,7 +35,7 @@ Op target `kubernetes` slaat het recept die stap over en schrijft het de regel `
 Het recept van de omgeving stuurt dan zelf het SOAP-bericht, zoals `just azure-testset integratie` of `just scaleway-testset integratie`.
 
 Op de Beelink draai je het recept via `beelink-run`.
-Het runbook beschrijft dat in de sectie "Testset voor een cloudrun" van `docs/demo/beelink-runbook.md`.
+Het runbook beschrijft dat in de sectie "Testset voor een cloudrun" van `docs/demo/demo-host-runbook.md`.
 
 ## Invoer van een cloudrun
 
