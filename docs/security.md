@@ -173,6 +173,49 @@ SRDP applies this to what an image contains, who runs it, what it can change and
   The key of `duckdb-ui` can read all layers.
   If a key leaks, follow the [runbook for a leaked key](12-leaked-s3-key.md).
 
+### Penetration Test
+
+On 2026-12-26 an authorized penetration test ran against the SRDP demo with [Strix](https://github.com/usestrix/strix) 1.8.1.
+The sandbox image was `ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759`, pinned by digest.
+The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STRIX_LLM` in `~/.config/platform/strix.secrets`.
+The target was the Compose stack on the Beelink at commit `ab7f98f`, with synthetic data only.
+The recipe `just beelink-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
+No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
+
+The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
+The `gpt-5.6` family passes the guardrail, so the test used `gpt-5.6-luna`.
+
+**White-box scan (step 1a).**
+Strix scanned a clone of the repository in `quick` mode with `--max-turns 30`.
+The run took about five and a half minutes.
+The subscription reports no per-call cost, so `--max-turns` bounds the run instead of `--max-budget`.
+The scan reviewed 21 surfaces and reached the turn limit before it wrote its final report.
+It filed one finding of severity medium.
+
+The finding is a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
+The template writes deploy secrets to a `.env` file and then sets the whole checkout to mode 777.
+The GCP module is unowned and not deployed under [ADR-0017](adr/0017-core-platform-and-reference-deployments.md), so the severity stays medium.
+The fix is tracked in [issue #617](https://github.com/ceferonl/polder/issues/617).
+
+**Live runs (steps 1b and 2).**
+The trial run and the deep run against the live stack did not run.
+Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
+Every tool in the sandbox resolves `*.srdp.localhost` to loopback under glibc (RFC 6761), where Traefik does not listen inside the sandbox.
+Strix offers no way to override that resolution for its proxy and browser, and host networking fails the Caido port.
+No deep budget was derived, because the deep run did not run, so `strix_deep_budget` stays at its default of 25.
+A live path needs a change beyond the scope of this test and is tracked in [issue #618](https://github.com/ceferonl/polder/issues/618).
+
+**Coverage per goal.**
+
+| Goal | Tested live | Result |
+|---|---|---|
+| Traefik and oauth2-proxy entry | No | Blocked, see issue #618 |
+| Zitadel login, self-registration and tokens | No | Blocked, see issue #618 |
+| OEAPI API JWT check, roles and cross-role access | No | Blocked, see issue #618 |
+| Web interfaces behind the login | No | Blocked, see issue #618 |
+
+The white-box scan reviewed the code of these areas and found no other medium or higher weakness within its turn limit.
+
 ## Reporting and Standards
 
 Report a vulnerability through [GitHub's private vulnerability reporting](https://github.com/ceferonl/polder/security/advisories/new).
