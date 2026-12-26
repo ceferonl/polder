@@ -337,7 +337,7 @@ Test dan eerst of hij een gesloten JSON Schema onder `BACKWARD` net zo beoordeel
 
 ## Events en mislukte berichten
 
-Dit advies komt uit #446 en is alleen op papier getoetst.
+Dit advies komt uit [#446](https://github.com/ceferonl/polder/issues/446) en is alleen op papier getoetst.
 
 - Het [NL GOV-profiel voor CloudEvents](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/) eist een `type` in omgekeerde domeinnotatie, en raadt voor `source` een URN met `nld` aan.
   Onze `type` is `srdp.asset.materialized` en onze `source` is `/srdp/hr`.
@@ -346,6 +346,8 @@ Dit advies komt uit #446 en is alleen op papier getoetst.
   De API heeft een OpenAPI-beschrijving, en de topics hebben niets.
 - `just uc3-dlt` en `just uc3-replay` tonen mislukte berichten en spelen ze opnieuw af, en vragen toegang tot de host.
   De [replay](camel-aflevering.md#dead-letter-en-replay) is veilig te herhalen.
+  Voor productie is het advies een lijst met mislukte berichten die een beheerder opnieuw kan afspelen.
+  Voor dead letters past een Kafka-exporter of de metrics van de managed Kafka beter dan de telling in Camel.
 
 ## Flink
 

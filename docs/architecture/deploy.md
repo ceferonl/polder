@@ -128,6 +128,8 @@ Op pad C komt het domein uit `padc_zone` in de `Justfile`.
 Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
 Een delegatie vanuit een domein bij een andere partij is niet getest ([#171](https://github.com/ceferonl/polder/issues/171)).
 
+### Images, code en beschikbaarheid
+
 Images komen uit publieke registries, met onze eigen images op `ghcr.io`.
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
@@ -155,9 +157,10 @@ De demo gebruikt Grafana omdat het Prometheus direct leest ([#147](https://githu
 Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien op het platform zelf ([#377](https://github.com/ceferonl/polder/issues/377)).
 
 Dev draait de monitoring sinds 25 december 2026, met een agent en node-exporter per cluster ([#378](https://github.com/ceferonl/polder/issues/378)).
-De managed Postgres vraagt een [rol zonder `pg_monitor`](../06-deployment.md#postgres-metrics-on-ovhcloud).
+Op de managed Postgres kan `avnadmin` de rol `pg_monitor` niet doorgeven, dus de exporter leest met [een rol zonder `pg_monitor`](../06-deployment.md#postgres-metrics-on-ovhcloud).
+Het [endpoint voor Prometheus van de databasedienst van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) op poort 9273 is alleen uit de gids bekend en niet getest.
 Er draait geen Alertmanager, en runs en checks staan in Dagster.
-Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 72% en 80%, met een piek van 86% ([#577](https://github.com/ceferonl/polder/issues/577)).
+Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 72% en 80%, met een korte piek van 86% als Dagster-runs overlappen ([#577](https://github.com/ceferonl/polder/issues/577)).
 
 ### Back-up en herstel
 
