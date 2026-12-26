@@ -10,8 +10,8 @@ Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1` en SRDP `0.4.0-rc.2`,
 ## Automatisch instellen
 
 Het recept `just demo-accounts` zet alle instellingen van deze pagina in één keer.
-Op de demo-host heet het recept `just beelink-zitadel`.
-Draai eerst `just docker-oidc` of `just beelink-oidc`, zodat project `srdp` en app `oauth2-proxy` bestaan.
+Op de demo-host heet het recept `just demo-host-zitadel`.
+Draai eerst `just docker-oidc` of `just demo-host-oidc`, zodat project `srdp` en app `oauth2-proxy` bestaan.
 
 Het recept doet het volgende:
 
@@ -251,7 +251,7 @@ Deze stappen zijn niet als geheel getest.
    Het recept zet de nieuwe waarde op `srdp/srdp-entra` in Secret Manager.
    `just padc-oidc <env>` leest het secret daar als Zitadel nog geen IdP `Microsoft` heeft.
    Voor een omgeving die je later opbouwt, draait `just padc-up <env>` het recept `padc-secrets` zelf.
-10. Controleer de login op de demo-host met `just beelink-run entra-check`.
+10. Controleer de login op de demo-host met `just demo-host-run entra-check`.
 11. Controleer de login op pad C met `SRDP_PROJECT_ID=<project-id> just entra-check <env>`.
     [Het token van de Entra-gebruiker controleren](#het-token-van-de-entra-gebruiker-controleren) zegt waar het project-id staat.
 12. Log in elke andere omgeving met de hand in via de knop *Microsoft*.
@@ -289,9 +289,9 @@ oauth2-proxy logt opnieuw in met de nieuwste Zitadel-sessie.
 Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stappen hierboven.
 
 Het recept `entra-check` doet deze stappen automatisch en controleert ook `GET /catalog/tables`.
-Het recept `entra-check` heeft een argument `env` met de waarden `beelink`, `dev`, `stage` en `prod`.
-De standaard is `beelink`.
-Draai het op de demo-host met `just beelink-run entra-check`.
+Het recept `entra-check` heeft een argument `env` met de waarden `demo-host`, `dev`, `stage` en `prod`.
+De standaard is `demo-host`.
+Draai het op de demo-host met `just demo-host-run entra-check`.
 Draai het voor een omgeving van pad C met `just entra-check dev` (of `stage` of `prod`).
 Het domein is dan de waarde van `global.domain` in `deploy/gitops/clusters/ovhcloud/<env>/apps/srdp-values.yaml`, en het recept zet geen eigen CA.
 Zet voor pad C `SRDP_PROJECT_ID` op het Zitadel-project-ID van die omgeving.
@@ -303,7 +303,7 @@ Het geeft één regel per stap en eindigt met het domein en de exitcode.
 Exitcode 0 betekent dat alle stappen slagen en 1 dat een stap faalt.
 Exitcode 2 betekent dat een instelling ontbreekt of niet klopt.
 Dat geldt ook voor een secretsbestand zonder mode 600, een bestand van de CA dat ontbreekt en een gezette variabele `DEBUG` of `PWDEBUG`.
-Via `beelink-run` geven 1 en 2 ook een weigering van de stack, dus lees de laatste regel van de uitvoer.
+Via `demo-host-run` geven 1 en 2 ook een weigering van de stack, dus lees de laatste regel van de uitvoer.
 Het recept vult *Complete your data* niet in, dus log de eerste keer zelf in volgens [Inloggen met Entra](#inloggen-met-entra).
 Het recept kan ook geen MFA-vraag beantwoorden, dus gebruik een testaccount zonder MFA.
 

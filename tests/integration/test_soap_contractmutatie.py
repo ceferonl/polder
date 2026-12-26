@@ -3,7 +3,7 @@
 
 The stack tests run only with SRDP_INTEGRATION_SOAP=1 and the docker and just CLIs.
 They send a case with ``just soap-send`` and read both topics with ``just hr-contract-events dump``.
-SRDP_SOAP_RUNNER=beelink runs every recipe through ``just beelink-run``.
+SRDP_SOAP_RUNNER=demo-host runs every recipe through ``just demo-host-run``.
 The parser tests run offline.
 """
 
@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, ConfigDict
+from tests.integration_runner import recipe_runner
 
 EVENT_TOPIC = "srdp.hr.contract.changed"
 DLT_TOPIC = "srdp.hr.contract.changed.dlt"
@@ -154,10 +155,8 @@ def parse_send(exit_code: int, stdout: str, stderr: str = "") -> SendResult:
 
 
 def _recipe(recipe: str, *args: str) -> list[str]:
-    """Build the command for a recipe, through beelink-run on the demo-host."""
-    if os.environ.get("SRDP_SOAP_RUNNER") == "beelink":
-        return ["just", "beelink-run", recipe, *args]
-    return ["just", recipe, *args]
+    """Build the command for a recipe, through demo-host-run on the demo-host."""
+    return [*recipe_runner("SRDP_SOAP_RUNNER"), recipe, *args]
 
 
 def _run(command: list[str], timeout_s: int) -> subprocess.CompletedProcess[str]:

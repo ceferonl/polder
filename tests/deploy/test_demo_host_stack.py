@@ -166,7 +166,7 @@ def test_unknown_extras_need_a_new_up(stack, tmp_path, caplog, field, value):
     lease = replace(lease_of(stack, tmp_path, commit="abc"), extras=stack.Extras({"LAKE_FORMAT": "iceberg"}, OVERLAY))
     data = {**json.loads(stack.dump_lease(lease)), field: value}
     assert stack.parse_lease(json.dumps(data)) == replace(lease, deployed_commit=None, extras=stack.Extras())
-    assert "extras of the lease ignored, run just beelink-up again" in caplog.text
+    assert "extras of the lease ignored, run just demo-host-up again" in caplog.text
 
 
 @pytest.mark.parametrize("text", ["{", '{"worktree": "x"}'])
@@ -192,7 +192,7 @@ def test_busy_message_names_holder(stack, tmp_path):
     assert lines[1].split() == ["worktree", str(tmp_path)]
     assert lines[2].split()[0] == "since"
     assert lines[3].split()[0] == "expires"
-    assert lines[-1] == "retry with: just beelink-up 9"
+    assert lines[-1] == "retry with: just demo-host-up 9"
 
 
 def test_foreign_containers_outside_owner(stack, tmp_path):
@@ -485,8 +485,8 @@ def test_up_moves_owner_to_worktree_commit(repos, stack_env):
     assert (repos["owner"] / ".env").exists()
     lines = fake_log(stack_env)
     assert len(lines) == 2
-    assert lines[0].endswith(f"--working-directory {repos['owner']} _beelink-up --force-recreate --remove-orphans")
-    assert lines[1].endswith(f"--working-directory {repos['owner']} _beelink-fail-orphaned-runs")
+    assert lines[0].endswith(f"--working-directory {repos['owner']} _demo-host-up --force-recreate --remove-orphans")
+    assert lines[1].endswith(f"--working-directory {repos['owner']} _demo-host-fail-orphaned-runs")
     assert read_lease(stack_env)["deployed_commit"] == sha
     assert sha in done.stderr
 
@@ -672,21 +672,21 @@ def test_oidc_runs_private_recipe(repos, stack_env):
     """Oidc runs the private oidc recipe."""
     up_ok(repos, stack_env)
     assert run_stack(repos["a"], stack_env, repos["owner"], "oidc").returncode == 0
-    assert fake_log(stack_env)[-1].endswith("_beelink-oidc")
+    assert fake_log(stack_env)[-1].endswith("_demo-host-oidc")
 
 
 def test_lakekeeper_runs_private_recipe(repos, stack_env):
     """Lakekeeper runs the private lakekeeper recipe."""
     up_ok(repos, stack_env)
     assert run_stack(repos["a"], stack_env, repos["owner"], "lakekeeper").returncode == 0
-    assert fake_log(stack_env)[-1].endswith("_beelink-lakekeeper")
+    assert fake_log(stack_env)[-1].endswith("_demo-host-lakekeeper")
 
 
 def test_zitadel_runs_private_recipe(repos, stack_env):
     """Zitadel runs the private zitadel recipe with its arguments."""
     up_ok(repos, stack_env)
     assert run_stack(repos["a"], stack_env, repos["owner"], "zitadel", "/secrets").returncode == 0
-    assert fake_log(stack_env)[-1].endswith("_beelink-zitadel /secrets")
+    assert fake_log(stack_env)[-1].endswith("_demo-host-zitadel /secrets")
 
 
 def test_down_without_owner_takes_no_lease(repos, stack_env, tmp_path):
@@ -703,7 +703,7 @@ def test_down_clears_deployed_commit(repos, stack_env):
     """Down runs the private down recipe, clears the commit and keeps the holder."""
     up_ok(repos, stack_env)
     assert run_stack(repos["a"], stack_env, repos["owner"], "down").returncode == 0
-    assert fake_log(stack_env)[-1].endswith("_beelink-down")
+    assert fake_log(stack_env)[-1].endswith("_demo-host-down")
     lease = read_lease(stack_env)
     assert lease["deployed_commit"] is None
     assert lease["worktree"] == str(repos["a"])
@@ -757,7 +757,7 @@ def test_later_recipes_get_the_extras(repos, stack_env, command):
 
 
 def test_run_adds_the_overlay_last(repos, stack_env):
-    """Run adds the overlay to the list of files that beelink-run gives."""
+    """Run adds the overlay to the list of files that demo-host-run gives."""
     commit_overlay(repos, stack_env)
     run_stack(repos["a"], stack_env, repos["owner"], "up", "--compose-file", OVERLAY)
     stack_env["COMPOSE_FILE"] = "a.yml:b.yml"
@@ -799,7 +799,7 @@ def test_unknown_extras_never_block_the_lease(repos, stack_env, field, value):
     assert run_stack(repos["a"], stack_env, repos["owner"], "status").returncode == 0
     refused = run_stack(repos["a"], stack_env, repos["owner"], "run", "hr-seed", "reset")
     assert refused.returncode == 1
-    assert "no successful beelink-up in this lease" in refused.stderr
+    assert "no successful demo-host-up in this lease" in refused.stderr
     assert len(recipe_extras(stack_env)) == 2
     assert run_stack(repos["a"], stack_env, repos["owner"], "release").returncode == 0
     assert not lease_path(stack_env).exists()
@@ -888,16 +888,16 @@ def test_stack_owner_defaults_to_home(tmp_path):
 @pytest.mark.parametrize(
     ("args", "sub"),
     [
-        (["beelink-up"], "up --wait '0'"),
-        (["beelink-up", "9"], "up --wait '9'"),
-        (["beelink-run", "hr-seed", "reset"], "run 'hr-seed' reset"),
-        (["beelink-oidc"], "oidc"),
-        (["beelink-lakekeeper"], "lakekeeper"),
-        (["beelink-zitadel", "/secrets"], "zitadel /secrets"),
-        (["beelink-down"], "down"),
-        (["beelink-claim", "180"], "claim '180'"),
-        (["beelink-release"], "release"),
-        (["beelink-status"], "status"),
+        (["demo-host-up"], "up --wait '0'"),
+        (["demo-host-up", "9"], "up --wait '9'"),
+        (["demo-host-run", "hr-seed", "reset"], "run 'hr-seed' reset"),
+        (["demo-host-oidc"], "oidc"),
+        (["demo-host-lakekeeper"], "lakekeeper"),
+        (["demo-host-zitadel", "/secrets"], "zitadel /secrets"),
+        (["demo-host-down"], "down"),
+        (["demo-host-claim", "180"], "claim '180'"),
+        (["demo-host-release"], "release"),
+        (["demo-host-status"], "status"),
     ],
 )
 def test_public_recipe_calls_the_script(args, sub, tmp_path):
@@ -920,7 +920,7 @@ def test_demo_host_up_passes_extras_literally(tmp_path):
     stub.chmod(0o755)
     env = just_env(PATH=f"{tmp_path}:{os.environ['PATH']}", REAL_UV=str(UV), STUB_LOG=str(tmp_path / "log"))
     value = f"LAKE_FORMAT=$(touch {tmp_path}/ran) x"
-    result = run_just(env, "beelink-up", "9", "--env", value, "--compose-file", OVERLAY)
+    result = run_just(env, "demo-host-up", "9", "--env", value, "--compose-file", OVERLAY)
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "log").read_text().endswith(f"<up><--wait><9><--env><{value}><--compose-file><{OVERLAY}>")
     assert not (tmp_path / "ran").exists()
@@ -938,15 +938,15 @@ def test_overlay_loads_last(extra, last):
 
 
 PUBLIC_RECIPES = [
-    ["beelink-up", "9"],
-    ["beelink-run", "hr-seed", "reset"],
-    ["beelink-oidc"],
-    ["beelink-lakekeeper"],
-    ["beelink-zitadel"],
-    ["beelink-down"],
-    ["beelink-claim"],
-    ["beelink-release"],
-    ["beelink-status"],
+    ["demo-host-up", "9"],
+    ["demo-host-run", "hr-seed", "reset"],
+    ["demo-host-oidc"],
+    ["demo-host-lakekeeper"],
+    ["demo-host-zitadel"],
+    ["demo-host-down"],
+    ["demo-host-claim"],
+    ["demo-host-release"],
+    ["demo-host-status"],
 ]
 
 
@@ -970,7 +970,7 @@ def test_demo_host_run_takes_the_file_of_the_lease(stack, stack_env, tmp_path, o
     path.parent.mkdir(parents=True)
     path.write_text(stack.dump_lease(replace(lease, extras=stack.Extras({}, overlay))))
     env = {**stack_env, "SRDP_STACK_OWNER": str(tmp_path), "SRDP_EXTRA_COMPOSE_FILE": shell}
-    result = run_just(env, "beelink-run", "hr-seed", "reset")
+    result = run_just(env, "demo-host-run", "hr-seed", "reset")
     assert result.returncode == 0, result.stderr
     given = json.loads(Path(stack_env["FAKE_LOG"] + ".env").read_text().splitlines()[-1])
     assert given["COMPOSE_FILE"] == (f"{files}:{overlay}" if overlay else files)
@@ -1002,7 +1002,7 @@ def test_inactive_lake_services_are_removed(tmp_path, profiles, removed):
     stub.chmod(0o755)
     log = tmp_path / "log"
     env = just_env(PATH=f"{tmp_path}:{os.environ['PATH']}", STUB_LOG=str(log), COMPOSE_PROFILES=profiles)
-    result = run_just(env, "_beelink-remove-inactive")
+    result = run_just(env, "_demo-host-remove-inactive")
     assert result.returncode == 0, result.stderr
     calls = [line for line in log.read_text().splitlines() if " rm " in line]
     files = run_just(just_env(), "--evaluate", "demo_host_compose_files").stdout.strip()
@@ -1014,8 +1014,8 @@ def test_inactive_lake_services_are_removed(tmp_path, profiles, removed):
 def test_up_and_down_remove_inactive_services():
     """Up removes them after the start, and down before it, because they keep the networks in use."""
     recipes = json.loads(run_just(just_env(), "--dump", "--dump-format", "json").stdout)["recipes"]
-    for recipe, before in (("_beelink-up", 0), ("_beelink-down", 1)):
-        assert [entry["recipe"] for entry in recipes[recipe]["dependencies"]] == ["_beelink-remove-inactive"]
+    for recipe, before in (("_demo-host-up", 0), ("_demo-host-down", 1)):
+        assert [entry["recipe"] for entry in recipes[recipe]["dependencies"]] == ["_demo-host-remove-inactive"]
         assert recipes[recipe]["priors"] == before
 
 
@@ -1037,13 +1037,13 @@ def test_platform_recipes_depend_on_the_guard(recipe):
 
 
 def test_full_recording_is_allowed(stack):
-    """The recording of the whole chain runs on the shared stack through beelink-run."""
+    """The recording of the whole chain runs on the shared stack through demo-host-run."""
     assert "demo-record-full" in stack.ALLOWED_RECIPES
 
 
 @needs_just
 def test_allowed_recipes_exist_in_justfile(stack):
-    """Every recipe that beelink-run accepts is a recipe of the Justfile."""
+    """Every recipe that demo-host-run accepts is a recipe of the Justfile."""
     result = run_just(just_env(), "--dump", "--dump-format", "json")
     assert len(stack.ALLOWED_RECIPES) > 1
     assert set(json.loads(result.stdout)["recipes"]) >= stack.ALLOWED_RECIPES
@@ -1052,12 +1052,12 @@ def test_allowed_recipes_exist_in_justfile(stack):
 @needs_just
 @pytest.mark.parametrize("name", ["owner", "it's owner"])
 def test_guard_refuses_when_owner_exists(tmp_path, name):
-    """The guard fails and names beelink-up when the owner clone exists."""
+    """The guard fails and names demo-host-up when the owner clone exists."""
     owner = tmp_path / name
     owner.mkdir()
     result = run_just(just_env(SRDP_STACK_OWNER=str(owner)), "_refuse-stack-owner")
     assert result.returncode != 0
-    assert "beelink-up" in result.stderr
+    assert "demo-host-up" in result.stderr
     assert str(owner) in result.stderr
 
 

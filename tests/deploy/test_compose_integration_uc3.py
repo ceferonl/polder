@@ -408,7 +408,7 @@ def test_check_without_args_guards_empty_array() -> None:
 
 @needs_just
 def test_uc3_recipes_pass_demo_host_run() -> None:
-    """Every UC3 recipe is on the list of recipes that beelink-run accepts."""
+    """Every UC3 recipe is on the list of recipes that demo-host-run accepts."""
     assert set(UC3_RECIPES) <= runpy.run_path(str(STACK_SCRIPT))["ALLOWED_RECIPES"]
     listed = run_just("--summary").stdout.split()
     assert set(UC3_RECIPES) <= set(listed)

@@ -4,7 +4,7 @@ Deze pagina beschrijft hoe de uitvoerder de opname van de keten maakt, controlee
 De opname toont de bronwijziging van contract `100042-1` tot en met het API-antwoord via de gateway.
 Ze duurt hooguit 180 seconden.
 Draai `just demo-record` nooit rechtstreeks op de demo-host, want dat omzeilt de lease.
-Draai het altijd met `just beelink-run demo-record`.
+Draai het altijd met `just demo-host-run demo-record`.
 De presentatie in `demo/presentatie/` gebruikt de opname als terugval en als slide 17.
 [Het draaiboek](draaiboek.md) verwijst naar deze pagina bij TL-1, TL-2 en regel 4 van de terugval.
 [Demovideo's](videos.md) beschrijft de video's met ondertitels en AI-label.
@@ -16,7 +16,7 @@ Video 1 op die pagina toont de hele keten, met een mislukte levering en het hers
 - Installeer `certutil` uit de NSS-tools (zie de [documentatie van NSS](https://firefox-source-docs.mozilla.org/security/nss/index.html)).
 - Installeer `git` (zie de [downloadpagina van Git](https://git-scm.com/downloads)).
 - Installeer `mkcert` (zie de [installatie-instructies van mkcert](https://github.com/FiloSottile/mkcert#installation)).
-- Rol de commit met de code van de opname uit met `just beelink-up`.
+- Rol de commit met de code van de opname uit met `just demo-host-up`.
 - Houd de lease van de demo-host-stack vast.
   [Het demo-host-runbook](demo-host-runbook.md#de-stack-delen) beschrijft de lease.
 - Gebruik `gh` met rechten om een release te maken.
@@ -27,11 +27,11 @@ Het script stopt als `DEBUG` of `PWDEBUG` een waarde heeft.
 ## Eenmalig na elke verse stack
 
 Een verse stack heeft de kijkgebruiker `demo-viewer` niet.
-Neem eerst de lease met `just beelink-up`, zoals bij Opnemen.
+Neem eerst de lease met `just demo-host-up`, zoals bij Opnemen.
 Maak de gebruiker dan aan met dit commando.
 
 ```bash
-just beelink-run demo-record-viewer
+just demo-host-run demo-record-viewer
 ```
 
 Het recept maakt de gebruiker zonder rol en zonder beheerrechten.
@@ -47,7 +47,7 @@ Zet zo een nieuw wachtwoord voor de kijkgebruiker.
 
 ```bash
 rm ~/.config/platform/demo-viewer.secrets
-just beelink-run demo-record-viewer
+just demo-host-run demo-record-viewer
 ```
 
 ## Opnemen
@@ -59,13 +59,13 @@ Het recept `demo-record` wist de demodata.
    Dit commando neemt ook de lease.
 
    ```bash
-   just beelink-up
+   just demo-host-up
    ```
 
 2. Controleer in Dagster dat geen run zonder proces actief is.
    Compose heeft geen run monitoring van Dagster.
    Een uitrol tijdens een ketenrun kan daarom een run op `Started` achterlaten zonder proces.
-   `beelink-up` zet zo'n run op `Failure` ([#215](https://github.com/ceferonl/polder/issues/215)).
+   `demo-host-up` zet zo'n run op `Failure` ([#215](https://github.com/ceferonl/polder/issues/215)).
    Controleer het toch, want zonder deze controle wacht `demo-record` 600 seconden en stopt het daarna.
    De melding is dan `run <id> of job chain_job is still active`.
    1. Open `https://dagster.<domein>` en open de lijst met runs.
@@ -78,26 +78,26 @@ Het recept `demo-record` wist de demodata.
 3. Neem de keten op.
 
    ```bash
-   just beelink-run demo-record
+   just demo-host-run demo-record
    ```
 
 4. Geef de lease vrij.
 
    ```bash
-   just beelink-release
+   just demo-host-release
    ```
 
-Geeft een `beelink-*`-commando exitcode 75, dan houdt een andere sessie de lease.
+Geeft een `demo-host-*`-commando exitcode 75, dan houdt een andere sessie de lease.
 Rond dan eerst ander werk af.
-Probeer het daarna opnieuw met `just beelink-up 9`.
+Probeer het daarna opnieuw met `just demo-host-up 9`.
 
-Het script roept zelf geen `beelink-*`-recept aan.
+Het script roept zelf geen `demo-host-*`-recept aan.
 Het gebruikt alleen `docker exec` en start, stopt of herstart geen container.
 Elke wachttijd van Playwright heeft een maximum.
 De aanroepen van `evaluate` en `playwright install` hebben geen maximum.
 Stop het script met Ctrl-C als het blijft hangen.
 Het script geeft de lease niet vrij.
-Alleen `just beelink-release` of het verlopen van de lease geeft haar vrij.
+Alleen `just demo-host-release` of het verlopen van de lease geeft haar vrij.
 
 Het script schrijft naar `~/.local/share/platform/opname/<YYYYMMDD-HHMMSS>/`.
 Die map bevat vier bestanden.

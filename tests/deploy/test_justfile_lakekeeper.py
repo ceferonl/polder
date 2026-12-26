@@ -174,7 +174,7 @@ def test_clients_on_ducklake_keep_running(stack: Stack) -> None:
 
 def test_demo_host_fails_orphaned_runs_last(stack: Stack) -> None:
     """The demo-host recipe marks the runs that lost their process, after the code servers restarted."""
-    result = stack.run("_beelink-lakekeeper")
+    result = stack.run("_demo-host-lakekeeper")
 
     assert result.returncode == 0, result.stderr
     log = (stack.stubs / "log").read_text().splitlines()
@@ -187,7 +187,7 @@ def test_demo_host_failed_restart_keeps_runs(stack: Stack) -> None:
     """A restart that fails is reported, and no run is marked."""
     (stack.stubs / "exit-code").write_text("1\n")
 
-    assert stack.run("_beelink-lakekeeper").returncode != 0
+    assert stack.run("_demo-host-lakekeeper").returncode != 0
     assert not stack.calls("exec -i")
 
 

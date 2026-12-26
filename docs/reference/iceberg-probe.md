@@ -427,7 +427,7 @@ Het warehouse, de bucket en de database van Lakekeeper waren nieuw, op een stack
 | `check-lake-access allowed`, met `authorization = false` en `allowall` | Exitcode 0 |
 | `hr-seed cdc-reset` en een tweede keten | In elke tabel evenveel rijen als na de eerste keten |
 | De kolomquery van de OpenMetadata-setup | 308 kolommen, en geen kolom van het type `UNKNOWN` |
-| Terug naar DuckLake met `beelink-up` zonder opties | Geen container van Lakekeeper, OpenFGA of Garage meer |
+| Terug naar DuckLake met `demo-host-up` zonder opties | Geen container van Lakekeeper, OpenFGA of Garage meer |
 
 De keten vulde alle lagen van brons tot en met platinum.
 

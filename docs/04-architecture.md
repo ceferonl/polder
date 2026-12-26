@@ -444,7 +444,7 @@ The gRPC port of a code server has no login, so the code servers stay off `srdp-
 | Target | Settings |
 |:---|:---|
 | Compose | `LAKE_FORMAT=iceberg`, `COMPOSE_PROFILES=iceberg,s3` and `SETUP_GARAGE_ENABLED=true` |
-| Demo-host stack | The same values as `--env` options of `just beelink-up`, see `docs/demo/demo-host-runbook.md` |
+| Demo-host stack | The same values as `--env` options of `just demo-host-up`, see `docs/demo/demo-host-runbook.md` |
 | Chart | `values-iceberg.yaml`, which sets `lake.format: iceberg` and `lakekeeper.enabled: true`, with `lakekeeper.projectId` and `lakekeeper.s3` in your own values file |
 
 Set the profiles with `COMPOSE_PROFILES`, in `.env` or in the environment.
@@ -463,7 +463,7 @@ A switch to an empty lake loads all rows again, which a test showed.
 A switch to a lake that already holds data can skip changes, because dlt keeps its local state when that state has a higher version than the state in the lake.
 This follows from the code of dlt, and nobody measured it.
 After every switch to a lake that is not empty, run `just hr-seed reset` and then `just hr-seed init`.
-On the demo-host stack, run both through `just beelink-run`.
+On the demo-host stack, run both through `just demo-host-run`.
 
 #### Versions and resets on Iceberg
 

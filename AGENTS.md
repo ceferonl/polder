@@ -17,10 +17,10 @@ Update that document in the same pull request.
 - Create, update and close issues and comments on GitHub yourself.
 - Do console steps yourself in the browser, such as in the Zitadel console.
 - Ask the user only for a decision that changes the scope or the design.
-- On the demo-host, change the Compose stack only through the `beelink-*` recipes.
+- On the demo-host, change the Compose stack only through the `demo-host-*` recipes.
 - Do not run `docker compose up`, `docker restart` or the `docker-*` recipes on the demo-host stack.
-- When a `beelink-*` recipe exits with 75, finish other work first.
-- Then retry with `just beelink-up 9`.
+- When a `demo-host-*` recipe exits with 75, finish other work first.
+- Then retry with `just demo-host-up 9`.
 - Clear a stuck demo-host lease yourself, when the session of its holder no longer runs. Follow `docs/demo/demo-host-runbook.md`.
 
 ## Test runs on a cloud

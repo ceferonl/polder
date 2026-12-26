@@ -326,9 +326,9 @@ def test_bash_blocks_parse() -> None:
 
 
 def test_no_blocking_recipes() -> None:
-    """No step runs events through beelink-run or follows SOAP events."""
+    """No step runs events through demo-host-run or follows SOAP events."""
     text = _text()
-    assert "beelink-run events" not in text
+    assert "demo-host-run events" not in text
     assert "<run> events" not in text
     assert not re.search(r"hr-contract-events(?! dump)", text.replace("hr-contract-events` zonder `dump", ""))
 

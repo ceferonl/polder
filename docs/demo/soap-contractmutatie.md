@@ -54,21 +54,21 @@ Om alles sinds de start te lezen, draai `just hr-contract-events dump`.
 Start eerst de gedeelde stack.
 
 ```bash
-just beelink-up
+just demo-host-up
 ```
 
-Draai daarna elk recept met `just beelink-run`.
+Draai daarna elk recept met `just demo-host-run`.
 
 ```bash
-just beelink-run soap-send valid
-just beelink-run soap-send tampered
-just beelink-run soap-send xsd-invalid
-just beelink-run hr-contract-events dump
+just demo-host-run soap-send valid
+just demo-host-run soap-send tampered
+just demo-host-run soap-send xsd-invalid
+just demo-host-run hr-contract-events dump
 ```
 
 Gebruik op de demo-host altijd `dump`.
 Zonder `dump` blijft het recept lopen en houdt het de lock van de stack vast.
-Elk volgend `beelink-run`-recept wacht dan tot je het stopt.
+Elk volgend `demo-host-run`-recept wacht dan tot je het stopt.
 
 ## Gevallen
 

@@ -3,7 +3,7 @@
 
 The stack tests run only with SRDP_INTEGRATION_UC3=1 and the docker and just CLIs.
 They touch the stack only through recipes of the Justfile.
-SRDP_UC3_RUNNER=beelink runs every recipe through ``just beelink-run``.
+SRDP_UC3_RUNNER=demo-host runs every recipe through ``just demo-host-run``.
 The parser test runs offline.
 """
 
@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from tests.integration_runner import recipe_runner
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RECIPE_TIMEOUT_S = 1200
@@ -46,7 +47,7 @@ stack_only = pytest.mark.skipif(
 
 
 def recipe(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    """Run a recipe from the repo root, through ``beelink-run`` on the demo-host.
+    """Run a recipe from the repo root, through ``demo-host-run`` on the demo-host.
 
     Args:
         *args: The recipe name and its arguments.
@@ -55,7 +56,7 @@ def recipe(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     Returns:
         The finished process with its text output.
     """
-    runner = ["just", "beelink-run"] if os.environ.get("SRDP_UC3_RUNNER") == "beelink" else ["just"]
+    runner = recipe_runner("SRDP_UC3_RUNNER")
     result = subprocess.run(  # noqa: S603
         [*runner, *args], capture_output=True, text=True, timeout=RECIPE_TIMEOUT_S, check=False, cwd=REPO_ROOT
     )

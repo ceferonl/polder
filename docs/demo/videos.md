@@ -113,34 +113,34 @@ De opname duurt ongeveer een kwartier.
    Dit commando neemt ook de lease.
 
    ```bash
-   just beelink-up 9
+   just demo-host-up 9
    ```
 
 2. Verleng de lease.
 
    ```bash
-   just beelink-claim 120
+   just demo-host-claim 120
    ```
 
 3. Neem de video op.
 
    ```bash
-   just beelink-run demo-record-full
+   just demo-host-run demo-record-full
    ```
 
 4. Zet de demodata terug.
 
    ```bash
-   just beelink-run hr-seed reset
-   just beelink-run hr-seed init
-   just beelink-run uc3-reset
+   just demo-host-run hr-seed reset
+   just demo-host-run hr-seed init
+   just demo-host-run uc3-reset
    ```
 
 5. Controleer dat `uc3-sftp-receiver` draait en dat `chain_schedule` aanstaat.
 6. Geef de lease vrij.
 
    ```bash
-   just beelink-release
+   just demo-host-release
    ```
 
 Doe de stappen 4 tot en met 6 ook als de opname is mislukt.

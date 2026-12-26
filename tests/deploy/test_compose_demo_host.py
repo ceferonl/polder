@@ -23,12 +23,12 @@ JUSTFILE = REPO_ROOT / "Justfile"
 JUST = shutil.which("just")
 BIND_PREFIX = "${SRDP_BIND_ADDRESS:-127.0.0.1}:"
 RECIPES = (
-    "_beelink-up",
-    "_beelink-oidc",
-    "_beelink-lakekeeper",
-    "_beelink-zitadel",
-    "_beelink-down",
-    "_beelink-fail-orphaned-runs",
+    "_demo-host-up",
+    "_demo-host-oidc",
+    "_demo-host-lakekeeper",
+    "_demo-host-zitadel",
+    "_demo-host-down",
+    "_demo-host-fail-orphaned-runs",
 )
 # The overlays between the development override and the demo-host override, in load order.
 LAKEHOUSE_OVERLAYS = ("platform", "hr")
@@ -170,7 +170,7 @@ def test_profile_selects_demo_host_files(profile: str) -> None:
 def test_unknown_profile_is_refused() -> None:
     """An unknown profile stops before a recipe runs, and the message names the value."""
     with pytest.raises(subprocess.CalledProcessError) as caught:
-        run_just("--dry-run", "_beelink-up", profile="lakehuis")
+        run_just("--dry-run", "_demo-host-up", profile="lakehuis")
     assert "lakehuis" in caught.value.stderr
 
 
@@ -310,9 +310,9 @@ def test_hr_code_gets_retention(
 
 @pytest.mark.skipif(JUST is None, reason="needs just")
 def test_demo_host_run_sets_compose_file() -> None:
-    """The beelink-run dry run sets COMPOSE_FILE to demo_host_default_files before the run command."""
+    """The demo-host-run dry run sets COMPOSE_FILE to demo_host_default_files before the run command."""
     value = run_just("--evaluate", "demo_host_default_files").stdout.strip()
-    line = run_just("--dry-run", "beelink-run", "uc3-files").stderr
+    line = run_just("--dry-run", "demo-host-run", "uc3-files").stderr
     assert f"COMPOSE_FILE='{value}' " in line
     assert line.index("COMPOSE_FILE=") < line.index(" run ")
 

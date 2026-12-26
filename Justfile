@@ -33,7 +33,7 @@ domain_hosts := '"' + domain + '" "*.' + domain + '" "auth.' + domain + '" "mari
 demo_host_profile := env("SRDP_STACK_PROFILE", "integratie")
 demo_host_default_files := if demo_host_profile == "integratie" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.integration.yml:docker-compose.hr-integration.yml:docker-compose.demo-host-integration.yml:docker-compose.demo-host.yml" } else if demo_host_profile == "lakehouse" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.demo-host.yml" } else { error("unknown SRDP_STACK_PROFILE '" + demo_host_profile + "', use integratie or lakehouse") }
 # The files for the owner recipes, with the extra file that scripts/demo_host_stack.py passes from the lease.
-# Only the private _beelink-* recipes use this list. In a public recipe, the variable would come from the shell of the caller.
+# Only the private _demo-host-* recipes use this list. In a public recipe, the variable would come from the shell of the caller.
 demo_host_compose_files := demo_host_default_files + (if env("SRDP_EXTRA_COMPOSE_FILE", "") == "" { "" } else { ":" + env("SRDP_EXTRA_COMPOSE_FILE") })
 # Staged prod rollout: apps that every partial stage leaves off.
 prod_apps_off := "--set dagster.enabled=false --set marimo.enabled=false --set quarto.enabled=false --set streamlit.enabled=false --set api.enabled=false --set duckdbUi.enabled=false --set marquez.enabled=false --set offsiteBackup.enabled=false --set lakekeeper.enabled=false --set lake.format=ducklake"
@@ -261,7 +261,7 @@ login_public_host := "auth." + uppercase(domain)
 
 # Refuse to run when the shared demo-host stack has an owner clone on this host.
 _refuse-stack-owner:
-	owner={{quote(stack_owner)}}; if [ -d "$owner" ]; then echo "The stack owner '$owner' exists, so the Compose stack belongs to the shared demo-host stack. Use 'just beelink-up' and see docs/demo/demo-host-runbook.md." >&2; exit 1; fi
+	owner={{quote(stack_owner)}}; if [ -d "$owner" ]; then echo "The stack owner '$owner' exists, so the Compose stack belongs to the shared demo-host stack. Use 'just demo-host-up' and see docs/demo/demo-host-runbook.md." >&2; exit 1; fi
 
 # Start the Compose stack with the platform and HR overlays. Pass -d to detach.
 platform-up *args: _refuse-stack-owner docker-tls docker-secrets
@@ -476,32 +476,32 @@ testset domain profile target="compose" ca="":
 	  fi
 	fi
 
-# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through beelink-run.
+# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv keeps the system trust store for PyPI.
 demo-record-viewer:
 	PYTHONPATH=projects/hr/src:e2e uv run env SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" SRDP_DOMAIN='{{domain}}' python e2e/record_viewer.py
 
-# Record the chain from source change to gateway answer (<= 180 s). It wipes the demo data. Run it through beelink-run, see docs/demo/opname.md.
+# Record the chain from source change to gateway answer (<= 180 s). It wipes the demo data. Run it through demo-host-run, see docs/demo/opname.md.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
 demo-record:
 	SRDP_DOMAIN='{{domain}}' PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" python e2e/record.py'
 
-# Film the whole chain as video 1, with a failed delivery and its recovery (<= 360 s). It wipes the demo data and stops the SFTP receiver for some minutes. Run it through beelink-run.
+# Film the whole chain as video 1, with a failed delivery and its recovery (<= 360 s). It wipes the demo data and stops the SFTP receiver for some minutes. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
 demo-record-full:
 	SRDP_DOMAIN='{{domain}}' PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && export SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" && exec python e2e/record_full.py'
 
-# Log in as demo-user through the Microsoft button, check hr-reader in the token and GET /catalog/tables. Run it through beelink-run, see docs/reference/zitadel-entra.md.
-# The env is beelink (default, mkcert CA), dev, stage or prod. A pad C env uses <env>.hhs.<padc_zone> and sets no CA, so Python trusts the system store.
+# Log in as demo-user through the Microsoft button, check hr-reader in the token and GET /catalog/tables. Run it through demo-host-run, see docs/reference/zitadel-entra.md.
+# The env is demo-host (default, mkcert CA), dev, stage or prod. A pad C env uses <env>.hhs.<padc_zone> and sets no CA, so Python trusts the system store.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
-entra-check env="beelink":
+entra-check env="demo-host":
 	#!/usr/bin/env bash
 	set -euo pipefail
 	env={{quote(env)}}
 	case "$env" in
-	  beelink) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem" ;;
+	  demo-host) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem" ;;
 	  dev|stage|prod) domain="$env.hhs.{{padc_zone}}"; ca="" ;;
-	  *) echo "unknown env '$env', use beelink, dev, stage or prod" >&2; exit 1 ;;
+	  *) echo "unknown env '$env', use demo-host, dev, stage or prod" >&2; exit 1 ;;
 	esac
 	unset SSL_CERT_FILE
 	SRDP_DOMAIN="$domain" ENTRA_CHECK_CA_FILE="$ca" PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && if [ -n "$ENTRA_CHECK_CA_FILE" ]; then export SSL_CERT_FILE="$ENTRA_CHECK_CA_FILE"; fi && exec python e2e/entra_check.py'
@@ -619,7 +619,7 @@ demo-accounts secrets_dir="~/.config/platform":
 	cd deploy/docker && if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{platform_compose}}"; fi && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose up -d --no-deps oauth2-proxy
 
 # On a stack with LAKE_FORMAT=iceberg, check what the login of the apps can change in the lake, with a scratch table of Dagster.
-# Give refused with authorization on, or allowed with [setup.lakekeeper] authorization = false. Run it through beelink-run.
+# Give refused with authorization on, or allowed with [setup.lakekeeper] authorization = false. Run it through demo-host-run.
 check-lake-access expected:
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -698,51 +698,51 @@ stack_owner := env("SRDP_STACK_OWNER", home_directory() / "repositories" / "pold
 demo_host_stack := "uv run --no-project python scripts/demo_host_stack.py --owner " + quote(stack_owner)
 
 # Pass minutes to wait for a busy stack.
-# After the minutes, `--env KEY=VALUE` and `--compose-file <name>` change this stack until the next beelink-up.
+# After the minutes, `--env KEY=VALUE` and `--compose-file <name>` change this stack until the next demo-host-up.
 # Take the lease and start the shared demo-host stack from this worktree, SRDP_STACK_PROFILE=lakehouse without the integration layer.
 [positional-arguments]
-beelink-up wait='0' *args:
+demo-host-up wait='0' *args:
 	{{demo_host_stack}} up --wait {{quote(wait)}} "${@:2}"
 
 # Run a stack recipe of the owner clone, at the deployed commit, on the shared stack, such as hr-seed.
-beelink-run recipe *args:
+demo-host-run recipe *args:
 	COMPOSE_FILE='{{demo_host_default_files}}' {{demo_host_stack}} run {{quote(recipe)}} {{args}}
 
 # Create or update the oauth2-proxy app in the demo-host Zitadel and recreate oauth2-proxy.
-beelink-oidc:
+demo-host-oidc:
 	{{demo_host_stack}} oidc
 
 # Create the service accounts of Lakekeeper in the demo-host Zitadel, see docker-lakekeeper.
-beelink-lakekeeper:
+demo-host-lakekeeper:
 	{{demo_host_stack}} lakekeeper
 
 # Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
-beelink-zitadel *args:
+demo-host-zitadel *args:
 	{{demo_host_stack}} zitadel {{args}}
 
 # Stop the shared demo-host stack and keep the lease.
-beelink-down:
+demo-host-down:
 	{{demo_host_stack}} down
 
 # Claim the lease of the shared demo-host stack for this worktree, for up to 480 minutes.
-beelink-claim minutes='60':
+demo-host-claim minutes='60':
 	{{demo_host_stack}} claim {{quote(minutes)}}
 
 # Release the lease of the shared demo-host stack.
-beelink-release:
+demo-host-release:
 	{{demo_host_stack}} release
 
 # Show who holds the lease of the shared demo-host stack.
-beelink-status:
+demo-host-status:
 	{{demo_host_stack}} status
 
-# Owner recipe for beelink-up. Start the Compose stack on the demo-host, detached. See docs/demo/demo-host-runbook.md.
-_beelink-up *args: && _beelink-remove-inactive
+# Owner recipe for demo-host-up. Start the Compose stack on the demo-host, detached. See docs/demo/demo-host-runbook.md.
+_demo-host-up *args: && _demo-host-remove-inactive
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-up -d {{args}}
 
 # Remove the containers of the Compose profiles iceberg and s3 when their profile is off. The volumes stay.
 # Compose itself leaves them on `up --remove-orphans` and on `down`, because it knows their services.
-_beelink-remove-inactive:
+_demo-host-remove-inactive:
 	#!/usr/bin/env bash
 	set -euo pipefail
 	export COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}'
@@ -752,22 +752,22 @@ _beelink-remove-inactive:
 	inactive=$(comm -13 <(echo "$active") <(echo "$optional"))
 	if [ -n "$inactive" ]; then docker compose --profile iceberg --profile s3 rm --stop --force $inactive; fi
 
-# Owner recipe for beelink-up. Mark a STARTED run as failed when its code server container started after the run.
-_beelink-fail-orphaned-runs:
+# Owner recipe for demo-host-up. Mark a STARTED run as failed when its code server container started after the run.
+_demo-host-fail-orphaned-runs:
 	cd deploy/docker && export COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' && starts=$(docker inspect --format '{{{{.Name}}={{{{.State.StartedAt}}' $(docker compose ps -q)) && docker exec -i "$(docker compose ps -q dagster-daemon)" python - $starts < ../../scripts/orphaned_runs.py
 
-_beelink-oidc:
+_demo-host-oidc:
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-oidc
 
-# Owner recipe for beelink-lakekeeper. The restart can recreate a code server, so mark its runs as failed afterwards.
-_beelink-lakekeeper: && _beelink-fail-orphaned-runs
+# Owner recipe for demo-host-lakekeeper. The restart can recreate a code server, so mark its runs as failed afterwards.
+_demo-host-lakekeeper: && _demo-host-fail-orphaned-runs
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-lakekeeper
 
-# Owner recipe for beelink-zitadel. Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
-_beelink-zitadel *args:
+# Owner recipe for demo-host-zitadel. Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
+_demo-host-zitadel *args:
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just demo-accounts {{args}}
 
-_beelink-down: _beelink-remove-inactive
+_demo-host-down: _demo-host-remove-inactive
 	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-down
 
 # ─── Spike Camel with Kafka (#95, separate Compose project) ──────────────────

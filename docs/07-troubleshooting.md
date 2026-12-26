@@ -317,7 +317,7 @@ Its init container `check-encryption-key` fails with `The key encryption-key of 
 - Fix for cause 2: Follow the steps below, only when you can lose the lake.
 - To prevent this, do the first start with `authorization = true`.
 
-Do not use these steps on the shared demo-host stack, because only the `beelink-*` recipes may change it.
+Do not use these steps on the shared demo-host stack, because only the `demo-host-*` recipes may change it.
 Follow the section "Terug naar DuckLake" in `docs/demo/demo-host-runbook.md` there.
 
 **Warning:** Steps 2 and 4 delete the catalog and the files of all Iceberg tables, and you cannot undo that.

@@ -12,10 +12,10 @@ Een andere omgeving wijzigt alleen deze tabel.
 |---|---|---|
 | `<datum>` | in te vullen | in te vullen |
 | `<domein>` | de uitvoer van `just --evaluate domain` | in te vullen |
-| `<start>` | `just beelink-up` | de uitrol uit [ADR 0020](../adr/0020-ovhcloud-reference-deployment.md), zonder GW en SB |
-| `<run>` | `just beelink-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/demo_host_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
-| `<events>` | `just events`, zonder `beelink-run` | in te vullen na #105 |
-| `<exclusief>` | `just beelink-claim 480` | in te vullen |
+| `<start>` | `just demo-host-up` | de uitrol uit [ADR 0020](../adr/0020-ovhcloud-reference-deployment.md), zonder GW en SB |
+| `<run>` | `just demo-host-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/demo_host_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
+| `<events>` | `just events`, zonder `demo-host-run` | in te vullen na #105 |
+| `<exclusief>` | `just demo-host-claim 480` | in te vullen |
 | `<toegang>` | de SSH-tunnel en de CA uit [het demo-host-runbook](demo-host-runbook.md) | in te vullen |
 | `<qlik>` | de waarde van `QLIK_SHEET_URL` in `~/.config/platform/qlik-tenant.conf` op de machine van de presentator | dezelfde waarde, want de Qlik-tenant staat los van de stack |
 
@@ -142,7 +142,7 @@ Een ketenrun duurde daar 60 tot 70 seconden.
 | Stap | Wanneer | Actie | Klaar als |
 |---|---|---|---|
 | VB-1 | uiterlijk 2 dagen ervoor | De controles van #89 op de omgeving van de demo | #89 noemt datum en uitkomst |
-| VB-2 | T−75 min | `<start>`, `<exclusief>` en `just beelink-status` | De stack draait op de gekozen commit, `docker inspect --format '{{.State.ExitCode}}' srdp-gravitee-setup` geeft `0`, en geen andere sessie kan de stack overnemen |
+| VB-2 | T−75 min | `<start>`, `<exclusief>` en `just demo-host-status` | De stack draait op de gekozen commit, `docker inspect --format '{{.State.ExitCode}}' srdp-gravitee-setup` geeft `0`, en geen andere sessie kan de stack overnemen |
 | VB-3 | T−70 min | `<run> platform-demo` | Twee keer `7 passed` |
 | VB-4 | T−50 min | Zet `chain_schedule` uit in Dagster, en wacht tot geen run meer actief is | De schedule staat uit |
 | VB-5 | T−45 min | `<run> uc3 start uc3-sftp-receiver`, `<run> uc3-replay`, `<run> uc3-reset`, `<run> hr-seed reset`, `<run> hr-seed init`, 60 seconden wachten en een ketenrun | De run eindigt in `SUCCESS` |
@@ -176,7 +176,7 @@ De levering logt dan "already delivered".
 ### De terminal klaarmaken (VB-8)
 
 De terminal van de presentator is een SSH-sessie op de demo-host.
-Daar staan de secrets, de eigenaar-clone en `just beelink-run`.
+Daar staan de secrets, de eigenaar-clone en `just demo-host-run`.
 Het blok draait in die sessie.
 Draai elk `just`-commando in de worktree van VB-2, ook in de tweede terminal.
 Dat is de houder van de lease, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-delen) beschrijft.
@@ -584,7 +584,7 @@ In de grafiek van `UC3 dead letters` staat de dead letter dus van DP-3 tot SB-4,
 | Stap | Wanneer | Actie |
 |---|---|---|
 | RS-1 | tussen twee doorlopen | Voer VB-5 tot en met VB-9 opnieuw uit |
-| RS-2 | na afloop | Zet `chain_schedule` aan, start `uc3-sftp-receiver` met `<run> uc3 start uc3-sftp-receiver` als die nog stilstaat, en geef de stack vrij met `just beelink-release` |
+| RS-2 | na afloop | Zet `chain_schedule` aan, start `uc3-sftp-receiver` met `<run> uc3 start uc3-sftp-receiver` als die nog stilstaat, en geef de stack vrij met `just demo-host-release` |
 | RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
 | RS-4 | na de laatste demo, uiterlijk op 2027-01-23 | Ruim de Qlik-tenant op met de stappen hieronder, en noem de verwijderde onderdelen in een comment op #414 |
 
@@ -731,7 +731,7 @@ Leg per stap vast of de kijker zag wat de stap noemt, en of de terugval nodig wa
 - Of de DuckDB UI laadt zonder internettoegang vanuit de stack.
 - De wachttijd op Debezium na DP-2.
 - De duur van een ketenrun en van de sensoren.
-- De duur van `beelink-up` bij VB-2 als de images opnieuw gebouwd worden.
+- De duur van `demo-host-up` bij VB-2 als de images opnieuw gebouwd worden.
 - De duur van SB-4, want `uc3-replay` bouwt zijn image en wacht aan het eind 15 seconden.
 - De tijd van DP-3 tot het bericht op de dead-letter-topic.
 - Het HR-rapport en het Grafana-dashboard in een browser, achter de SRDP-login.

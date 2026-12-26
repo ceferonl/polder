@@ -34,7 +34,7 @@ Het profiel `integratie` draait na de pytest-run ook het SOAP-geval `valid`.
 Op target `kubernetes` slaat het recept die stap over en schrijft het de regel `NOT RUN: SOAP case valid, the recipe of the environment sends it`.
 Het recept van de omgeving stuurt dan zelf het SOAP-bericht, zoals `just azure-testset integratie` of `just scaleway-testset integratie`.
 
-Op de demo-host draai je het recept via `beelink-run`.
+Op de demo-host draai je het recept via `demo-host-run`.
 Het runbook beschrijft dat in de sectie "Testset voor een cloudrun" van `docs/demo/demo-host-runbook.md`.
 
 ## Invoer van een cloudrun
@@ -188,12 +188,12 @@ Met Compose toont een rode `test_lineage_in_marquez`, `test_kafka_access_rules` 
 Draai dan het recept van die controle om de oorzaak te zien.
 
 ```bash
-just beelink-run check-lineage
-just beelink-run check-kafka-access
-just beelink-run check-uc3
+just demo-host-run check-lineage
+just demo-host-run check-kafka-access
+just demo-host-run check-uc3
 ```
 
-Op een andere Compose-host draai je hetzelfde recept zonder `beelink-run`.
+Op een andere Compose-host draai je hetzelfde recept zonder `demo-host-run`.
 Deze recepten werken alleen met Compose.
 
 Op target `kubernetes` toont `test_kafka_access_rules` wel het log van de Job.

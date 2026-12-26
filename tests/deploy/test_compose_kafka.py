@@ -249,7 +249,7 @@ def test_events_recipe_follows_listener_log() -> None:
 
 
 def test_kafka_recipes_pass_demo_host_run() -> None:
-    """beelink-run allows the three Kafka recipes."""
+    """demo-host-run allows the three Kafka recipes."""
     path = REPO_ROOT / "scripts" / "demo_host_stack.py"
     spec = importlib.util.spec_from_file_location("demo_host_stack_kafka", path)
     assert spec is not None

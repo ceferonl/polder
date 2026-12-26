@@ -14,7 +14,7 @@ De details staan in [Aflevering met Camel en Kafka](../reference/camel-afleverin
 
 - De stack van pad D draait met `docker-compose.integration.yml`.
 - `just demo-accounts` heeft het service account `uc3-camel` gemaakt.
-  Op de demo-host doet `just beelink-zitadel` dat.
+  Op de demo-host doet `just demo-host-zitadel` dat.
 - Na die stap is de stack opnieuw gestart, zodat `uc3-camel` de client-waarden heeft en `gravitee-setup` het abonnement maakt.
 - Na een hernoeming van de accounts is de volgorde uit [Na een hernoeming van de accounts](#na-een-hernoeming-van-de-accounts) uitgevoerd.
 - De diensten `uc3-camel` en `uc3-sftp-receiver` draaien en publiceren geen poort.
@@ -24,19 +24,19 @@ De details staan in [Aflevering met Camel en Kafka](../reference/camel-afleverin
 
 Voer op de demo-host deze stappen in deze volgorde uit.
 
-1. Draai `just beelink-up`.
+1. Draai `just demo-host-up`.
    Dit brengt de nieuwe code op de stack.
    `gravitee-setup` verwijdert de oude applicaties, dus vanaf hier weigert de gateway de oude accounts.
-2. Zet de schedule uit met `just beelink-run uc3-schedule off`.
+2. Zet de schedule uit met `just demo-host-run uc3-schedule off`.
    Een levering die tussen deze stappen draait, faalt en komt op `srdp.uc3.dlt`.
-3. Draai `just beelink-zitadel`.
+3. Draai `just demo-host-zitadel`.
    Dit hernoemt de accounts.
-4. Draai `just beelink-up` opnieuw.
+4. Draai `just demo-host-up` opnieuw.
    `uc3-camel` krijgt dan de nieuwe client-waarden.
-5. Zet de schedule aan met `just beelink-run uc3-schedule on`.
-6. Bekijk mislukte leveringen met `just beelink-run uc3-dlt`.
+5. Zet de schedule aan met `just demo-host-run uc3-schedule on`.
+6. Bekijk mislukte leveringen met `just demo-host-run uc3-dlt`.
    Het recept toont de headers van alle berichten op `srdp.uc3.dlt`.
-7. Verstuur ze opnieuw met `just beelink-run uc3-replay`.
+7. Verstuur ze opnieuw met `just demo-host-run uc3-replay`.
    Het recept stopt `uc3-camel`, draait de replay en start `uc3-camel` weer.
 
 Lokaal is de volgorde eerst `just demo-accounts` en daarna `just integration-up -d`.
@@ -128,20 +128,20 @@ De replay levert dan de wijziging met het eerste event, en slaat het tweede even
 Start eerst de gedeelde stack.
 
 ```bash
-just beelink-up
+just demo-host-up
 ```
 
-Draai daarna elk recept met `just beelink-run`, bijvoorbeeld zo.
+Draai daarna elk recept met `just demo-host-run`, bijvoorbeeld zo.
 
 ```bash
-just beelink-run hr-seed mutate-fte
-just beelink-run uc3-chain
-just beelink-run uc3-files
-just beelink-run uc3 stop uc3-sftp-receiver
-just beelink-run uc3-dlt
-just beelink-run uc3 start uc3-sftp-receiver
-just beelink-run uc3-replay
-just beelink-run check-uc3
+just demo-host-run hr-seed mutate-fte
+just demo-host-run uc3-chain
+just demo-host-run uc3-files
+just demo-host-run uc3 stop uc3-sftp-receiver
+just demo-host-run uc3-dlt
+just demo-host-run uc3 start uc3-sftp-receiver
+just demo-host-run uc3-replay
+just demo-host-run check-uc3
 ```
 
 ## De stacktest draaien
@@ -159,7 +159,7 @@ SRDP_INTEGRATION_UC3=1 uv run pytest tests/integration/test_uc3_replay.py -v
 Draai de test op de demo-host zo.
 
 ```bash
-SRDP_INTEGRATION_UC3=1 SRDP_UC3_RUNNER=beelink uv run pytest tests/integration/test_uc3_replay.py -v
+SRDP_INTEGRATION_UC3=1 SRDP_UC3_RUNNER=demo-host uv run pytest tests/integration/test_uc3_replay.py -v
 ```
 
 ## Monitoring
