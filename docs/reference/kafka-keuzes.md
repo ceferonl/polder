@@ -335,6 +335,18 @@ Elke Kafka-gebruiker heeft daarvoor een eigen ACL nodig, en zonder die ACL geeft
 De software, de formaten, de regels en de prijs staan niet in die documentatie, en hij is niet getest.
 Test dan eerst of hij een gesloten JSON Schema onder `BACKWARD` net zo beoordeelt.
 
+## Events en mislukte berichten
+
+Dit advies komt uit #446 en is alleen op papier getoetst.
+
+- Het [NL GOV-profiel voor CloudEvents](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/) eist een `type` in omgekeerde domeinnotatie, en raadt voor `source` een URN met `nld` aan.
+  Onze `type` is `srdp.asset.materialized` en onze `source` is `/srdp/hr`.
+  Aanpassen is nu klein, en breekt later elke externe afnemer.
+- AsyncAPI beschrijft de topics zonder nieuwe dienst.
+  De API heeft een OpenAPI-beschrijving, en de topics hebben niets.
+- `just uc3-dlt` en `just uc3-replay` tonen mislukte berichten en spelen ze opnieuw af, en vragen toegang tot de host.
+  De [replay](camel-aflevering.md#dead-letter-en-replay) is veilig te herhalen.
+
 ## Flink
 
 De demo gebruikt geen Flink.
@@ -372,6 +384,10 @@ Kies Flink als een afnemer Gold binnen seconden nodig heeft en het platform al o
 Zet Flink dan naast Dagster.
 Flink doet het deel van Kafka tot en met Silver, en Dagster houdt Platinum, de rapporten en het onderhoud.
 Flink vervangt de integratie-engine niet, dus SFTP en SOAP blijven daar.
+
+RisingWave is een mogelijk alternatief voor Flink.
+Het is niet getest en krijgt nu geen spike.
+Het verwerkt streams in SQL en ruimt volgens [de maker](https://risingwave.com/blog/risingwave-vs-flink-iceberg-ingestion/) zelf kleine bestanden op Iceberg op.
 
 ### Valkuilen
 

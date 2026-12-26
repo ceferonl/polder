@@ -47,6 +47,23 @@ De integratielaag verbindt het lakehouse met andere systemen, en Kafka vervoert 
 In Compose is zij een aparte laag bovenop het lakehouse.
 [Ontsluitingslaag tussen bron en platform](../reference/ontsluitingslaag.md) beschrijft welk onderdeel welk type bron ontsluit, en welk team het beheert.
 
+### Wat elk onderdeel doet
+
+Deze onderdelen lijken op elkaar, maar ze lossen elk iets anders op.
+
+| Onderdeel | Vraag die het beantwoordt | Nu in de demo |
+|---|---|---|
+| Orkestratie | Welke dataverwerking draait wanneer, en in welke volgorde? | Dagster |
+| CDC | Welke rij is in de bron gewijzigd of verwijderd? | Debezium |
+| Broker | Waar staan de berichten tot elke afnemer ze heeft gelezen? | Kafka |
+| Berichtschema's | Welke vorm heeft een bericht, en mag die vorm veranderen? | Het schema zit in elk bericht |
+| Integratie-engine | Hoe komt een bericht in de juiste vorm bij een ander systeem? | Apache Camel, sinds #103 voor SOAP en sinds #216 voor de levering van #98. |
+
+Frank!Framework is een integratie-engine en vervangt dus Camel.
+Het leest van en schrijft naar Kafka, en het controleert berichten tegen een XML- of JSON-schema.
+Het neemt de broker, de orkestratie van dataverwerking en het beheer van schemaversies niet over.
+In de broncode is ook geen CDC op het databaselog gevonden.
+
 ### Kafka
 
 Elke client meldt zich aan met SASL/PLAIN of met mTLS, en `src/srdp/kafka_auth.py` levert die instellingen voor de Python-clients.
@@ -106,6 +123,14 @@ Op OVHcloud draait de integratielaag in een eigen cluster, met de chart `deploy/
 Dev gebruikt daar de managed Kafka, die `just padd-kafka-up` aanzet en `just padd-kafka-down` weer verwijdert.
 De ontwerpkeuzes en testresultaten staan in [De integratielaag op dev](../reference/integratielaag-op-dev.md).
 De stappen staan in [Kafka on dev](../06-deployment.md#kafka-on-dev).
+
+### Integratielaag op een andere cloud
+
+Op Azure en Scaleway draait Kafka met Strimzi in hetzelfde cluster als het lakehouse, met Kafka Connect, UC3, Camel en Gravitee.
+De reden is dat één cluster genoeg is voor een testrun van een dag, en dat Strimzi werkt zonder dienst van één cloud.
+Dit is alleen offline getest, met renders en stubs ([#346](https://github.com/ceferonl/polder/issues/346), [#350](https://github.com/ceferonl/polder/issues/350)).
+De live runs staan in [#523](https://github.com/ceferonl/polder/issues/523) en [#541](https://github.com/ceferonl/polder/issues/541).
+De draaiboeken voor [Azure](../demo/testrun-azure.md) en [Scaleway](../demo/testrun-scaleway.md) beschrijven de run en de koppelingen.
 
 ## Hoofdstromen
 
