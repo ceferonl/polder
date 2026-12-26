@@ -599,6 +599,7 @@ Verwijder voor RS-4 deze onderdelen in de Qlik-tenant, in deze volgorde.
 1. Verwijder de apps `cubetest` en `cubedirect`.
 2. Verwijder de verbinding `cube_gateway`.
 3. Verwijder de gateway met de naam onder `QLIK_GATEWAY` in `~/.config/platform/demo-host.conf`.
+   Dat bestand staat op de machine van de presentator.
 4. Verwijder de space `spike317`.
 5. Verwijder `~/.config/platform/qlik-tenant.conf` op de machine van de presentator.
 

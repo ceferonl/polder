@@ -966,8 +966,21 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
    ```
 
 3. Open de tunnel.
-   Zet eerst je eigen SSH-alias onder `DEMO_HOST_SSH_ALIAS` in `~/.config/platform/demo-host.conf`.
-   Laad dat bestand in dezelfde shell en open daarna de tunnel.
+   Maak eerst op de Mac `~/.config/platform/demo-host.conf` met mode 600, als dat bestand ontbreekt.
+
+   ```bash
+   mkdir -p ~/.config/platform
+   [ -e ~/.config/platform/demo-host.conf ] || install -m 600 /dev/null ~/.config/platform/demo-host.conf
+   ```
+
+   Zet in dat bestand de volgende regel.
+   Vervang `<alias>` door je eigen SSH-alias.
+
+   ```bash
+   DEMO_HOST_SSH_ALIAS=<alias>
+   ```
+
+   Laad het bestand in dezelfde shell en open daarna de tunnel.
 
    ```bash
    . ~/.config/platform/demo-host.conf

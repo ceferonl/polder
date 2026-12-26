@@ -33,6 +33,10 @@ def test_demo_host_runbook_names_only_keys() -> None:
     text = DEMO_HOST_RUNBOOK.read_text()
     assert "~/.config/platform/demo-host.conf" in text
     assert "repositories/polder-stack" not in text
+    lines = text.splitlines()
+    for command in ("git clone ", "sed -n 's/^COMPOSE_PROFILES="):
+        line = next(line for line in lines if line.strip().startswith(command))
+        assert "$(just --evaluate stack_owner)" in line, command
 
 
 def test_demo_host_tunnel_needs_the_alias() -> None:
