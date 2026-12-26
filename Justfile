@@ -747,8 +747,8 @@ strix_deep_budget := "25"
 # Subdomains of the targets. The empty entry is the root domain.
 strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
 
-# Run one Strix pentest against the Compose stack on the Beelink. Mode is quick or deep. See deploy/pentest/strix-instructions.md.
-beelink-pentest mode='quick':
+# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick or deep. See deploy/pentest/strix-instructions.md.
+demo-host-pentest mode='quick':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	case {{quote(mode)}} in
