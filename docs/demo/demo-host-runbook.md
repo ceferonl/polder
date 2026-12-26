@@ -209,8 +209,8 @@ Haal het slot daarom weg voordat je een commit zonder `wal_level=logical` uitrol
 3. Verwijder het slot met `SRDP_STACK_PROFILE=lakehouse just demo-host-run hr-cdc-drop-slot`.
 4. Zet je worktree op de oude commit.
    Een commit van vóór [#597](https://github.com/ceferonl/polder/issues/597) heeft de recepten voor de host onder andere namen.
-   Zoek die namen in die commit op met `just --list`.
-   Gebruik in de volgende stappen de recepten met hetzelfde einde, zoals `-up`, `-run` en `-release`.
+   Zoek in die commit met `just --list` het recept dat eindigt op `-claim`.
+   Gebruik in de volgende stappen de recepten met hetzelfde voorvoegsel.
 5. Rol de oude commit uit met `just demo-host-up`.
 6. Geef de lease vrij met `just demo-host-release`.
 
@@ -227,8 +227,8 @@ UC3 levert niet dubbel, want zijn route slaat een verwerkte `ce_id` over.
 
 1. Zet je worktree op de oude commit.
    Een commit van vóór [#597](https://github.com/ceferonl/polder/issues/597) heeft de recepten voor de host onder andere namen.
-   Zoek die namen in die commit op met `just --list`.
-   Gebruik in de volgende stappen de recepten met hetzelfde einde, zoals `-up`, `-run` en `-release`.
+   Zoek in die commit met `just --list` het recept dat eindigt op `-claim`.
+   Gebruik in de volgende stappen de recepten met hetzelfde voorvoegsel.
 2. Rol de commit uit met `just demo-host-up`.
 3. Zet de schedule weer aan met `just demo-host-run uc3-schedule on`.
 4. Geef de lease vrij met `just demo-host-release`.
@@ -979,11 +979,14 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
    [ -e ~/.config/platform/demo-host.conf ] || install -m 600 /dev/null ~/.config/platform/demo-host.conf
    ```
 
-   Zet in dat bestand de volgende regel.
+   Zet in dat bestand de volgende regels.
    Vervang `<alias>` door je eigen SSH-alias.
+   Vervang `<gateway>` door de naam van de gateway in de Qlik-tenant.
+   Stap RS-4 in `draaiboek.md` gebruikt `QLIK_GATEWAY`.
 
    ```bash
-   DEMO_HOST_SSH_ALIAS=<alias>
+   DEMO_HOST_SSH_ALIAS="<alias>"
+   QLIK_GATEWAY="<gateway>"
    ```
 
    Laad het bestand in dezelfde shell en open daarna de tunnel.
