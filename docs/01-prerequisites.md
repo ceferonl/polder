@@ -29,6 +29,7 @@ Install each tool following its own instructions.
 - [Helm 3.x](https://helm.sh/docs/intro/install/).
 - [`kind`](https://kind.sigs.k8s.io/docs/user/quick-start/#installation), for a local Kubernetes cluster (tested with 1.32+).
   It runs as plain containers on the Docker daemon you already have, with no separate VM, and works the same on macOS, Linux and Windows.
+  Rootless Podman also works on Linux, see [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
 
 ### Additional tools for production
 

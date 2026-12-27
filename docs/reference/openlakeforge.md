@@ -86,6 +86,7 @@ De fouten zijn in deze runs dus niet opgetreden en ook niet nagebootst.
   De [Stackable-spike](../research/2026-12-24-stackable-platform.md) kreeg op deze host `running kind with rootless provider requires setting systemd property "Delegate=yes"`.
   `docker info` meldt via Podman `CPUShares=false`, terwijl de controller `cpu` wel gedelegeerd is.
   Een klein script `docker` vooraan op `PATH` zet dat veld op `true`.
+  De kind-recepten van het platform bevatten deze omweg nu zelf ([#615](https://github.com/ceferonl/polder/issues/615)).
 - **Fase `up-foundation`: poort 80 en 443 zijn bezet door de demo.**
   Volgens `tools/olf/olf/infra/deployment/local/foundation.py` stopt `olf` dan met `already in use; the local ingress publishes host ports 80 and 443 through kind` (gelezen, niet gedraaid).
   Die controle geldt niet als het cluster al bestaat.

@@ -117,7 +117,9 @@ cd srdp
 
 ### 2) Reach the cluster
 
-The chart uses `*.srdp.localhost` by default. On the local `kind` cluster this repo is set up for, Traefik's ports are mapped to host ports 80 and 443 (see `deploy/kubernetes/kind-config.yaml`), so the URLs have no port suffix. Docker Compose publishes the same ports, so run either the Compose stack or the kind cluster, not both. On any other cluster, point these hostnames at whatever IP you use to reach Traefik: a LoadBalancer's external IP once it's up, or a port-forward's `127.0.0.1` if it isn't reachable directly (see `docs/07-troubleshooting.md`).
+The chart uses `*.srdp.localhost` by default. On the local `kind` cluster this repo is set up for, Traefik's ports are mapped to host ports 80 and 443 (see `deploy/kubernetes/kind-config.yaml`), so the URLs have no port suffix. Docker Compose publishes the same ports, so run either the Compose stack or the kind cluster, not both.
+The exception is rootless Podman on Linux, where the kind cluster listens on `127.0.0.2`, so a Compose stack that listens only on `127.0.0.1` can keep running.
+On any other cluster, point these hostnames at whatever IP you use to reach Traefik: a LoadBalancer's external IP once it's up, or a port-forward's `127.0.0.1` if it isn't reachable directly (see `docs/07-troubleshooting.md`).
 
 ### 3) Install the local CA, create the kind cluster, and generate TLS certificates
 
@@ -130,6 +132,7 @@ just local-tls   # trusts mkcert's local CA, creates the kind cluster (if needed
 `just local-deploy` also runs it, so a new cluster always gets the certificate.
 
 `just local-tls` depends on `kind-up`, so it creates the `srdp` kind cluster on first run and points `kubectl` at it; on later runs it just reuses the existing cluster. `kind` runs as plain containers on whatever Docker daemon you already have (Colima, OrbStack, native Docker Engine on Linux, your own preference, this repo doesn't assume one), no separate VM for Kubernetes itself.
+Rootless Podman also works on Linux, see [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
 
 ### 4) Build local container images
 
