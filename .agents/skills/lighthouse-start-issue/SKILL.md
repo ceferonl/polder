@@ -2,7 +2,7 @@
 name: lighthouse-start-issue
 description: Use when starting work on a GitHub issue in this repo — "pick up 610", "start on issue 526", "look at 623". NOTE — for writing an issue, use lighthouse-write-issue; for closing an issue, lighthouse-close-issue; when a number is only mentioned without the intent to pick it up, do not use this skill.
 metadata:
-  lighthouse: "core@v0.29.0-dev.183"
+  lighthouse: "core@v0.29.0-dev.251"
   binding: default
   origin: own
 ---
@@ -135,13 +135,27 @@ own: that skill chooses between `EnterWorktree` and the `git worktree add` fallb
 Unconditional, also at gate 1 and gate 2 below: a spec is a write, a debug fix is a commit.
 Exceptions: read-only work, and the user who explicitly says "on main".
 
+**A local install in the new worktree.** A local install (`lighthouse init --local`, see the *Local mode* section of the init architecture doc) keeps every lighthouse file out of git, so a
+fresh worktree has none of them: no `lighthouse.toml`, hooks, skills or agents. Right after the
+worktree stands, from it and with `dangerouslyDisableSandbox: true`, when `lighthouse.toml` is
+missing there:
+
+```bash
+test -e lighthouse.toml || lighthouse init --upgrade --yes
+```
+
+In a worktree of a local install it takes `lighthouse.toml` and the manifest from the checkout
+that has them and lays the ignored files down again (one `local:` line, `git status` stays
+empty). Without a local install it fails with `not initialized`: report that line, and picking
+up goes on. A normal install tracks `lighthouse.toml`, so the command does not run there.
+
 Then update the board, from the worktree and with `dangerouslyDisableSandbox: true`:
 
 ```bash
 lighthouse board-start <nr>
 ```
 
-Report the one `board:` line the command prints. Only `To do` (and a legacy `On hold`) becomes `In progress`.
+Report the one `board:` line the command prints. Only `To do` (and a legacy `On hold`) becomes `In progress`. Outside a controller run, an issue on `Controller` that carries the `blocked_issue` label (the tick parked it, its blockers are all done) also becomes `In progress`; `board-start` leaves it on `Controller` while any blocker is still active or cannot be read.
 In label mode (`lighthouse config forge.status` gives `labels`, see *labelstatus* in the glossary)
 the same command moves the status label `labels.status_todo` to `labels.status_in_progress`; there
 is no board. Without `[forge.board]` and without label mode (`lighthouse config forge.board.project_number`
@@ -150,7 +164,8 @@ line is not a stop: picking up goes on. A `board: ERROR` line (rc 2, broken conf
 and picking up goes on as well. Skip the step on every blockade, also with `labels.needs_session`: a
 `labels.blocked_*` label from step 2, or an open `blocked_by` without a label (*label missing*). The issue may get a spec, but the plan and
 the execution wait, and the board would show `In progress` for work that stands still. It stays
-on `To do`, also with `labels.blocked_issue`: the controller parks a blocked issue there too.
+where it is: on `To do`, or on `Controller` when the controller parked it there with `labels.blocked_issue`.
+The one exception is that parked `Controller` issue whose blockers are all done: run the step for it.
 Skip it as well on `labels.needs_action`: the next step is a human's, and the
 board stays on `To do`.
 
@@ -290,6 +305,14 @@ fits in a message"). If it takes that path anyway, or the change fits in one mes
 route 4a: report that (`#<nr> … 4a: <reason>`) and stop, with no build in the spec session. The
 report also says that the human removes `labels.needs_session` (or approves that), so that the next
 pickup routes 4a instead of 4c again.
+
+Also tell `superpowers:brainstorming` to read `lighthouse questions rights` before its first
+question: it prints `<kind> ask|self` per question kind (`technical`, `interaction`, `model`). A kind
+on `self` is decided by the agent itself, with no question to the human, and recorded under the
+fixed section `Zelf beslist` of the spec with a reason per choice, so the human sees it and can
+revoke it at the spec review. A kind on `ask` is asked of the human as usual (in a controller
+run, `lighthouse ask --kind <kind>` carries the kind and refuses a `self` kind). This changes nothing about the controller rule above (if present):
+brainstorming itself is never run in a controller run.
 
 **Gate 4c: from spec to plan.** Once the user has approved the spec, call
 `/lighthouse-review-spec <absolute spec path>` (if installed) in this session, without a question:

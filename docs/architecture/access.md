@@ -44,7 +44,6 @@ paths:
 ## Wat het doet
 
 Dit gebied regelt drie dingen: het inloggen, de rollen en de sleutels per dienst.
-De tabel hierboven noemt de belangrijkste bestanden voor toegang.
 De inlogstap van Traefik en de verdeling van de secrets over de diensten staan in de configuratie van Compose en de chart, en die horen bij het gebied [deploy](deploy.md).
 Pad C is de productieopzet op OVHcloud, met de omgevingen dev, stage en prod.
 
@@ -117,7 +116,6 @@ Dagster schrijft in het lake, en de apps lezen alleen.
 Daarom heeft de catalogus twee databaserollen, en de opslag een schrijfsleutel en een leessleutel.
 De ODS, de PostgreSQL-database met de actuele goudrijen voor de OEAPI-API, heeft op dezelfde manier een schrijfrol en een leesrol.
 Met Iceberg krijgen Dagster en de apps ook elk een eigen account in Lakekeeper.
-`deploy/secrets.toml` noemt elk secret met zijn sleutels.
 In Compose staan de secrets in bestanden op de machine, en op pad C in Secret Manager met External Secrets ([#127](https://github.com/ceferonl/polder/issues/127)), voor rotatie en controle op toegang.
 
 Op pad C heeft elk van de zes diensten een eigen S3-gebruiker met rechten op de bestanden van alleen zijn eigen lagen.

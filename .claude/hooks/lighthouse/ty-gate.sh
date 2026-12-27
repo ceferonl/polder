@@ -1,5 +1,5 @@
 #!/bin/bash
-# lighthouse: python@v0.29.0-dev.183
+# lighthouse: python@v0.29.0-dev.251
 # Stop hook: run `ty check` on the directories in python.source_dirs at the end
 # of a turn.
 # Matcher: "" — runs on every Stop.
@@ -28,8 +28,9 @@
 # `python.source_dirs = []` turns the check off, without a message, alarm or not: the
 # alarm is read after that exit.
 
-# The pin of ty. The python-standard skill names the same version.
-TY_VERSION="0.0.100"
+# The pack pin of ty: the default without a `.ty-version` file in the repository root. The
+# python-standard skill names the same version.
+TY_PACK_VERSION="0.0.72"
 HOOK_NAME="ty-gate"
 # The reasons this hook blocks on, each as a `[ty-gate/<reason>]` tag on the first line of the block
 # message. Every other exit 2 path is `COULD NOT CHECK` and carries no tag. A canary test runs the
@@ -84,6 +85,15 @@ fi
 
 # An empty list turns the check off.
 [ -z "$DIRS_RAW" ] && exit 0
+
+# A repository sets its own ty version in `.ty-version`; without that file the pack pin applies.
+TY_VERSION="$TY_PACK_VERSION"
+if [ -f "$LIB_ROOT/.ty-version" ]; then
+  TY_VERSION="$(tr -d '[:space:]' < "$LIB_ROOT/.ty-version")"
+  if ! [[ "$TY_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    cannot_check ".ty-version holds no version: '$(printf '%s' "$TY_VERSION" | tr '\n"\134' "   ")'."
+  fi
+fi
 
 # What makes a path a Python path (fnmatch on the path relative to the root; `*`
 # also matches `/`): `.py` and `.pyi` files in a source dir, and the project files.

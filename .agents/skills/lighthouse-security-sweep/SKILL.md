@@ -3,7 +3,7 @@ name: lighthouse-security-sweep
 description: 'Periodic audit of the standing state of this repo and its lighthouse host, whether or not anything changed this week: refs on origin that never passed a gate, chains of defensible choices that fail open together, tokens and permissions on the forge, data in the wrong place. Started by hand with /lighthouse-security-sweep; reports in the chat with evidence per finding and one outcome per phase, and routes each confirmed finding privately. NOTE — a diff or a PR is /security-review, credential patterns in a push are the secret scan of pack/core, and the sweep fixes nothing.'
 disable-model-invocation: true
 metadata:
-  lighthouse: "core@v0.29.0-dev.183"
+  lighthouse: "core@v0.29.0-dev.251"
   binding: default
   origin: own
 ---

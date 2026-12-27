@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lighthouse: shell@v0.29.0-dev.183
+# lighthouse: shell@v0.29.0-dev.251
 # Run shellcheck on the shell of this repo, or on the files you pass.
 #
 # Without arguments it runs the *strict set*: the shell in `shell.strict_dirs`

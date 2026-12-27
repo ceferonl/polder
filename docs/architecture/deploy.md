@@ -92,8 +92,7 @@ Op Linux met rootless Podman kiezen de kind-recepten zelf een aanpassing voor `d
 Het cluster luistert dan op poort 80 en 443 van `127.0.0.2`, zodat een Compose-stack op `127.0.0.1` kan blijven draaien.
 Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat van poort 443 zonder poort in de URL.
 Bij Compose is bekend dat [een hogere poort de login breekt](#bekende-valkuilen).
-Op de demo-host stond het aantal sleutelringen van de gebruiker op 82 vóór de proef, met een piek van 144 tijdens `just local-deploy`, bij een limiet van 200.
-[Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening.
+[Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening en de meting van het aantal sleutelringen.
 De integratielaag heeft eigen charts, en [Integratie](integration.md) beschrijft wat die doen.
 
 In pad C draait de integratielaag op een eigen cluster per omgeving, uit [ADR-0022](../adr/0022-integratiecluster-per-omgeving.md).
@@ -132,8 +131,7 @@ De uitval van een zone of datacenter is niet getest.
 
 Op pad C komt het domein uit `padc_zone` in de `Justfile`.
 Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
-De zone in `padc_zone` staat bij OVHcloud, en het domein erboven staat bij een andere partij, Antagonist.
-Daar wijzen twee NS-records de zone toe aan de nameservers `dns17.ovh.net` en `ns17.ovh.net`.
+De zone in `padc_zone` staat bij OVHcloud, en bij Antagonist, de partij van het domein erboven, wijzen twee NS-records haar toe aan `dns17.ovh.net` en `ns17.ovh.net`.
 Die delegatie werkt sinds 25 december 2026 ([#171](https://github.com/ceferonl/polder/issues/171)): `dig NS` op de zone geeft beide nameservers.
 Bij Antagonist moet de waarde van zo'n record op een punt eindigen.
 Dev gebruikt de nieuwe hostnamen pas na het runbook [Pad C: change the domain](../06-deployment.md#pad-c-change-the-domain) ([#358](https://github.com/ceferonl/polder/issues/358)).
@@ -144,8 +142,7 @@ Het vorige testdomein wordt niet verlengd ([#425](https://github.com/ceferonl/po
 Images komen uit publieke registries, met onze eigen images op `ghcr.io`.
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
-De code staat op GitHub.
-Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
+De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
 
 ### Flux
 
@@ -274,18 +271,13 @@ Een map zonder manifest is geen bruikbare back-up.
   Het voorstel wijst ook Compose voor alleen ontwikkeling af, omdat productie op één host dan vervalt.
 - [ADR-0021](../adr/0021-ovhcloud-production-deployment.md) wees een zelfbeheerd cluster af, omdat het beheer van etcd en de upgrades dan bij het team komt.
   Eén project met drie VLAN's viel af, omdat een sleutel van dev dan productie kan wijzigen.
-- Een eigen cluster voor pad B viel af, net als een privénetwerk voor een demo.
-  [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md) geeft de redenen.
-- Eén OpenTofu-stack voor pad B en zijn state-bucket kan niet, omdat een state-bucket niet in zijn eigen state kan staan.
-  De bucket komt daarom uit `bootstrap`.
-- Een reservering van de demostack in de controller viel af.
-  Interactieve sessies vallen daar buiten, en de stack is dan bezet van het plan tot het einde.
+- Een eigen cluster voor pad B viel af, net als een privénetwerk voor een demo, om de redenen in [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md).
+- Eén OpenTofu-stack voor pad B en zijn state-bucket kan niet, omdat een state-bucket niet in zijn eigen state kan staan, dus de bucket komt uit `bootstrap`.
+- Een reservering van de demostack in de controller viel af, omdat interactieve sessies daar buiten vallen en de stack dan bezet is van het plan tot het einde.
 - Een Compose-project per worktree viel af.
   De container- en volumenamen en poort 80 en 443 liggen vast, en elke stack vraagt dan een eigen Zitadel met eigen redirect-URI's.
-- Een gedeelde checkout voor plan en apply in Atlantis viel af.
-  Code uit een plan kan daar een git-hook neerzetten die daarna als `atlantis` draait, en `.git` kan een token bevatten.
-- Een VM per account geeft de sterkste grens, maar viel af.
-  Zij kost twee extra VM's per server en vraagt een tweede pad voor de planbestanden.
+- Een gedeelde checkout voor plan en apply in Atlantis viel af, want code uit een plan kan daar een git-hook neerzetten die daarna als `atlantis` draait, en `.git` kan een token bevatten.
+- Een VM per account geeft de sterkste grens, maar viel af, omdat zij twee extra VM's per server kost en een tweede pad voor de planbestanden vraagt.
 - Een aparte workflow voor het afbreken viel af, omdat een pull request dan [twee signalen voor één bedoeling](../reference/ovhcloud-lakehouse.md#afbreken-met-een-markeerbestand) bevat.
 - Een mesh-router die zelf naar de operatorroute doorstuurt, viel af, omdat [elke nieuwe node](../reference/ovhcloud-lakehouse.md#tijdelijke-operatorroute-van-dev) dan een nieuwe router vraagt.
 
@@ -297,8 +289,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - Een load balancer of een bucket met objecten [houdt `tofu destroy` tegen](../07-troubleshooting.md#load-balancer-or-bucket-blocks-tofu-destroy).
 - De status Ready van de HelmRelease zegt niet dat de pods draaien, want Flux wacht daar niet op.
 - De back-up [bevat geen Secrets](../06-deployment.md#what-the-backup-does-not-hold), en de Compose-stack heeft geen back-up.
-- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL.
-  Een hogere poort breekt de login.
+- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login.
   De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
 - De volumes van de demo-host zijn gedeeld.
   Een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.

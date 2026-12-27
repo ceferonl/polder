@@ -2,7 +2,7 @@
 name: lighthouse-route-issue
 description: 'Read-only triage of one or more issues in this repo — five gates (blocker, known recipe, bug, instruction layer, design depth), first hit wins, and per issue exactly one line with the route. Use for "which route for #610", "how would you pick this up", and when lighthouse-start-issue calls it. Never runs the route. NOTE — actually starting on an issue (worktree, board, execution) is lighthouse-start-issue.'
 metadata:
-  lighthouse: "core@v0.29.0-dev.183"
+  lighthouse: "core@v0.29.0-dev.251"
   binding: default
   origin: own
 ---
@@ -123,7 +123,7 @@ added — **unknown** stays a stop, and a failed read, or one without output, is
 (that puts the user on the wrong track of a `--remove-label`).
 
 **Without that label, but with an open blocker in the `issue blockers` list** (already in the
-answer of the read call; an issue from context without that list costs the one call above): if the issue does not carry `labels.blocked_issue`, report **label missing** (also when it carries `labels.needs_session`) with the repair
+answer of the read call; an issue from context without that list costs the one call above): if the issue does not carry `labels.blocked_issue`, report **label missing** (also when it carries `labels.needs_session`; not when it carries `labels.needs_action`: the human can do that step now, see `lighthouse-write-issue` 3c, if installed) with the repair
 command from `lighthouse-write-issue` 3e, if installed, after the line:
 
 ```bash

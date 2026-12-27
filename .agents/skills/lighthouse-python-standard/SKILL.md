@@ -2,7 +2,7 @@
 name: lighthouse-python-standard
 description: Use when writing or changing Python in this repository's source or test directories — modules, pytest tests, and the ruff/ty checks on them — and when planning a refactor, merging modules or choosing a test strategy, before a file is open. Carries a KPI table whose every row is a command that runs in this repository, plus the measurement rules (a ty zero without its extras is not a zero). NOT for shell that guards something (use lighthouse-shell-standard if present), workflow YAML, or files outside the repository. In OpenCode the enforcing hooks do not run — run the KPI commands by hand.
 metadata:
-  lighthouse: "python@v0.29.0-dev.183"
+  lighthouse: "python@v0.29.0-dev.251"
   origin: own
 ---
 
@@ -37,9 +37,11 @@ Every row is a command that runs in this repository.
 | Norm | Command | Target |
 |---|---|---|
 | The blocking ruff rules are at zero | `uvx ruff@"$(cat .ruff-version)" check --select E722,B006,F403,F811,B023,PT012,PGH003,PGH004 $(lighthouse config python.lint_dirs)` | rc 0 |
-| The source directories are type-clean | `uvx ty@0.0.100 check $(lighthouse config python.source_dirs)` | 0 diagnostics, naming the extras |
+| The source directories are type-clean | `uvx ty@"$(tr -d '[:space:]' 2>/dev/null < .ty-version || echo 0.0.72)" check $(lighthouse config python.source_dirs)` | 0 diagnostics, naming the extras |
 | The test suite is green | `bash -c "$(lighthouse config test_gate.command)"` | rc 0 |
 | Diff coverage on your new source lines | `uv run python .lighthouse/scripts/quality/ratchet.py coverage` (optional, when in doubt) | ≥ 90% |
+
+Without a `.ty-version` file the pack pin 0.0.72 applies, the same version as the ty-gate.
 
 Without a `.ruff-version`, drop the pin: `uvx ruff check …`. Row 3 is the command the test gate
 runs after every commit, on the files of that commit;
@@ -188,7 +190,7 @@ source file is open.
 > `.claude/rules/python.md` (if present) is not loaded by itself, so both the enforcement and the
 > norm half are missing. After every Python change, run by hand:
 > `uvx ruff@"$(cat .ruff-version)" check --select E722,B006,F403,F811,B023,PT012,PGH003,PGH004 <file>`
-> and `uvx ty@0.0.100 check $(lighthouse config python.source_dirs)`.
+> and `uvx ty@"$(tr -d '[:space:]' 2>/dev/null < .ty-version || echo 0.0.72)" check $(lighthouse config python.source_dirs)`.
 > Open the norms yourself (`.claude/rules/python.md`, if present). This is a deliberate asymmetry, not an
 > omission: do not "fix" it by removing the hook reference.
 
