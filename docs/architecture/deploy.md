@@ -127,14 +127,11 @@ Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
 
 Pad B en zijn testruns liepen in Gravelines (`GRA11`), met één zone.
-De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors).
-De uitval van een zone of datacenter is niet getest.
-Parijs (`EU-WEST-PAR`) heeft drie zones.
-In [een proef in Parijs](../reference/eu-cloud-checks.md#zones-van-de-nodes) stonden de twee nodes van managed PostgreSQL met het plan Production in twee verschillende zones.
-OpenTofu kan die spreiding met provider `ovh/ovh` 2.27.0 niet afdwingen, en met de resource van onze module vraagt de controle een aparte aanroep van de API.
+De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors), en de uitval van een zone of datacenter is niet getest.
+Parijs (`EU-WEST-PAR`) heeft drie zones, en in [een proef daar](../reference/eu-cloud-checks.md#zones-van-de-nodes) stonden de twee nodes van managed PostgreSQL met het plan Production in twee verschillende zones.
+OpenTofu kan die spreiding met provider `ovh/ovh` 2.27.0 niet afdwingen.
 
-Op pad C komt het domein uit `padc_zone` in de `Justfile`.
-Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
+Op pad C komt het domein uit `padc_zone` in de `Justfile`, en een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
 De zone in `padc_zone` staat bij OVHcloud, en bij Antagonist, de partij van het domein erboven, wijzen twee NS-records haar toe aan `dns17.ovh.net` en `ns17.ovh.net`.
 Die delegatie werkt sinds 25 december 2026 ([#171](https://github.com/ceferonl/polder/issues/171)): `dig NS` op de zone geeft beide nameservers.
 Bij Antagonist moet de waarde van zo'n record op een punt eindigen.
@@ -172,14 +169,9 @@ Dev draait de monitoring sinds 25 december 2026, met een agent en node-exporter 
 Op de managed Postgres kan `avnadmin` de rol `pg_monitor` niet doorgeven, dus de exporter leest met [een rol zonder `pg_monitor`](../06-deployment.md#postgres-metrics-on-ovhcloud).
 Het [endpoint voor Prometheus van de databasedienst van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) op poort 9273 is alleen uit de gids bekend en niet getest.
 
-Voor netwerkverkeer biedt OVHcloud geen flow logs.
-Hubble, het onderdeel van Cilium dat netwerkstromen toont, stond al aan in [het gemeten cluster in Parijs](../reference/eu-cloud-checks.md#netwerkverkeer).
-Zonder export houdt Cilium die stromen alleen in een buffer, en de export en de opslag zijn niet gebouwd en niet getest.
-Het [access log van de objectopslag](../reference/eu-cloud-checks.md#access-log-van-de-objectopslag) bevatte in een proef in `RBX` alle 80 aanvragen, met het eerste logobject na ongeveer 18 minuten.
-Het noemt de S3-gebruiker, dus de dienst en geen persoon, en onze code zet het nog niet aan.
+OVHcloud biedt geen flow logs, en de netwerkstromen van [Hubble](../reference/eu-cloud-checks.md#netwerkverkeer) in Cilium blijven zonder eigen export alleen in een buffer staan.
+Het [access log van de objectopslag](../reference/eu-cloud-checks.md#access-log-van-de-objectopslag) werkte in een proef in `RBX`, noemt de dienst en geen persoon, en staat in onze code nog niet aan.
 Het voorstel voor [de bewaartermijnen](../reference/eu-cloud-checks.md#bewaartermijn-van-logs) is 12 maanden voor auditlogs, 30 dagen voor applicatielogs en netwerkstromen, en 3 jaar voor een kopie bij een incident.
-Voor bescherming tegen wissen is een vergrendelde bucket alleen een richting.
-Die richting vraagt eerst een eigen test in de gekozen opzet.
 
 Er draait geen Alertmanager, en runs en checks staan in Dagster.
 Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 72% en 80%, met een korte piek van 86% als Dagster-runs overlappen ([#577](https://github.com/ceferonl/polder/issues/577)).
@@ -187,10 +179,8 @@ Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 7
 ### Back-up en herstel
 
 `src/srdp/backup` kopieert elke nacht een Postgres-dump en de DuckLake-bestanden naar een andere bucket.
-De taak bestaat alleen in de chart en staat standaard uit.
-Zij vraagt DuckLake op S3 en de meegeleverde Postgres.
-De chart weigert deze kopie buiten het cluster bij Iceberg.
-Zonder die kopie gaat de dump van de chart bij verlies van het cluster mee verloren.
+De taak bestaat alleen in de chart, staat standaard uit, en vraagt DuckLake op S3 en de meegeleverde Postgres.
+De chart weigert deze kopie buiten het cluster bij Iceberg, en zonder die kopie gaat de dump van de chart bij verlies van het cluster mee verloren.
 Het herstel is handwerk en staat in [Restore in an empty environment](../06-deployment.md#restore-in-an-empty-environment).
 De [hersteltest](../reference/hersteltest.md) geeft de gemeten tijden en het dataverlies.
 
@@ -205,8 +195,7 @@ De [hersteltest](../reference/hersteltest.md) geeft de gemeten tijden en het dat
 
 De stap draait bij elke uitrol en is herhaalbaar.
 Met `manage_databases` uit maakt hij geen databases, rollen of rechten aan, en controleert hij of de databases bestaan.
-De catalogustabellen van DuckLake maakt hij dan nog wel, als het wachtwoord van de eigenaar is ingesteld.
-Ook de Garage-stap draait dan nog, als die aanstaat.
+De catalogustabellen van DuckLake maakt hij dan nog wel, als het wachtwoord van de eigenaar is ingesteld, en ook de Garage-stap draait dan nog, als die aanstaat.
 
 ### Een omgeving in pad C
 
@@ -288,8 +277,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - Een eigen cluster voor pad B viel af, net als een privénetwerk voor een demo, om de redenen in [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md).
 - Eén OpenTofu-stack voor pad B en zijn state-bucket kan niet, omdat een state-bucket niet in zijn eigen state kan staan, dus de bucket komt uit `bootstrap`.
 - Een reservering van de demostack in de controller viel af, omdat interactieve sessies daar buiten vallen en de stack dan bezet is van het plan tot het einde.
-- Een Compose-project per worktree viel af.
-  De container- en volumenamen en poort 80 en 443 liggen vast, en elke stack vraagt dan een eigen Zitadel met eigen redirect-URI's.
+- Een Compose-project per worktree viel af, omdat de container- en volumenamen en poort 80 en 443 vastliggen, en elke stack dan een eigen Zitadel met eigen redirect-URI's vraagt.
 - Een gedeelde checkout voor plan en apply in Atlantis viel af, want code uit een plan kan daar een git-hook neerzetten die daarna als `atlantis` draait, en `.git` kan een token bevatten.
 - Een VM per account geeft de sterkste grens, maar viel af, omdat zij twee extra VM's per server kost en een tweede pad voor de planbestanden vraagt.
 - Een aparte workflow voor het afbreken viel af, omdat een pull request dan [twee signalen voor één bedoeling](../reference/ovhcloud-lakehouse.md#afbreken-met-een-markeerbestand) bevat.
@@ -305,8 +293,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - De back-up [bevat geen Secrets](../06-deployment.md#what-the-backup-does-not-hold), en de Compose-stack heeft geen back-up.
 - De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login.
   De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
-- De volumes van de demo-host zijn gedeeld.
-  Een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
+- De volumes van de demo-host zijn gedeeld, dus een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
 - Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker.
   Volg voor elke hernoeming het [runbook](../06-deployment.md#pad-c-rename-a-cloud-resource).
 - Na een nodewissel in pad C krijgt een nieuwe node pas verkeer na [een nieuwe apply](../06-deployment.md#pad-c-public-load-balancer).

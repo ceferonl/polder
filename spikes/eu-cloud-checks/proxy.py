@@ -211,7 +211,10 @@ def assume(candidate: Candidate, token: str, layer: str, seconds: int) -> Creden
     issued = time.time()
     try:
         found = sts.assume_role_with_web_identity(
-            RoleArn=candidate.role_arn(layer), RoleSessionName=layer, WebIdentityToken=token, DurationSeconds=seconds
+            RoleArn=candidate.role_arn(layer),
+            RoleSessionName=layer,
+            DurationSeconds=seconds,
+            WebIdentityToken=token,
         )["Credentials"]
     except (BotoCoreError, ClientError) as err:
         msg = f"STS van {candidate.name} geeft geen sleutel voor {layer}: {err}"

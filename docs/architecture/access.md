@@ -122,8 +122,7 @@ Op pad C heeft elk van de zes diensten een eigen S3-gebruiker met rechten op de 
 [De tabel in het runbook](../12-leaked-s3-key.md#find-the-service) noemt de lagen per dienst.
 De sleutel van `hr` opent alle zes lagen, omdat één proces de hele HR-keten schrijft en ook het onderhoud van het lake draait.
 De sleutel van `duckdb-ui` leest ook alle zes lagen, omdat het een hulpmiddel voor beheerders is.
-Een zevende gebruiker is eigenaar van de bucket, want volgens OVHcloud geldt een impliciete weigering niet voor de eigenaar.
-[Onze meting](../reference/eu-cloud-checks.md#s3-toegang) met een voorwaarde op het bronadres liet hetzelfde zien.
+Een zevende gebruiker is eigenaar van de bucket, want volgens OVHcloud geldt een impliciete weigering niet voor de eigenaar, en [onze meting](../reference/eu-cloud-checks.md#s3-toegang) met een voorwaarde op het bronadres liet hetzelfde zien.
 Zijn sleutel gaat niet naar Secret Manager en staat alleen in de state en de outputs van OpenTofu.
 De twee databaserollen van de catalogus blijven op pad C gedeeld.
 Elke dienst met een login op de catalogus ziet daarom de namen, de kolommen en de statistieken van alle tabellen.
@@ -132,11 +131,8 @@ Dev gebruikt de sleutels per dienst sinds 25 december 2026, na de bucketwissel v
 Stage en prod zijn niet live getest.
 
 De gekozen volgende stap is een voorwaarde op het bronadres in de policy van elke dienst, in [#665](https://github.com/ceferonl/polder/issues/665).
-In [de meting van 27 december 2026](../reference/eu-cloud-checks.md#s3-toegang) weigerde S3 een sleutel buiten het toegestane adres met HTTP 403.
-Een gelekte sleutel verliest zo buiten het platform zijn waarde, zonder dat er een dienst bij komt.
-De voorwaarde houdt de eigenaar van de bucket niet tegen, en scheidt naar verwachting geen diensten achter dezelfde gateway.
-Het issue begint met twee metingen, namelijk het adres dat S3 ziet vanuit een cluster in dezelfde regio, en DuckLake met deze voorwaarde.
-`just padc-s3-key-check` draait op de computer van de operator, en heeft met deze voorwaarde een toegestaan adres nodig.
+In [de meting van 27 december 2026](../reference/eu-cloud-checks.md#s3-toegang) weigerde S3 een sleutel buiten het toegestane adres met HTTP 403, zodat een gelekte sleutel buiten het platform zijn waarde verliest.
+[De keuze](../reference/eu-cloud-checks.md#keuze) noemt de drie grenzen van deze route en de twee metingen waarmee het issue begint.
 
 ### Rechten voor de uitrol op OVHcloud
 
@@ -243,8 +239,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
   Afdwinging in elke dienst apart viel af, omdat de garantie dan op meer plekken staat en uiteen kan lopen.
   Een aparte policy-engine is uitgesteld, tot de regels die rechtvaardigen.
 - [ADR-0008](../adr/0008-identity-propagation-and-data-contracts.md) wees identiteitsheaders als bewijs van identiteit af, omdat elk proces dat een dienst bereikt zo'n header zelf kan maken.
-- Rollen controleren met de groepen van oauth2-proxy viel af.
-  Zitadel stuurt de rollen als een object, en oauth2-proxy 7.13 maakt daar één tekst van.
+- Rollen controleren met de groepen van oauth2-proxy viel af, omdat Zitadel de rollen als een object stuurt en oauth2-proxy 7.13 daar één tekst van maakt.
 - Een tweede oauth2-proxy voor beheerders viel af, omdat die een eigen client, cookie en secret vraagt en hetzelfde probleem met de rollen heeft.
 - [ADR-0009](../adr/0009-data-plane-credential-materialization.md) wees af om rekenkracht te behandelen als datatoegang, omdat het mechanisme, de audit en de manier van falen verschillen.
 - [ADR-0014](../adr/0014-ingress-and-login.md) heeft de status voorgesteld, en wijst een operatorroute achter een vlag af, omdat één verkeerde instelling Dagster met schrijfrechten aan het internet hangt.
@@ -260,11 +255,8 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een code location per laag geeft de sterkste scheiding, maar viel af omdat de HR-keten dan in vijf processen moet.
 - Een eigen S3-gebruiker voor het onderhoud van het lake viel af, omdat die job met de omgeving van `hr` draait en de scheiding dan niets extra beschermt.
 - Tijdelijke S3-sleutels van OVHcloud zelf vielen af, omdat OVHcloud geen STS heeft, de dienst die zulke sleutels uitgeeft.
-- Een S3-proxy die tijdelijke sleutels uitgeeft, werkt in de proef en valt voor nu af.
-  Met DuckLake geeft hij een sleutel per laag, en die scheiding geven de sleutels per dienst al grotendeels.
-  Ook voegt hij twee diensten toe die beschikbaar moeten blijven.
-  [De keuze](../reference/eu-cloud-checks.md#keuze) is Versity met Lakekeeper voor later, zodra het lake op Iceberg staat en een sleutel per dienst te ruim is.
-  S3 Sentinel viel helemaal af, omdat list, copy en batch-delete op een andere laag lukten.
+- Een S3-proxy die tijdelijke sleutels uitgeeft, werkt in de proef en valt voor nu af, omdat hij met DuckLake weinig scheiding toevoegt aan de sleutels per dienst en twee diensten extra vraagt.
+  [De keuze](../reference/eu-cloud-checks.md#keuze) is Versity met Lakekeeper voor later, en S3 Sentinel viel helemaal af, omdat list, copy en batch-delete op een andere laag lukten.
 - Remote signing, waarbij Lakekeeper elke S3-aanvraag ondertekent en de sleutel zelf houdt, viel af, omdat DuckDB 2.0.1 dat niet kent, zoals [Toegang tot S3 op OVHcloud](../reference/ovhcloud-s3-toegang.md#uitkomst-per-route) laat zien.
 - De controle van de Entra-login als pytest-test in `e2e/` viel af, omdat de demotest dan van de Entra-tenant afhangt.
 - De Entra-koppeling met de hand maken in de console van Zitadel viel af, omdat dat na elke herbouw van een omgeving opnieuw moet.
@@ -285,8 +277,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
   Pas zo'n plan nooit toe, ook niet met een los `tofu apply`, want dat mist de plancontrole van `just padc-access`.
   Een ander ontbrekend recht in deze policy geeft een [tainted OKMS-domein](../06-deployment.md#repair-a-tainted-okms-domain).
 - Een geldige, nieuwe S3-sleutel kan tijdelijk [`SignatureDoesNotMatch`](../07-troubleshooting.md#new-s3-keys-fail-with-signaturedoesnotmatch) geven, ook een tijd na het aanmaken.
-- Alleen het credential van een gelekte S3-sleutel intrekken is geen noodrem.
-  Op 23 december 2026 las een ingetrokken sleutel na ongeveer 1540 s nog steeds.
+- Alleen het credential van een gelekte S3-sleutel intrekken is geen noodrem, want op 23 december 2026 las een ingetrokken sleutel na ongeveer 1540 s nog steeds.
   Vervang de hele S3-gebruiker en [meet de weigering](../12-leaked-s3-key.md#measure-the-refusal), want ook na het vervangen kan de oude sleutel nog minuten lezen.
 - Elke dienstsleutel van pad C kan de bestandsnamen van alle lagen opvragen.
   De policy staat een list op de map van de omgeving toe, omdat de wachtcontainer die map leest.
@@ -302,12 +293,8 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
   Daarom staat `lake_service_secrets` los van `okms_secrets`.
 - Na een apply in `lakehouse/envs/<env>` die een waarde wijzigt, staat de oude waarde in Secret Manager tot `just padc-secrets` klaar is.
 - Een nieuw client secret van Entra komt niet vanzelf in een bestaande koppeling, dus [vervang het ook in Zitadel](../reference/zitadel-entra.md#het-client-secret-vervangen).
-- Een account uitschakelen in Entra blokkeert alleen een nieuwe login via Entra.
-  Een lopende sessie van Zitadel [gaf in de spike nog nieuwe tokens](../reference/zitadel-entra.md#hoe-lang-toegang-blijft).
+- Een account uitschakelen in Entra blokkeert alleen een nieuwe login via Entra, en een lopende sessie van Zitadel [gaf in de spike nog nieuwe tokens](../reference/zitadel-entra.md#hoe-lang-toegang-blijft).
   Een token blijft geldig tot `exp`, want de OEAPI-API vraagt Zitadel niet per aanroep of het nog geldig is.
-- De apps achter de login hebben naast de sessie van Zitadel een eigen sessie, in de cookie van oauth2-proxy.
-  Die duurt in de chart 168 uur, en `cookie-refresh` staat nergens aan.
-  De gebruiker deactiveren en diens sessies in Zitadel beëindigen, stopt deze sessie daarom niet.
-  Een nieuw cookiesecret en een herstart van oauth2-proxy horen alle sessies te beëindigen, zoals [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft.
-  Dit gedrag is niet getest.
+- De apps achter de login hebben ook een eigen sessie in de cookie van oauth2-proxy, die in de chart 168 uur duurt en niet stopt als je de gebruiker in Zitadel deactiveert.
+  [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft hoe je alle sessies hoort te beëindigen, en dit gedrag is niet getest.
 - Lakekeeper meldt een ontbrekend leesrecht op een tabel als [HTTP 404](../reference/lakekeeper-rechten.md#lezen-en-weigeren), alsof de tabel niet bestaat.

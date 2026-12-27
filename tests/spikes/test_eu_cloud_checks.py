@@ -37,6 +37,7 @@ SIBLINGS = (
     "followup_cases",
     "paris_cases",
 )
+FAKE_JWT = "eyJhbGciOi.eyJzdWIiOi.c2ln-_x"
 NOTE = ROOT / "docs" / "reference" / "eu-cloud-checks.md"
 
 
@@ -219,7 +220,7 @@ def test_eu_result_line_is_json() -> None:
     [
         ("secret hunter2 refused", "secret <key> refused"),
         ("id 0123456789abcdef0123456789abcdef.", "id <key>."),
-        ("token=eyJhbGciOi.eyJzdWIiOi.c2ln-_x end", "token=<token> end"),
+        (f"token={FAKE_JWT} end", "token=<token> end"),
         ("session eyJhbGciOi", "session <token>"),
         (f"from {PUBLIC_IP}.", "from <ip>."),
         (f"allow {PUBLIC_IP}/32", "allow <ip>/32"),
