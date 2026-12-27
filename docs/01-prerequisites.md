@@ -30,7 +30,8 @@ Install each tool following its own instructions.
 - [`kind`](https://kind.sigs.k8s.io/docs/user/quick-start/#installation), for a local Kubernetes cluster (tested with 1.32+).
   It runs as plain containers on the Docker daemon you already have, with no separate VM, and works the same on macOS, Linux and Windows.
   Rootless Podman also works on Linux.
-  The host must then let users bind ports from 80, and `podman.socket` must be on.
+  The host must then let users bind ports from 80.
+  The user socket `podman.socket` must also be on.
   See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
 
 ### Additional tools for production

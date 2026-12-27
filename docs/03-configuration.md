@@ -136,7 +136,8 @@ just local-tls   # trusts mkcert's local CA, creates the kind cluster (if needed
 
 `just local-tls` depends on `kind-up`, so it creates the `srdp` kind cluster on first run and points `kubectl` at it; on later runs it just reuses the existing cluster. `kind` runs as plain containers on whatever Docker daemon you already have (Colima, OrbStack, native Docker Engine on Linux, your own preference, this repo doesn't assume one), no separate VM for Kubernetes itself.
 Rootless Podman also works on Linux.
-The host must then let users bind ports from 80, and `podman.socket` must be on.
+The host must then let users bind ports from 80.
+The user socket `podman.socket` must also be on.
 See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
 
 ### 4) Build local container images
