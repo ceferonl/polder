@@ -16,7 +16,7 @@ Label = Literal["lock", "newest"]
 
 KEY_PLACEHOLDER = "<key>"
 OVH_KEY_ID = re.compile(r"[0-9a-f]{32}")
-SPIKE_BUCKET_PREFIX = "srdp-hhs-ducklake-s3-spike-"
+SPIKE_BUCKET_PREFIX = "platform-ducklake-s3-spike-"
 PYTHON_VERSION = "3.13"
 RETRIED_PREFIX = "retried: "
 QUOTE_LENGTH = 200

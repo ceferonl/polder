@@ -1,12 +1,23 @@
 """Offline tests for the AI label and the finishing of one video in `e2e/film.py`."""
 
+import base64
+import re
 import shutil
 from datetime import date
 from pathlib import Path
 
+import film
 import pytest
-from film import FilmMeta, FilmSegment, finish_film, frame_argv, label_page, labelled_concat_argv
-from record_session import RecordingTooLongError, media_duration, run_tool
+from film import (
+    FilmMeta,
+    FilmSegment,
+    finish_film,
+    frame_argv,
+    label_page,
+    labelled_concat_argv,
+    subtitled_argv,
+)
+from record_session import RecordingTooLongError, media_duration, probe_argv, run_tool
 from secret_guard import MediaReport, SecretGuard, SecretLeakError
 from subtitles import SubtitleError
 
@@ -21,7 +32,7 @@ META = FilmMeta(
     label=Path("label.png"),
 )
 FRAMES = ("begin.png", "midden.png", "einde.png")
-OUTPUTS = ("video-test.webm", "video-test.srt", *FRAMES, "ondertitels.md", "rapport.txt")
+OUTPUTS = ("video-test.webm", "video-test.srt", "video-test.html", *FRAMES, "ondertitels.md", "rapport.txt")
 
 
 def test_label_page_has_text() -> None:
@@ -42,6 +53,18 @@ def test_concat_burns_label() -> None:
     assert argv[argv.index("-filter_complex") + 1] == "overlay=main_w-overlay_w-24:24"
     assert argv[argv.index("-c:v") + 1] == "libvpx-vp9"
     assert "-an" in argv
+    assert argv[argv.index("-map_metadata") + 1] == "-1"
+    assert argv[-1] == "out.webm"
+
+
+def test_mux_keeps_the_picture() -> None:
+    """The track is added as default Dutch WebVTT without a second encode."""
+    argv = subtitled_argv(Path("v.webm"), Path("v.vtt"), Path("out.webm"))
+
+    assert argv[argv.index("-c:v") + 1] == "copy"
+    assert argv[argv.index("-c:s") + 1] == "webvtt"
+    assert argv[argv.index("-metadata:s:s:0") + 1] == "language=dut"
+    assert argv[argv.index("-disposition:s:0") + 1] == "default"
     assert argv[argv.index("-map_metadata") + 1] == "-1"
     assert argv[-1] == "out.webm"
 
@@ -102,6 +125,19 @@ def test_finish_film(tmp_path: Path) -> None:
         red, green, blue = _pixel(tmp_path / name)
         assert (red > 200, green < 60, blue < 60) == (True, True, True), name
     assert "00:00:02,000 --> " in (tmp_path / "video-test.srt").read_text(encoding="utf-8")
+    media = MediaReport.model_validate_json(run_tool(probe_argv(video), 60))
+    assert len(media.streams) == 2
+    probe = run_tool(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "s",
+            "-show_entries", "stream=codec_name:stream_disposition=default", "-of", "csv=p=0", str(video),
+        ],
+        60,
+    )  # fmt: skip
+    assert probe.decode().split() == ["webvtt,1"]
+    track = re.search(r'src="data:text/vtt;base64,([^"]+)"', (tmp_path / "video-test.html").read_text(encoding="utf-8"))
+    assert track is not None
+    assert "00:00:02.000 --> 00:00:03.300\nStap twee.\n" in base64.b64decode(track[1]).decode("utf-8")
     report = (tmp_path / "rapport.txt").read_text(encoding="utf-8").splitlines()
     assert report == [
         "omgeving: lokaal",
@@ -134,8 +170,9 @@ def test_secret_removes_all_files(tmp_path: Path) -> None:
     [
         ({"check": "gezien op 10.0.0.1"}, r"ipv4 in rapport\.txt"),
         ({"first": "a@example.org"}, r"email in video-test\.srt"),
+        ({"first": "a@example.org"}, r"email in subtitles of video-test\.html"),
     ],
-    ids=["report", "srt"],
+    ids=["report", "srt", "player"],
 )
 def test_private_data_removes_all(tmp_path: Path, inputs: dict[str, str], match: str) -> None:
     """Private data in a text file removes the outputs and the segments."""
@@ -160,6 +197,18 @@ def test_ffmpeg_failure_keeps_segments(tmp_path: Path) -> None:
         finish_film(tmp_path, segments, meta, SecretGuard({}))
 
     assert sorted(path.name for path in tmp_path.iterdir()) == ["moved.png", *KEPT[1:]]
+
+
+@pytest.mark.skipif(NO_FFMPEG, reason="ffmpeg and ffprobe are needed")
+def test_mux_failure_removes_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failing subtitle mux leaves no temporary file and keeps the segments."""
+    segments, meta = _inputs(tmp_path)
+    monkeypatch.setattr(film, "subtitled_argv", lambda *_: ["ffmpeg", "-v", "error", "-i", "missing.webm"])
+
+    with pytest.raises(RuntimeError, match="ffmpeg failed"):
+        finish_film(tmp_path, segments, meta, SecretGuard({}))
+
+    assert sorted(path.name for path in tmp_path.iterdir()) == KEPT
 
 
 @pytest.mark.skipif(NO_FFMPEG, reason="ffmpeg and ffprobe are needed")

@@ -34,7 +34,7 @@ Maak de gebruiker dan aan met dit commando.
 just demo-host-run demo-record-viewer
 ```
 
-Het recept maakt de gebruiker zonder rol en zonder beheerrechten.
+Het recept geeft de gebruiker de rol `platform-admin` en geen beheerrechten in Zitadel.
 Het schrijft login en wachtwoord naar `~/.config/platform/demo-viewer.secrets` met mode 600.
 De keys heten `VIEWER_LOGIN_NAME` en `VIEWER_PASSWORD`.
 Een bestaande gebruiker `demo-viewer` blijft bestaan.

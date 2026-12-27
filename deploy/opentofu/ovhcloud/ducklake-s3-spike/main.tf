@@ -6,12 +6,12 @@ resource "random_id" "suffix" {
 }
 
 locals {
-  bucket = "srdp-hhs-ducklake-s3-spike-${random_id.suffix.hex}"
+  bucket = "platform-ducklake-s3-spike-${random_id.suffix.hex}"
 }
 
 resource "ovh_cloud_project_user" "spike" {
   service_name = var.service_name
-  description  = "srdp-hhs DuckLake S3 spike"
+  description  = "platform DuckLake S3 spike"
   role_names   = ["objectstore_operator"]
 }
 

@@ -32,7 +32,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
         texts=(
             "De integratielaag brengt gegevens van en naar andere systemen.",
             "Dit is de ontwikkelomgeving, kort dev.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(
@@ -199,7 +199,7 @@ def workload_table(deployments_json: str) -> str:
     }
     for name in WORKLOADS:
         if not ready.get(name):
-            msg = f"{name} has no ready pod, so turn on Kafka with just padd-kafka-up dev --yes"
+            msg = f"{name} has no ready pod. On dev, turn on Kafka with just padd-kafka-up dev --yes"
             raise PlatformCheckError(msg)
     return text_table([("PROGRAMMA", "PODS KLAAR"), *((name, str(ready[name])) for name in WORKLOADS)])
 

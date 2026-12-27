@@ -498,7 +498,7 @@ testset domain profile target="compose" ca="":
 	  fi
 	fi
 
-# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through demo-host-run.
+# Create the Zitadel user demo-viewer for demo-record, with platform-admin and without admin rights in Zitadel. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv keeps the system trust store for PyPI.
 demo-record-viewer:
 	PYTHONPATH=projects/hr/src:e2e uv run env SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" SRDP_DOMAIN='{{domain}}' python e2e/record_viewer.py
@@ -605,6 +605,38 @@ demo-record-integration stage retake="":
 	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
 	uv run "${extras[@]}" playwright install chromium
 	exec uv run --no-sync "${extras[@]}" python e2e/record_integration.py "$stage" ${retake:+"$retake"}
+
+# Film one stage of the video of the integration layer on Scaleway: platform, change, and then finish. Give retake as second argument to film a stage again.
+# Run it after the test set and before scaleway-down. The stage change edits one surname in the HR source, and loads the demo data again when the test set deleted that person.
+demo-record-scaleway stage retake="":
+	#!/usr/bin/env bash
+	{{_scaleway_prelude}}
+	stage={{quote(stage)}}
+	retake={{quote(retake)}}
+	if [ ! -s "$kubeconfig_file" ]; then echo "kubeconfig not found or empty, run 'just scaleway-up' first" >&2; exit 1; fi
+	export KUBECONFIG="$kubeconfig_file"
+	operator_ip_optional=yes
+	{{_scaleway_env}}
+	init_stack || { echo "cannot open the state of the stack, see the error above. Without a stack, run 'just scaleway-up' first" >&2; exit 1; }
+	update_acl
+	SRDP_DOMAIN="$(cd "$stack" && tofu output -json domain | jq -er .)" || { echo "no domain in the state, run 'just scaleway-up' first" >&2; exit 1; }
+	SRDP_PROJECT_ID="$(kubectl --namespace {{namespace}} get configmap srdp-oeapi -o jsonpath='{.data.project-id}')"
+	export SRDP_DOMAIN SRDP_PROJECT_ID DEMO_CLIENTS_FILE="$accounts"
+	export SRDP_TESTSET_TARGET=kubernetes SRDP_TESTSET_NAMESPACE={{namespace}} SRDP_TESTSET_GATEWAY_URL=http://127.0.0.1:18082
+	unset SSL_CERT_FILE
+	export PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	forward_log="$(mktemp)"
+	kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 > "$forward_log" 2>&1 &
+	forward=$!
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true; rm -f "$forward_log"' EXIT
+	waited=0
+	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
+		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
+		sleep 2; waited=$((waited + 2))
+	done
+	uv run --no-sync "${extras[@]}" python e2e/record_scaleway.py "$stage" ${retake:+"$retake"}
 
 # Pack demo/presentatie with a recording into presentatie.zip next to the video. Pass the demo date as YYYY-MM-DD, or nothing.
 demo-presentation video date="":
@@ -1731,7 +1763,7 @@ spike-access-down:
 # Secret file of the spike: the keys of the bucket recipe and the Postgres password of the Compose project.
 spike_ducklake_secrets := home_directory() / ".config" / "platform" / "ducklake-s3-spike.secrets"
 
-# Spike #368: create the bucket and one S3 user in srdp-hhs-dev and write their keys to the spike secret file.
+# Spike #368: create the bucket and one S3 user in platform-dev and write their keys to the spike secret file.
 spike-ducklake-bucket:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -1787,7 +1819,7 @@ spike-ducklake:
 	just spike-ducklake-run restore
 	just spike-ducklake-run clients
 
-# Spike #368: empty the bucket, destroy everything of the root in srdp-hhs-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
+# Spike #368: empty the bucket, destroy everything of the root in platform-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
 spike-ducklake-destroy:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -4447,7 +4479,7 @@ restore-test-restore mode="full":
 restore-test-check:
 	PYTHONPATH=src uv run --extra ducklake --extra platform --with boto3==1.43.117 python spikes/restore-test/run.py check
 
-# Recovery test (#383): film the test. Run it with part=before after restore-test-backup, and with part=after after restore-test-check. The second call joins both parts into ~/.local/share/platform/opname/<time>/hersteltest-platform.webm with its .srt. Do both before restore-test-down.
+# Recovery test (#383): film the test. Run it with part=before after restore-test-backup, and with part=after after restore-test-check. The second call joins both parts into ~/.local/share/platform/opname/<time>/hersteltest-platform.webm with its .srt and player page .html. Do both before restore-test-down.
 restore-test-film part:
 	PYTHONPATH=src uv run --extra ducklake --extra platform --with boto3==1.43.117 python spikes/restore-test/run.py film {{quote(part)}}
 
@@ -5343,8 +5375,9 @@ scaleway-up:
 	uv run --no-project python src/srdp/setup/local_secrets.py kind srdp
 	echo "== HelmRelease srdp"
 	# The install failed without the generated Secrets. forceAt with the same value as requestedAt makes helm-controller run it again.
+	# Flux removes an annotation of kubectl, unless it has the field manager flux-client-side-apply.
 	requested="$(date +%s)"
-	kubectl -n srdp annotate --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
+	kubectl -n srdp annotate --field-manager=flux-client-side-apply --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
 	# A Ready from before the request does not count, so also wait until helm-controller has handled this request.
 	hr_wait=1200
 	deadline=$((SECONDS + hr_wait))
@@ -5705,6 +5738,12 @@ _cluster-integration-up kubeconfig overlay domain accounts version:
 	# hr reads the Kafka Secrets only at its start.
 	kubectl rollout restart "$hr" --namespace {{namespace}}
 	kubectl rollout status "$hr" --namespace {{namespace}} --timeout=600s
+	# A webserver keeps the assets that it read at its start, and the test set asks it for the CDC assets.
+	webservers=(srdp-dagster-webserver srdp-dagster-webserver-read-only)
+	kubectl rollout restart "${webservers[@]/#/deployment/}" --namespace {{namespace}}
+	for name in "${webservers[@]}"; do
+		kubectl rollout status "deployment/$name" --namespace {{namespace}} --timeout=300s
+	done
 
 # Remove the integration layer from a cluster and wait until its volumes are gone. The lakehouse stays, and a second run is safe.
 # It exits 1 when the cluster does not answer or when something is left.
