@@ -367,6 +367,13 @@ def test_scaleway_up_waits_for_eso_first() -> None:
     assert script.index(ESO_READY_WAIT) < script.index("local_secrets.py kind")
 
 
+def test_scaleway_up_force_request_survives_flux() -> None:
+    """kustomize-controller keeps the force request, because it has the field manager that Flux keeps."""
+    lines = recipe_script("scaleway-up").splitlines()
+    request = next(line for line in lines if "reconcile.fluxcd.io/forceAt=" in line)
+    assert "--field-manager=flux-client-side-apply" in request
+
+
 @pytest.mark.parametrize("recipe", ["scaleway-up", "scaleway-down"])
 def test_scaleway_recipe_has_no_ip_literal(recipe: str) -> None:
     """The recipe text, with its preludes filled in, holds no IPv4 address."""

@@ -433,10 +433,9 @@ Broker:
 - Het blijvende verlies van een node of schijf, en de uitval van twee brokers tegelijk.
 - Een upgrade van de Strimzi-operator of van de nodes van MKS, en een vernieuwing van de certificaten.
 - Strimzi op het privénetwerk, en een client in een ander cluster.
-- Een verse installatie van het Strimzi-profiel op Kafka 4.4.0.
-  De Python-client voor de events en Camel draaiden alleen tegen Strimzi met 4.3.2.
-- Het profiel op een andere cloud.
-  Die uitrol is alleen offline getest, en de live runs staan in #523 en #541.
+- Het profiel op Azure.
+  Die uitrol is alleen offline getest, en de live run staat in #523.
+  Op een andere cloud draaide een verse installatie met Kafka 4.4.0 op 27 december 2026 live, met de Python-client en Camel 4.22.3 (#541).
 - Of een verbinding met de externe listener vanaf een ander adres echt geweigerd wordt.
 
 Debezium en Kafka Connect:
