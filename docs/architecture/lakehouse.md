@@ -264,6 +264,8 @@ Deze aanpakken vielen af in #382.
 - Samenvoegen en snapshots laten verlopen wissen zelf geen objecten in de opslag, zoals [Opruimen op DuckLake](../reference/lake-op-objectopslag.md#opruimen-op-ducklake) toont.
   Alleen de laatste twee stappen van het onderhoud wissen bestanden.
   Ze houden daarbij een marge van twee dagen aan, dus de opslag krimpt pas dagen na het verlopen.
+- Het onderhoud ruimt een afgebroken multipart upload niet op, en het platform zet geen lifecycle-regel op de bucket.
+  OVHcloud voert zo'n regel wel uit, zoals [Afgebroken uploads](../reference/lake-op-objectopslag.md#afgebroken-uploads) laat zien.
 - Het HR-rapport telt in versies, en het onderhoud ruimt op naar leeftijd.
   Het rapport kijkt hooguit 144 versies terug, en dat is minstens 24 uur bij een run per tien minuten.
   De termijn van zeven dagen dekt dat alleen zolang de keten draait, en daarom bewaart het onderhoud ook altijd de nieuwste 145 versies van `platinum.fte_per_ou`.

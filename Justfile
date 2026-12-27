@@ -1763,7 +1763,7 @@ spike-access-down:
 # Secret file of the spike: the keys of the bucket recipe and the Postgres password of the Compose project.
 spike_ducklake_secrets := home_directory() / ".config" / "platform" / "ducklake-s3-spike.secrets"
 
-# Spike #368: create the bucket and one S3 user in srdp-hhs-dev and write their keys to the spike secret file.
+# Spike #368: create the bucket and one S3 user in platform-dev and write their keys to the spike secret file.
 spike-ducklake-bucket:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -1819,7 +1819,7 @@ spike-ducklake:
 	just spike-ducklake-run restore
 	just spike-ducklake-run clients
 
-# Spike #368: empty the bucket, destroy everything of the root in srdp-hhs-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
+# Spike #368: empty the bucket, destroy everything of the root in platform-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
 spike-ducklake-destroy:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}

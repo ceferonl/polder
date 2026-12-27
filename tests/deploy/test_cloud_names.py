@@ -10,12 +10,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ROOTS = ["deploy/opentofu", "deploy/gitops"]
 HOSTNAME = re.compile(r'\.hhs\b|"mesh\.hhs"|mesh\.hhs\.')
 STORAGE_PREFIX = '  name_prefix    = "srdp-hhs-dev"'
-# TODO(#368): remove with the spike bucket
-KEPT_SPIKE = "deploy/opentofu/ovhcloud/ducklake-s3-spike/"
 
 
 def test_no_hhs_in_cloud_names() -> None:
-    """Only the hostname label and the kept spike still hold hhs."""
+    """Only the hostname label still holds hhs."""
     # Fixed argv: git with the constant ROOTS.
     listed = subprocess.run(  # noqa: S603
         ["git", "ls-files", *ROOTS],  # noqa: S607
@@ -27,7 +25,6 @@ def test_no_hhs_in_cloud_names() -> None:
     left = [
         f"{name}:{number}: {line}"
         for name in listed.stdout.splitlines()
-        if not name.startswith(KEPT_SPIKE)
         for number, line in enumerate((REPO_ROOT / name).read_text(errors="ignore").splitlines(), 1)
         if "hhs" in HOSTNAME.sub("", line).lower()
     ]

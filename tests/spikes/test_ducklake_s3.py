@@ -143,7 +143,7 @@ def test_orphans_and_dangling() -> None:
 
 def test_empty_refusal_own_bucket() -> None:
     """A bucket with the own prefix may be emptied."""
-    assert cases.empty_refusal("srdp-hhs-ducklake-s3-spike-1a2b3c4d") is None
+    assert cases.empty_refusal("platform-ducklake-s3-spike-1a2b3c4d") is None
 
 
 def test_empty_refusal_foreign_bucket() -> None:

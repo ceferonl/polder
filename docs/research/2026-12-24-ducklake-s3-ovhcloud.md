@@ -3,13 +3,13 @@
 Op DuckDB 2.0.0 met een catalogus in Postgres wissen alleen `ducklake_cleanup_old_files`, `ducklake_delete_orphaned_files` en `CHECKPOINT` objecten op S3, en daarna klopt de LIST met de catalogus (`orphans=0 dangling=0`).
 Twee schrijvers voegen samen 200 rijen toe zonder fout, en bij updates op dezelfde rijen weigert DuckLake 7 van de 40 commits met een `TransactionException`, waarvan 5 ook bij een tweede poging.
 Een schrijver die halverwege stopt, laat 2 open multipart uploads achter, die `ListMultipartUploads` toont en die de opruimfuncties van DuckLake laten staan.
-OVHcloud neemt een lifecycle-regel voor onvoltooide uploads aan, en of OVHcloud die uploads ook afbreekt, meet [#399](https://github.com/ceferonl/srdp-hhs-demo/issues/399) vanaf 27 december 2026 12:23 UTC.
+OVHcloud neemt een lifecycle-regel voor onvoltooide uploads aan en ruimt ze op, want 72 uur na de start stond geen van beide uploads nog open.
 Een catalogus en een bucket van verschillende momenten geven bij lezen een HTTP 404 `NoSuchKey`, behalve als de bucket nieuwer is en er tussen de twee back-ups niets is opgeruimd.
 dlt met s3fs, boto3, DuckDB `httpfs` en Polars werken op de versies uit `uv.lock` en op de nieuwste versies, en boto3 werkt ook met de standaardinstelling voor checksums.
 
 Deze notitie hoort bij #368.
 Ze bouwt voort op #164, die in [een eigen notitie](2026-12-23-toegang-opslag-ovhcloud.md) staat en lezen en schrijven met DuckLake in GRA al aantoonde.
-Alle runs zijn gedaan op 24 december 2026, en alle tijden in deze notitie zijn UTC.
+Alle runs zijn gedaan op 24 december 2026, behalve `multipart-check` op 27 december, en alle tijden in deze notitie zijn UTC.
 Elke run van `spike-ducklake-run` begon met lege containers en volumes, behalve `multipart-check`, die de volumes laat staan.
 De data is synthetisch, met de vier rijen van #94 en rijen die de spike zelf maakt.
 
@@ -68,7 +68,8 @@ Elke LIST gebruikt de paginator van boto3, zodat een listing boven 1000 objecten
 - `multipart-check` kijkt na de wachttijd of OVHcloud de open uploads onder `multipart/` heeft afgebroken.
 - `restore` maakt twee back-ups van de catalogus en van de data-prefix, op de momenten T1 en T2, en zet ze in vier combinaties terug.
 - `clients` draait `spikes/ducklake-s3/clients.py` per rij van de matrix met `uv run --isolated`, zodat elke rij een eigen omgeving krijgt, met write, read, list en delete op een klein bestand.
-- `clean` breekt elke open upload af en wist daarna elk object, alleen op een bucket waarvan de naam met `srdp-hhs-ducklake-s3-spike-` begint.
+- `clean` breekt elke open upload af en wist daarna elk object, alleen op een bucket waarvan de naam met `platform-ducklake-s3-spike-` begint.
+  Tijdens de runs van deze notitie was dat voorvoegsel nog `srdp-hhs-ducklake-s3-spike-`.
 
 De S3-gebruiker heeft de rol `objectstore_operator` en een policy op alleen de eigen bucket.
 De policy staat in `deploy/opentofu/ovhcloud/ducklake-s3-spike/main.tf` en geeft onder meer `s3:ListBucketMultipartUploads`, `s3:AbortMultipartUpload` en `s3:PutLifecycleConfiguration`.
@@ -85,7 +86,7 @@ De policy staat in `deploy/opentofu/ovhcloud/ducklake-s3-spike/main.tf` en geeft
 | Twee schrijvers, stand van de catalogus | werkt | `snapshots=237; orphans=0 dangling=0` |
 | Afgebroken multipart upload, zichtbaar | werkt | `uploads=2 parts=[3, 0]` |
 | Afgebroken multipart upload, opgeruimd door DuckLake | nee, DuckLake ruimt hem niet op | `before=2 after=2` na `ducklake_delete_orphaned_files` |
-| Lifecycle-regel voor onvoltooide uploads | open | de regel staat op de bucket, en `multipart-check` volgt in #399 |
+| Lifecycle-regel voor onvoltooide uploads | werkt | `no open uploads under multipart/` op 27 december om 12:43, ruim 72 uur na de start |
 | Herstel van catalogus en bucket van hetzelfde moment | werkt | `rows_ok=True dangling=0 orphans=0` |
 | Herstel met momenten die verschillen | faalt, behalve zonder opruiming ertussen | HTTP 404 `NoSuchKey` bij lezen |
 | Versiematrix van de S3-clients | werkt | alle 44 stappen van de matrix `werkt` |
@@ -192,15 +193,21 @@ RESULT {"part": "multipart", "case": "uploads na cleanup", "outcome": "werkt", "
 Na de kill toonde `ListMultipartUploads` 2 open uploads, de eerste met 3 delen en de tweede met 0 delen.
 De catalogus had 0 rijen in `lake.big` en de bucket had geen wees, omdat een onvoltooide upload geen object is.
 `ducklake_delete_orphaned_files` liet beide uploads staan, want na de aanroep waren er nog steeds 2.
-De opruimfuncties van DuckLake zien open uploads dus niet, en de delen blijven op OVHcloud staan.
+De opruimfuncties van DuckLake zien open uploads dus niet, en de delen blijven op OVHcloud staan tot de lifecycle-regel ze opruimt.
 
-De lifecycle-meting is nog open.
 De uploads begonnen op 24 december om 12:23, en `multipart-check` mag pas 72 uur na de start van een upload een oordeel geven.
 De spike kiest die ruime wachttijd, omdat een regel van één dag bij AWS S3 het tijdstip afrondt naar de volgende middernacht UTC, volgens de [documentatie van AWS over lifecycle-regels](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html), en omdat regels in een dagelijks venster draaien.
-Voor OVHcloud is dat gedrag en dat venster niet gemeten.
-Het vroegste moment is dus 27 december 2026 12:23 UTC.
-Het commando is `just spike-ducklake-run multipart-check`, en [#399](https://github.com/ceferonl/srdp-hhs-demo/issues/399) houdt die check en het opruimen van de bucket bij.
 De check geeft `werkt` als er geen open upload meer onder `multipart/` staat, en `faalt` voor elke upload die na 72 uur nog bestaat.
+In [#399](https://github.com/ceferonl/polder/issues/399) draaide `just spike-ducklake-run multipart-check` op 27 december 2026 om 12:43:56 UTC, met deze uitkomst:
+
+```text
+MULTIPART_CHECK at 2026-12-27T12:43:56.194920+00:00
+RESULT {"part": "multipart", "case": "lifecycle-check", "outcome": "werkt", "detail": "no open uploads under multipart/"}
+```
+
+De regel stond op dat moment nog op de bucket, en ook buiten `multipart/` was geen upload open.
+OVHcloud voert de lifecycle-regel dus uit en ruimt onvoltooide uploads op.
+Op welk moment tussen 24 en 27 december dat gebeurde, is niet gemeten, dus de wachttijd kan korter zijn dan 72 uur.
 
 ## Herstel
 
@@ -312,7 +319,7 @@ Commit `bb700420` zet de bucket als eerste hostlabel in het endpoint, en daarna 
 ## Herhalen
 
 De spike draait in een eigen Compose-project `srdp-ducklake-s3-spike`, zonder netwerk, volume of projectnaam die hij deelt met `deploy/docker/`.
-De bucket en de S3-gebruiker komen alleen in `srdp-hhs-dev`, met een eigen OpenTofu-state.
+De bucket en de S3-gebruiker komen alleen in `platform-dev`, met een eigen OpenTofu-state.
 Het recept weigert met `refuse:` als het project gelijk is aan het demo-project.
 Op een host met rootless Podman zet het recept `DOCKER_HOST` op de Podman-socket als die variabele leeg is.
 
@@ -324,12 +331,10 @@ De volgorde van de runs van 24 december was deze:
 2. `just spike-ducklake-run maintenance`, `concurrency`, `multipart`, `restore` en `clients` draaiden op commit `6d685713`, tussen 12:16 en 12:25.
 3. Na commit `bb700420` draaiden `just spike-ducklake-run concurrency`, `restore` en `clients` opnieuw, tussen 12:33 en 12:36.
    Run 4 draaide `clients` nog een keer op commit `17d518bb`, tussen 13:15 en 13:17.
-4. Vanaf 27 december 2026 12:23 UTC draait `just spike-ducklake-run multipart-check`.
-5. Daarna leegt `just spike-ducklake-destroy` de bucket, verwijdert het alles van de OpenTofu-root en controleert het dat de state leeg is.
+4. `just spike-ducklake-run multipart-check` draaide op 27 december 2026 om 12:43 en vond geen open uploads.
+5. Daarna leegde `just spike-ducklake-destroy` de bucket (28 objecten, 0 open uploads) en verwijderde het alles van de OpenTofu-root, met als laatste regel `destroyed, state is empty`.
 
-De stappen 4 en 5 zijn nog niet gedaan.
-De bucket `srdp-hhs-ducklake-s3-spike-437a42bc` en de S3-gebruiker blijven staan tot [#399](https://github.com/ceferonl/srdp-hhs-demo/issues/399) klaar is.
-Pas na die twee stappen draait er van deze spike geen resource meer op OVHcloud.
+De bucket `srdp-hhs-ducklake-s3-spike-437a42bc` en de S3-gebruiker zijn daarmee weg, en van deze spike draait geen resource meer op OVHcloud.
 `multipart-check` leest alleen S3 en laat de volumes van de eerdere run staan.
 
 | Wat | Waar |
@@ -369,7 +374,7 @@ De spike heeft twee runs van Dagster niet zelf gemeten.
 
 Voor afgebroken uploads hoort een lifecycle-regel `AbortIncompleteMultipartUpload` op elke bucket van pad C, in OpenTofu naast de bucket in `deploy/opentofu/ovhcloud/storage.tf`.
 DuckLake ruimt open uploads niet op, en een upload die blijft staan, kost opslag.
-Tot #399 laat zien dat OVHcloud de regel uitvoert, past daarnaast een job die oude open uploads afbreekt met `ListMultipartUploads` en `AbortMultipartUpload`, zoals `clean` dat doet.
+OVHcloud voert de regel uit en ruimt open uploads op, zoals de meting van 27 december laat zien, dus een aparte job die oude open uploads afbreekt is niet nodig.
 Voor pad D, dat Iceberg naast DuckLake openhoudt, geldt de lifecycle-regel net zo, want de regel hangt aan de bucket, los van het tabelformaat.
 
 Voor de back-up past de volgorde uit de sectie over herstel, met eerst de catalogus, dan de bucket, en geen opruiming ertussen.
