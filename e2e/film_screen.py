@@ -13,10 +13,30 @@ from subtitles import hold_seconds, wrap_cue
 
 MAX_SCAN_GAP_SECONDS = 2
 RING_SCRIPT = "(element) => { element.style.outline = '4px solid #F27A21'; element.style.outlineOffset = '2px'; }"
+# Counts before it draws, so a wrong number of matches leaves no ring.
+RING_NUMBER_SCRIPT = f"""(scopes, [value, count]) => {{
+  const ring = {RING_SCRIPT};
+  const cells = new Set(scopes.flatMap((scope) => [...scope.querySelectorAll("[role=gridcell]")]));
+  const found = [...cells].filter((cell) => {{
+    const text = cell.textContent.trim();
+    return /^\\d+(\\.\\d+)?$/.test(text) && Number(text) === value;
+  }});
+  if (found.length === count) {{
+    for (const cell of found) {{
+      ring(cell);
+      cell.style.outlineOffset = "-2px";
+    }}
+  }}
+  return found.length;
+}}"""
 
 
 class ScanGapError(SecretLeakError):
     """Too much time passed between two complete scans, so a secret could have shown unseen."""
+
+
+class RingError(RuntimeError):
+    """A value is not in the expected number of grid cells."""
 
 
 class FilmScreen:
@@ -107,19 +127,39 @@ class FilmScreen:
                 return
             self._page.wait_for_timeout(min(SCAN_INTERVAL_MS, left_ms) if left_ms > 0 else SCAN_INTERVAL_MS)
 
-    def show_terminal(self, command: str, output: str) -> None:
+    def show_terminal(self, command: str, output: str, ring: str = "") -> None:
         """Show a command and its output as a local page.
 
         Args:
             command: Command line, shown as typed.
             output: Output of the command.
+            ring: Text in the output that gets a ring, or empty for no ring.
+
+        Raises:
+            ValueError: `ring` is not exactly once in the output.
         """
         self._page.goto("about:blank", timeout=SCREEN_TIMEOUT_MS)
-        self._page.set_content(terminal_page(command, output), timeout=SCREEN_TIMEOUT_MS)
+        self._page.set_content(terminal_page(command, output, ring), timeout=SCREEN_TIMEOUT_MS)
 
     def highlight(self, selector: str) -> None:
         """Draw a ring around the first element that matches the selector."""
         self._page.locator(selector).first.evaluate(RING_SCRIPT, timeout=SCREEN_TIMEOUT_MS)
+
+    def ring_number(self, scope: str, value: float, count: int = 1) -> None:
+        """Draw a ring around the grid cells that hold a number.
+
+        Args:
+            scope: Selector of the grid to search.
+            value: Number that the whole text of a cell must equal.
+            count: Number of cells that must hold the value.
+
+        Raises:
+            RingError: Another number of cells holds the value. No cell gets a ring.
+        """
+        found = self._page.locator(scope).evaluate_all(RING_NUMBER_SCRIPT, [value, count])
+        if found != count:
+            msg = f"ring of value {value} in {scope}: expected {count} cells, found {found}"
+            raise RingError(msg)
 
     def _scan(self) -> bool:
         """Scan every frame, and return False when a frame could not be read.
