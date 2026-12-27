@@ -15,7 +15,7 @@ else:
         from yaml import SafeLoader
 
 
-def load_yaml(stream: str | bytes | IO[str]) -> Any:
+def load_yaml(stream: str | IO[str]) -> Any:
     """Load one YAML document.
 
     Args:
@@ -27,7 +27,7 @@ def load_yaml(stream: str | bytes | IO[str]) -> Any:
     return yaml.load(stream, Loader=SafeLoader)
 
 
-def load_yaml_all(stream: str | bytes | IO[str]) -> Iterator[Any]:
+def load_yaml_all(stream: str | IO[str]) -> Iterator[Any]:
     """Load every document of a YAML stream.
 
     Args:

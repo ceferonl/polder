@@ -114,6 +114,8 @@ exit 3
 
 # The script waits 0.1 s in stop_group, 1 s for the DNS record and 2 s between cleanup attempts.
 # The stub logs each duration and shortens these three, so the grace period takes about 2 s.
+# The 0.2 s wait for the daemon socket keeps its length.
+# A test command that calls `sleep` with 0.1, 1 or 2 is shortened too.
 FAKE_SLEEP = """#!/bin/sh
 echo "$1" >> @HUB@/sleeps
 case "$1" in

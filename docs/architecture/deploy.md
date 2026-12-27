@@ -252,6 +252,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - De docs bevatten geen IPv4-adres, home-pad, e-mailadres of accountnummer, op benoemde uitzonderingen en `docs/specs` en `docs/research` na: `tests/docs/test_docs_patterns.py:test_docs_hold_no_sensitive_pattern`.
 - De CI draait elk testbestand in precies één deel van de matrix: `tests/deploy/test_ci_matrix.py:test_every_test_file_runs_in_one_part`.
   Lighthouse meet dagelijks de duur van de testjobs op `main`, en opent een issue als de mediaan boven 4 minuten komt.
+  De job `ci-test-duration` in `lighthouse.toml` voert die dagelijkse controle uit.
 
 ## Waar je begint met lezen
 

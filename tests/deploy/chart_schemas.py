@@ -78,6 +78,8 @@ def helm_template(*args: str, stdin: str | None = None) -> str:
     """Run `helm template` without network and return the manifests.
 
     Equal arguments, input and file content share one render in a process.
+    Pass a values file as an argument of its own, or after one `=`.
+    Only then is its content part of the cache key.
 
     Raises:
         subprocess.CalledProcessError: If the render fails, with Helm's error as a note, so pytest prints it.
