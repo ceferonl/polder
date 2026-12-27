@@ -385,6 +385,8 @@ def test_kind_rerun_retries_the_restart(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(local_secrets, "provision_oidc", lambda *_a: None)
     monkeypatch.setattr(local_secrets, "store_oidc_client", lambda *_a: pytest.fail("stored again"))
     monkeypatch.setattr(local_secrets, "roll_oauth2_proxy", lambda *a: rolled.append(a))
+    monkeypatch.setattr(local_secrets, "provision_access", lambda *_a: "p1")
+    monkeypatch.setattr(local_secrets, "store_project_id", lambda *_a: None)
 
     local_secrets.ensure_kind_oidc("srdp", "srdp.localhost")
 
@@ -523,13 +525,22 @@ class FakeDemoZitadel:
                 self.secrets += 1
                 return {"clientId": self.users[uid]["userName"], "clientSecret": f"secret{self.secrets}"}
             case "POST", ["users", "grants", "_search"]:
-                uid = body["queries"][0]["userIdQuery"]["userId"]
-                return {"result": [{"id": f"g-{uid}", "roleKeys": self.grants[uid]}] if uid in self.grants else []}
+                return {"result": self._find_grants({k: v for query in body["queries"] for k, v in query.items()})}
             case ("POST", ["users", uid, "grants"]) | ("PUT", ["users", uid, "grants", _]):
                 self.grants[uid] = body["roleKeys"]
             case _:
                 return None
         return {}
+
+    def _find_grants(self, query: dict) -> list[dict]:
+        """Return the grants on the project of one user, or with one role."""
+        assert query["projectIdQuery"] == {"projectId": "p1"}
+        user, role = query.get("userIdQuery", {}).get("userId"), query.get("roleKeyQuery", {}).get("roleKey")
+        return [
+            {"id": f"g-{uid}", "roleKeys": keys}
+            for uid, keys in self.grants.items()
+            if user in {None, uid} and (role is None or role in keys)
+        ]
 
     def admin(self, method: str, path: str, body: dict | None) -> dict:
         """Answer an admin API call."""
@@ -552,6 +563,76 @@ class FakeDemoZitadel:
 
 
 ENTRA = "ENTRA_TENANT_ID=t1\nENTRA_CLIENT_ID_ZITADEL=e1\nENTRA_CLIENT_SECRET_ZITADEL=es1\n"
+
+
+FIRST_ADMIN = "zitadel-admin@zitadel.auth.example.test"
+
+
+def _zitadel_with_admin() -> FakeDemoZitadel:
+    """A Zitadel with its first administrator, and a user of an IdP that took almost the same name."""
+    zitadel = FakeDemoZitadel()
+    zitadel.users = {"x1": {"userName": "zitadel-admin@tenant.test"}, "a0": {"userName": FIRST_ADMIN}}
+    return zitadel
+
+
+def test_access_gives_first_admin_the_role() -> None:
+    """The first administrator alone gets platform-admin, and the token of every user carries the roles."""
+    zitadel = _zitadel_with_admin()
+
+    assert local_secrets.provision_access(zitadel.management, "example.test") == "p1"
+
+    assert zitadel.roles == ["platform-admin"]
+    assert zitadel.grants == {"a0": ["platform-admin"]}
+    assert zitadel.project["projectRoleAssertion"] is True
+    assert zitadel.app["accessTokenRoleAssertion"] is True
+
+
+def test_access_keeps_other_roles_of_admin() -> None:
+    """An administrator with hr-reader keeps that role."""
+    zitadel = _zitadel_with_admin()
+    zitadel.grants["a0"] = ["hr-reader"]
+    local_secrets.provision_access(zitadel.management, "example.test")
+    assert zitadel.grants["a0"] == ["hr-reader", "platform-admin"]
+
+
+def test_access_rerun_writes_nothing() -> None:
+    """A second run finds every setting."""
+    zitadel = _zitadel_with_admin()
+    local_secrets.provision_access(zitadel.management, "example.test")
+    zitadel.writes.clear()
+    local_secrets.provision_access(zitadel.management, "example.test")
+    assert zitadel.writes == []
+
+
+def test_access_respects_a_revoked_admin() -> None:
+    """When another user holds the role, the first administrator does not get it back."""
+    zitadel = _zitadel_with_admin()
+    zitadel.grants = {"b1": ["platform-admin"]}
+    local_secrets.provision_access(zitadel.management, "example.test")
+    assert zitadel.grants == {"b1": ["platform-admin"]}
+
+
+def test_access_without_first_admin_warns(caplog: pytest.LogCaptureFixture) -> None:
+    """A renamed first administrator stops nothing, and the log says who must act."""
+    zitadel = FakeDemoZitadel()
+    local_secrets.provision_access(zitadel.management, "example.test")
+    assert zitadel.grants == {}
+    assert "Give platform-admin to an administrator in the Zitadel console" in caplog.text
+
+
+def test_compose_oidc_saves_project_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The base stack gets the project ID for its role check, next to the OIDC client."""
+    zitadel = _zitadel_with_admin()
+    env = tmp_path / ".env"
+    env.write_text("OAUTH2_PROXY_CLIENT_ID=\nOAUTH2_PROXY_CLIENT_SECRET=\n")
+    monkeypatch.setattr(local_secrets, "zitadel_admin", lambda *_a: zitadel.management)
+    monkeypatch.setattr(local_secrets, "provision_oidc", lambda *_a: ("c1", "s1"))
+
+    local_secrets.ensure_compose_oidc(env, "example.test")
+
+    assert local_secrets.env_value(env.read_text(), "SRDP_PROJECT_ID") == "p1"
+    assert local_secrets.env_value(env.read_text(), "OAUTH2_PROXY_CLIENT_ID") == "c1"
+    assert zitadel.grants == {"a0": ["platform-admin"]}
 
 
 def test_demo_setup_gives_roles_to_the_token() -> None:
@@ -787,6 +868,7 @@ class _KindOidc:
         self.zitadel = FakeDemoZitadel()
         self.admin_calls: list[tuple[str, str]] = []
         self.rolled: list[tuple[str, ...]] = []
+        self.projects: list[tuple[str, ...]] = []
         stored = {"client-id": "c1", "client-secret": "s1", "pat": "pat1\n"}
         monkeypatch.setattr(local_secrets, "_read_secret", lambda _ns, _name: {"data": {}})
         monkeypatch.setattr(local_secrets, "zitadel_admin", lambda *_a: self.zitadel.management)
@@ -795,6 +877,7 @@ class _KindOidc:
         monkeypatch.setattr(local_secrets, "provision_oidc", lambda *_a: None)
         monkeypatch.setattr(local_secrets, "roll_oauth2_proxy", lambda *a: self.rolled.append(a))
         monkeypatch.setattr(local_secrets, "zitadel_admin_api", self._admin_api)
+        monkeypatch.setattr(local_secrets, "store_project_id", lambda *a: self.projects.append(a))
 
     def _admin_api(self, domain: str, token: str) -> local_secrets.ZitadelApi:
         self.admin_calls.append((domain, token))
@@ -817,6 +900,14 @@ def test_kind_oidc_sets_entra_idp(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     kind.zitadel.writes.clear()
     local_secrets.main(["oidc-kind", "srdp", "example.test", str(tmp_path)])
     assert kind.zitadel.writes == []
+
+
+def test_kind_oidc_saves_project_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The base chart gets the project ID and the admin role from the OIDC step."""
+    kind = _KindOidc(monkeypatch)
+    local_secrets.ensure_kind_oidc("srdp", "example.test")
+    assert kind.projects == [("srdp", "p1")]
+    assert kind.zitadel.roles == ["platform-admin"]
 
 
 def test_kind_oidc_reports_missing_entra_file(
@@ -1044,15 +1135,34 @@ def test_kind_demo_accounts_keeps_compose_accounts(tmp_path: Path, monkeypatch: 
     assert compose.read_bytes() == b"CLIENT_ID_WITH_ROLE=compose\n"
 
 
-def test_kind_demo_accounts_restarts_api_on_new_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A changed project ID restarts the API, the same ID does not."""
-    changed = _KindDemoAccounts(monkeypatch, "old")
-    local_secrets.ensure_kind_demo_accounts("srdp", "example.test", tmp_path)
-    assert any(c[:3] == ("rollout", "restart", "deployment") and "api" in c for c in changed.calls)
+@pytest.mark.parametrize(("current", "applied"), [("old", 1), ("p1", 0)])
+def test_project_id_rolls_the_api(monkeypatch: pytest.MonkeyPatch, current: str, applied: int) -> None:
+    """The pod template carries the ID, so a new ID rolls the API and a rerun retries a roll that failed."""
+    kind = _KindDemoAccounts(monkeypatch, current)
+    local_secrets.store_project_id("srdp", "p1")
+    assert len(kind.applied) == applied
+    [call] = kind.calls
+    assert call[:3] == ("patch", "deployment", "api")
+    annotations = json.loads(call[-1])["spec"]["template"]["metadata"]["annotations"]
+    assert annotations == {"srdp/oeapi-project-id": "p1"}
 
-    same = _KindDemoAccounts(monkeypatch, "p1")
-    local_secrets.ensure_kind_demo_accounts("srdp", "example.test", tmp_path)
-    assert not any(c[:1] == ("rollout",) for c in same.calls)
+
+def test_project_id_without_api_deployment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A deploy of the login alone has no API yet, so the project ID is saved and nothing restarts."""
+    kind = _KindDemoAccounts(monkeypatch, None)
+    missing = subprocess.CompletedProcess((), 1, "", 'Error from server (NotFound): deployments.apps "api" not found')
+    monkeypatch.setattr(local_secrets, "_kubectl", lambda *_a, **_k: missing)
+    local_secrets.store_project_id("srdp", "p1")
+    assert kind.applied[0]["data"] == {"project-id": "p1"}
+
+
+def test_project_id_reports_failed_restart(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any other error of the restart stops the step."""
+    _KindDemoAccounts(monkeypatch, None)
+    failed = subprocess.CompletedProcess((), 1, "", "Forbidden")
+    monkeypatch.setattr(local_secrets, "_kubectl", lambda *_a, **_k: failed)
+    with pytest.raises(RuntimeError, match="Forbidden"):
+        local_secrets.store_project_id("srdp", "p1")
 
 
 def test_kind_upgrade_removes_old_accounts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1137,6 +1247,7 @@ def test_oidc_gets_the_extra_hosts(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(local_secrets, "TRAEFIK_DYNAMIC_DIR", dynamic)
     monkeypatch.setattr(local_secrets, "zitadel_admin", lambda *_a: object())
     monkeypatch.setattr(local_secrets, "provision_oidc", provision)
+    monkeypatch.setattr(local_secrets, "provision_access", lambda *_a: "p1")
 
     local_secrets.ensure_compose_oidc(env_path, "example.test")
 

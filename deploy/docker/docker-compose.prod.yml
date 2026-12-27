@@ -131,6 +131,7 @@ services:
   api:
     environment:
       ICEBERG_CA_CERT_FILE: !reset null
+      OEAPI_CA_BUNDLE: !reset null
     volumes: !override
       - ducklake-data:/data/ducklake:ro
   duckdb-ui:

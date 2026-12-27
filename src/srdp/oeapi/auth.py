@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Validation of Zitadel access tokens for the OEAPI routes. Every failure denies access."""
+"""Validation of Zitadel access tokens for the OEAPI and catalog routes. Every failure denies access."""
 
 import logging
 import ssl
@@ -37,6 +37,14 @@ class OeapiAuthSettings(BaseSettings):
             msg = "jwks_url must start with https://"
             raise ValueError(msg)
         return value
+
+
+class ProjectSettings(BaseSettings):
+    """The project ID alone, which is empty until the setup of Zitadel has run."""
+
+    model_config = SettingsConfigDict(env_prefix="OEAPI_", hide_input_in_errors=True)
+
+    project_id: str = ""
 
 
 class SigningKeySource(Protocol):
@@ -118,6 +126,18 @@ class TokenValidator:
             authorization: Value of the `Authorization` header, if any.
 
         Raises:
+            OeapiProblemError: As `authorize_any` raises it.
+        """
+        self.authorize_any(authorization, frozenset({self._required_role}))
+
+    def authorize_any(self, authorization: str | None, allowed: frozenset[str]) -> None:
+        """Allow the request only for a valid token with one of the allowed roles.
+
+        Args:
+            authorization: Value of the `Authorization` header, if any.
+            allowed: The roles of which the token needs one.
+
+        Raises:
             OeapiProblemError: 401 for a missing or invalid token, 403 for a
                 missing role, 503 when the signing keys are unavailable.
         """
@@ -132,5 +152,23 @@ class TokenValidator:
             raise OeapiProblemError(HTTP_UNAVAILABLE, "Service Unavailable") from err
         except (jwt.PyJWKClientError, jwt.InvalidTokenError) as err:
             raise OeapiProblemError(HTTP_UNAUTHORIZED, "Unauthorized", {"WWW-Authenticate": "Bearer"}) from err
-        if self._required_role not in roles:
+        if roles.isdisjoint(allowed):
             raise OeapiProblemError(HTTP_FORBIDDEN, "Forbidden")
+
+
+def optional_validator(required_role: str) -> TokenValidator | None:
+    """Build a validator from the `OEAPI_*` variables, or return None while the project ID is empty.
+
+    Args:
+        required_role: The role that `TokenValidator.authorize` asks for.
+
+    Returns:
+        The validator, or None before the setup of Zitadel.
+
+    Raises:
+        pydantic.ValidationError: The project ID is set and another setting is missing.
+    """
+    if not ProjectSettings().project_id:
+        return None
+    settings = OeapiAuthSettings()
+    return TokenValidator(settings, jwks_client(settings), required_role)

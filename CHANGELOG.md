@@ -17,6 +17,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   A `.env` variable is now the Secret name without `srdp-` plus the key, so Compose and Kubernetes use one name for each credential.
 - Compose and the chart give the API its base domain in `SRDP_DOMAIN`, so the example on `/token` names the address of its own environment.
   An API that runs outside Compose and the chart must set `SRDP_DOMAIN` and `DAGSTER_GRAPHQL_URL` itself, because the code holds no default hostname.
+- Dagster, the SQL console and the table details and previews of the API need the role `platform-admin`, on Compose and in the chart.
+  A project can give a table another role with `CatalogAccess`, and `streamlit.requiredRole` in the chart asks for a role on the dashboard.
+  Follow [Upgrade to the role check](docs/06-deployment.md#upgrade-to-the-role-check) before you upgrade.
 
 ### Changed
 

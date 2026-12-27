@@ -1914,7 +1914,10 @@ def test_identity_headers_match_compose(local: list[Manifest], compose: str, cha
 
 
 def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
-    """The user's access token reaches the API and no other app, on both targets."""
+    """The user's access token reaches the API and no other app, on both targets.
+
+    A route with a role check takes the token and removes it before the app.
+    """
     header = "X-Auth-Request-Access-Token"
     routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
     with_token = {
@@ -1922,13 +1925,17 @@ def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
         for name, m in routes["middlewares"].items()
         if header in m.get("forwardAuth", {}).get("authResponseHeaders", [])
     }
-    compose = {name for name, r in routes["routers"].items() if with_token & set(r.get("middlewares", []))}
+    compose = {
+        name
+        for name, r in routes["routers"].items()
+        if with_token & set(r.get("middlewares", [])) and r["middlewares"][-1] != "strip-access-token"
+    }
     chart = {
         m["metadata"]["name"]
         for m in local
         if m["kind"] == "Ingress"
-        and "oauth-auth-token@"
-        in m["metadata"].get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
+        and "oauth-auth-token@" in (chain := m["metadata"].get("annotations", {}).get(MIDDLEWARES, ""))
+        and not chain.endswith("srdp-strip-access-token@kubernetescrd")
     }
     assert compose == {"api"}
     assert chart == {"api-ingress"}
@@ -2045,7 +2052,7 @@ def test_platform_overlay_keeps_pull_policy(deployment: str, values_files: tuple
 
 
 def test_streamlit_is_the_hr_report() -> None:
-    """values-hr.yaml runs srdp-hr-dashboard with the reader key and behind the login."""
+    """values-hr.yaml runs srdp-hr-dashboard with the reader key and behind the role hr-reader."""
     manifests = render(
         "values.yaml", "values-local.yaml", "values-platform.yaml", "values-hr.yaml", "values-local-s3.yaml"
     )
@@ -2058,7 +2065,7 @@ def test_streamlit_is_the_hr_report() -> None:
     assert env["DUCKLAKE_PG_USER"]["value"] == "ducklake_reader"
     ingress = find(manifests, "Ingress", "streamlit-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert "srdp-oauth-auth@kubernetescrd" in [name.strip() for name in middlewares.split(",")]
+    assert "srdp-require-hr-reader@kubernetescrd" in [name.strip() for name in middlewares.split(",")]
 
 
 def test_image_cannot_be_platform_and_project() -> None:
@@ -2326,11 +2333,17 @@ def test_ovhcloud_platform_overlay_has_release_tag() -> None:
     assert text.count("# platform-release-tag") == 1
 
 
-def test_oeapi_env_is_off_by_default(local: list[Manifest]) -> None:
-    """Without the platform layer the API has no OEAPI or ODS settings."""
-    container = find(local, "Deployment", "api")["spec"]["template"]["spec"]["containers"][0]
-    names = {e["name"] for e in container["env"]}
-    assert not {n for n in names if n.startswith(("OEAPI_", "ODS_PG_"))}
+def test_role_check_works_without_oeapi() -> None:
+    """Without the platform layer the API checks roles, has no ODS settings, and starts before the project ID exists."""
+    spec = find(render("values.yaml"), "Deployment", "api")["spec"]["template"]["spec"]
+    env = {e["name"]: e for e in spec["containers"][0]["env"]}
+    assert env["OEAPI_ISSUER"]["value"] == "https://auth.srdp.localhost"
+    assert env["OEAPI_PROJECT_ID"]["valueFrom"]["configMapKeyRef"] == {
+        "name": "srdp-oeapi",
+        "key": "project-id",
+        "optional": True,
+    }
+    assert not {n for n in env if n.startswith("ODS_PG_")}
 
 
 def test_oeapi_env_with_platform_layer() -> None:
@@ -2347,9 +2360,10 @@ def test_oeapi_env_with_platform_layer() -> None:
     assert "hostAliases" not in spec
 
 
-def test_oeapi_kind_trusts_local_issuer() -> None:
-    """On kind the API gets the mkcert CA and reaches auth.<domain> through Traefik."""
-    spec = find(render(*LOCAL_PLATFORM), "Deployment", "api")["spec"]["template"]["spec"]
+@pytest.mark.parametrize("files", [("values.yaml", "values-local.yaml"), LOCAL_PLATFORM])
+def test_oeapi_kind_trusts_local_issuer(files: tuple[str, ...]) -> None:
+    """On kind the API gets the mkcert CA and reaches auth.<domain> through Traefik, also without the OEAPI."""
+    spec = find(render(*files), "Deployment", "api")["spec"]["template"]["spec"]
     env = {e["name"]: e for e in spec["containers"][0]["env"]}
     assert env["OEAPI_CA_BUNDLE"]["value"] == "/etc/oeapi-ca/ca.pem"
     assert {"name": "oeapi-ca", "configMap": {"name": "srdp-oeapi-ca"}} in spec["volumes"]
@@ -2359,6 +2373,77 @@ def test_oeapi_kind_trusts_local_issuer() -> None:
 
 
 MIDDLEWARES = "traefik.ingress.kubernetes.io/router.middlewares"
+
+
+ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
+LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
+
+
+@pytest.mark.parametrize(
+    ("ingress", "chain"),
+    [
+        ("dagster-ingress", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
+        ("dagster-graphql-ingress", ADMIN_CHAIN),
+        ("duckdb-ui-ingress", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
+        ("duckdb-ui-internal-ingress", ADMIN_CHAIN),
+    ],
+)
+def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chain: str) -> None:
+    """Dagster and the SQL console ask for platform-admin after the login."""
+    assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain}"
+
+
+@pytest.mark.parametrize(
+    ("role", "chain"),
+    [
+        ("", "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
+        ("hr-reader", f"{LOGIN_ERRORS},{ADMIN_CHAIN.replace('platform-admin', 'hr-reader')}"),
+        ("platform-admin", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
+    ],
+)
+def test_dashboard_role_is_a_setting(role: str, chain: str) -> None:
+    """streamlit.requiredRole adds the role check to the dashboard."""
+    manifests = render("values.yaml", set_values=(f"streamlit.requiredRole={role}",))
+    assert find(manifests, "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES] == (
+        f"{NO_SLASH},{chain}"
+    )
+
+
+def test_unknown_dashboard_role_fails() -> None:
+    """A typo in the role stops the render, because no middleware exists for it."""
+    error = render_error("values.yaml", set_values=("streamlit.requiredRole=hr-raeder",))
+    assert "streamlit.requiredRole" in error
+
+
+def test_hr_layer_gates_the_dashboard() -> None:
+    """The layer that brings the HR dashboard also asks for hr-reader."""
+    chain = find(render(*PLATFORM), "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES]
+    assert "srdp-require-hr-reader@kubernetescrd" in chain
+
+
+@pytest.mark.parametrize("name", ["require-platform-admin", "require-hr-reader"])
+def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
+    """Both targets ask the API for the same roles with the same headers."""
+    dynamic = REPO_ROOT / "config" / "traefik" / "dynamic"
+    gates = {
+        **yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"],
+        **yaml.safe_load((dynamic / "hr-dashboard.yml").read_text())["http"]["middlewares"],
+    }
+    compose = gates[name]["forwardAuth"]
+    chart = find(local, "Middleware", name)["spec"]["forwardAuth"]
+    assert chart["address"] == compose["address"].replace("http://api:8000/", "http://api.srdp.svc.cluster.local:80/")
+    assert chart["authRequestHeaders"] == compose["authRequestHeaders"]
+
+
+def test_login_errors_and_strip_match_compose(local: list[Manifest]) -> None:
+    """A 403 keeps its page and the token is removed, on both targets."""
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    errors = find(local, "Middleware", "oauth-login-errors")["spec"]["errors"]
+    compose = routes["middlewares"]["zitadel-login-errors"]["errors"]
+    for key in ("status", "statusRewrites", "query"):
+        assert errors[key] == compose[key]
+    strip = find(local, "Middleware", "strip-access-token")["spec"]
+    assert strip == routes["middlewares"]["strip-access-token"]
 
 
 def routes_without_login(manifests: list[Manifest]) -> set[tuple[str, str, str]]:

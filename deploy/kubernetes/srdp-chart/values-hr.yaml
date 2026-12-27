@@ -1,5 +1,6 @@
 # HR layer of the chart, like docker-compose.hr.yml for Compose, loaded after values-platform.yaml. It sets the HR dashboard image, turns on hr-source, and adds the hr code location.
 streamlit:
+  requiredRole: hr-reader
   image:
     repository: srdp-hr-dashboard
     project: true
