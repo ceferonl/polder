@@ -108,7 +108,6 @@ OpenTofu maakt de infrastructuur, met een eigen map per cloud onder `deploy/open
 | OVHcloud, pad C | Productieopzet met een project per omgeving, uit [ADR-0021](../adr/0021-ovhcloud-production-deployment.md). |
 | Scaleway | Stack voor testruns; [ADR-0019](../adr/0019-scaleway-reference-deployment.md) koos Scaleway eerder als referentie en is vervangen door ADR-0020. |
 | Azure | Stack voor testruns, zonder eigen ADR. Het lakehouse draaide live op 24 december 2026, en met de integratielaag erbij op 27 december 2026, zie het [draaiboek](../demo/testrun-azure.md#uitkomst-van-de-testrun-van-27-december-2026). |
-| Google Cloud | OpenTofu-code voor één virtuele machine met Docker Compose, zonder recept in de `Justfile`. Het startscript verwacht de Compose-bestanden nog in de map docker in de root, en past dus niet op de huidige indeling. |
 
 In pad C past Atlantis de omgeving toe vanuit een pull request, en een operator past de hub lokaal toe.
 [Lakehouse op OVHcloud](../reference/ovhcloud-lakehouse.md) geeft de redenen achter het netwerk, de secrets, Atlantis en de ingang, met de metingen op dev.

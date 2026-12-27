@@ -223,10 +223,10 @@ It filed one finding of severity medium, found no issue on 13 surfaces, ruled ou
 Four agents did not finish, so the result is incomplete.
 Strix recorded no result for information disclosure, insecure deserialization and race conditions.
 
-The finding is a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
-The template writes deploy secrets to a `.env` file and then sets the whole checkout to mode 777.
-The GCP module is unowned and not deployed under [ADR-0017](adr/0017-core-platform-and-reference-deployments.md), so the severity stays medium.
-The fix is tracked in [issue #617](https://github.com/ceferonl/polder/issues/617).
+The finding was a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
+The template wrote deploy secrets to a `.env` file and then set the whole checkout to mode 777.
+The GCP module had no owner and no deployment, so the severity stayed medium.
+[Issue #617](https://github.com/ceferonl/polder/issues/617) removed the whole module, because this demo does not use Google Cloud.
 
 Strix ruled out these three suspicions, because they are no real weakness:
 

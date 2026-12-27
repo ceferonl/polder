@@ -194,7 +194,7 @@ These parts move to `reference-deployments/`.
 
 - `deploy/opentofu/ovhcloud/` moves to `reference-deployments/ovhcloud/`.
 - The OVHcloud leaf of `deploy/gitops/` moves to `reference-deployments/ovhcloud/`, and the shared GitOps base and `deploy/gitops/README.md` move to `reference-deployments/`.
-- `deploy/opentofu/gcp/` moves to `reference-deployments/gcp/`. It gets no reference status until it has an owner.
+- `deploy/opentofu/gcp/` does not move. This demo removed it in [#617](https://github.com/ceferonl/polder/issues/617), because it had no owner and no deployment.
 - The `prod-*` recipes in the `Justfile`, and the `kubeconfig` path that points into `deploy/opentofu/ovhcloud/`.
 - The OVHcloud deployment guide in `docs/06-deployment.md` and the OVHcloud ADR (currently `ADR-0020`).
 
