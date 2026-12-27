@@ -1021,7 +1021,7 @@ Het bewijs staat in `restarts/` in de map met logs.
 ## Advies per onderdeel
 
 Het advies geldt voor ons platform zoals het nu is: DuckLake als standaard, Iceberg met Lakekeeper als keuze, dlt en Dagster voor de keten, en dbt alleen op DuckLake.
-"Later" noemt de voorwaarde waaronder het onderdeel relevant wordt, en krijgt nu geen issue.
+"Later" noemt de voorwaarde waaronder het onderdeel relevant wordt, en krijgt pas dan een issue.
 
 | Onderdeel | Advies | Reden | Issue |
 |---|---|---|---|
