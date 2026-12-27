@@ -2,6 +2,7 @@
 
 Deze pagina legt vast welke beperkte toegang tot OVHcloud Object Storage werkt en hoe snel een ingetrokken sleutel stopt.
 De metingen liepen op 23 december 2026 voor spike #164, in de regio `GRA`, met synthetische data.
+De latere metingen aan een voorwaarde op het bronadres en aan S3-proxy's staan in [de EU-cloudanalyse](eu-cloud-checks.md#s3-toegang).
 
 | Onderdeel | Versie |
 |---|---|
@@ -31,7 +32,11 @@ Het endpoint accepteert alleen de dienst `s3`, en OVHcloud heeft geen STS-endpoi
 Een medewerker van OVHcloud bevestigde dit op 14 december 2026 in [ovh/public-cloud-roadmap#1328](https://github.com/ovh/public-cloud-roadmap/issues/1328), zonder planning voor STS.
 Remote signing voor DuckDB wacht op [duckdb/duckdb-iceberg#670](https://github.com/duckdb/duckdb-iceberg/issues/670).
 Voor Iceberg noemt de spike remote signing de veiligere route, omdat de sleutel dan bij Lakekeeper blijft.
-Een S3-proxy met STS naast Lakekeeper, zoals [lakekeeper/lakekeeper#2145](https://github.com/lakekeeper/lakekeeper/issues/2145) voorstelt, is niet getest en voegt een dienst toe om te beveiligen.
+Een S3-proxy met STS naast Lakekeeper, zoals [lakekeeper/lakekeeper#2145](https://github.com/lakekeeper/lakekeeper/issues/2145) voorstelt, is op 27 december 2026 getest met Versity v1.12.0.
+Die test gebruikte een bucket in `RBX` en een werkstation buiten OVHcloud.
+Lakekeeper gaf daarmee een tijdelijke sleutel per tabel uit, en DuckDB maakte en las er een Iceberg-tabel mee.
+Dat vraagt [een omweg voor de regio](eu-cloud-checks.md#vervolgtests-van-versity) en twee extra diensten om te beveiligen.
+Daarom voeren we de proxy pas later in, zoals [de keuze](eu-cloud-checks.md#keuze) beschrijft.
 
 ## Een sleutel per laag
 
@@ -41,10 +46,11 @@ OVHcloud handhaaft een `Condition` op `s3:prefix` voor `s3:ListBucket`, hoewel d
 Een laag-sleutel kreeg HTTP 403 `AccessDenied` op get, put en list van elke andere laag, en op een list zonder prefix.
 Bij DuckLake bleef de data van silver dicht voor de sleutel van bronze, ook als de catalogus leesbaar was.
 Volgens de IAM-gids geldt een impliciete weigering niet voor de eigenaar van de bucket.
-Deze spike heeft die regel niet zelf getest.
+Spike #164 heeft die regel niet zelf getest.
+Op 27 december 2026 kwam de eigenaar in [een latere meting](eu-cloud-checks.md#s3-toegang) inderdaad nog in de bucket, terwijl zijn policy alleen een ander bronadres toeliet.
 
 Het advies is tijdelijke toegang per tabel, uitgegeven door de catalogus.
-Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB, en tot dan blijven eigen sleutels per laag of per rol.
+Dat vraagt STS bij de opslagaanbieder, een S3-proxy met STS of remote signing in DuckDB, en tot dan blijven eigen sleutels per laag, per rol of per dienst.
 Voor DuckLake is het advies uit spike #164 een S3-gebruiker per laag met een policy op zijn prefix.
 Pad C heeft sinds [#388](https://github.com/ceferonl/polder/issues/388) een S3-gebruiker per dienst, zie [aparte sleutels voor schrijven en lezen](../architecture/access.md#aparte-sleutels-voor-schrijven-en-lezen).
 Voor een gelekte sleutel verwijdert de operator de hele gebruiker.
@@ -80,7 +86,8 @@ Het runbook [A leaked S3 key](../12-leaked-s3-key.md#do-not-only-revoke-the-cred
 
 ## Niet getest
 
-- Een laag-gebruiker die eigenaar van de bucket is.
+- Een laag-gebruiker met een policy op zijn prefix die ook eigenaar van de bucket is.
+  De eigenaar is alleen gemeten met [een voorwaarde op het bronadres](eu-cloud-checks.md#s3-toegang).
 - Een gebruiker met de rol `objectstore_operator` en zonder policy.
 - Het meten van een ingetrokken sleutel van silver of gold.
 

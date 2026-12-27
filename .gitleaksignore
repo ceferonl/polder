@@ -35,3 +35,7 @@ afd68a32ad9e98f95a76d34f0ae7bd869d08bb71:tests/deploy/test_chart.py:generic-api-
 a32071078facfaf22d9b1ca8e4f9fcc7a32c777c:scripts/cluster_integration_secrets.py:generic-api-key:25
 # Name of a test function in the docs, no secret (docs/architecture/api.md).
 40fe2f33a8bd4200de6e717c7e799614d17cc7c0:docs/architecture/api.md:generic-api-key:69
+# Keyword argument with a variable name, no secret (spikes/eu-cloud-checks/proxy.py).
+99729dd63601bab55adf06ed8856bb710954ec82:spikes/eu-cloud-checks/proxy.py:generic-api-key:214
+# Test fixture with a fake JWT, no secret (tests/spikes/test_eu_cloud_checks.py).
+99729dd63601bab55adf06ed8856bb710954ec82:tests/spikes/test_eu_cloud_checks.py:generic-api-key:222

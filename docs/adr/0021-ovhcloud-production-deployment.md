@@ -280,10 +280,14 @@ OVHcloud challenges that order, and the proceedings were still open at the last 
 OVHcloud also says that its US entities have no technical ability to access data that the EU entities host (S9).
 The group is therefore not shown to be isolated from non-EU law, and the criterion scores 1, because the instrument has only the levels 1 and 5.
 
-Every level of Legal access protection above 1 needs notification of the customer, and no source shows notification of any kind.
+Every level of Legal access protection above 1 needs notification of the customer, and no source showed notification of any kind on 22 December 2026.
 The level-1 text ("complies without resistance") does not match S8 and S9, because OVHcloud does resist non-EU requests in practice, as the Canadian case and its reference to GDPR article 48 show.
 The score is a floor under the method above.
 A data processing agreement with a duty to notify or to resist would raise this criterion.
+The analysis of 27 December 2026 (#619) found an agreement with a clause on each point, in the English version for Ireland.
+Under it, OVHcloud makes an effort to notify the customer when the law allows it, and it objects to requests from outside Europe, with exceptions.
+[Toegang vanuit Canada](../reference/eu-cloud-checks.md#toegang-vanuit-canada) gives the articles.
+The score stays at 1 until a new assessment weighs that text, and the version for a Dutch customer was not checked.
 
 Open source scores the service itself.
 MKS runs CNCF-certified Kubernetes, and Databases run the official PostgreSQL engine, while the API of OVHcloud that manages both is proprietary.
@@ -295,6 +299,9 @@ The platform reaches SEAL-1.
 The overall SEAL is the lowest level of the eight objectives of the EC Cloud Sovereignty Framework (S2).
 For the data objective, SEAL-2 asks for full control of the data, including encryption control, and for available logs (S2).
 The public sources show customer keys only for Object Storage and Secret Manager, and they do not show where logs live, so the data objective is not shown at SEAL-2 and the shown level is SEAL-1.
+The customer keys for Object Storage stay undecided after #619.
+OVHcloud documents SSE-C, where the customer sends the key with each request, and states that SSE-KMS is absent.
+The only measurement with an OKMS key comes from Dataminded and failed, as [Verschillen met onze metingen](../reference/eu-cloud-checks.md#verschillen-met-onze-metingen) shows.
 SEAL-1 records that SEAL-2 is not shown from public sources.
 The SEAL-1 description of service, technology or operations under exclusive control of non-EU third parties does not match what S5, S6 and S9 show (S2).
 SEAL-2 is the upper bound once a contract or product documentation shows customer key control and EU logs for MKS, Databases, Network and Instances.
@@ -338,9 +345,13 @@ Each line names a DICTU criterion, the services whose cells have no direct sourc
 - For Control and ownership of all six services, S5 gives the Klaba family 74.54% of the voting rights, and no source states the nationality of the family or the holders of the free float.
 - For Applicable law of all six services, the outcome of the Canadian proceedings in S8 is not known.
 - For Data residency of all six services, the sources show EU regions for the primary data, and no source states where backups, metadata and logs live.
+  The exception is the backups of Databases: #619 found that those of Roubaix and Paris also go to [Gravelines](../reference/eu-cloud-checks.md#postgresql-in-parijs) by default.
 - For Technical access protection of MKS, Databases, Network and Instances, no source states encryption at rest or who holds the keys.
+  For Databases, #619 found [sources that contradict each other](../reference/eu-cloud-checks.md#postgresql-in-parijs) on encryption at rest.
+  For MKS, #619 found documentation that OVHcloud encrypts etcd, as CMP-13 in [Alle checks](../reference/eu-cloud-checks.md#alle-checks) shows.
 - For Technical access protection of Secrets and Registry, S16 shows BYOK and an HSM option for the KMS, and S17 states nothing on encryption of the registry.
-- For Legal access protection of all six services, no contract with a duty to notify or to resist was found, and the OVHcloud page on personal data protection returned HTTP 403.
+- For Legal access protection of all six services, no contract with a duty to notify or to resist was found on 22 December 2026, and the OVHcloud page on personal data protection returned HTTP 403.
+  #619 found the [data processing agreement](../reference/eu-cloud-checks.md#toegang-vanuit-canada) later, and the score was not assessed again.
 - For Interoperability and portability of Network, S15 names the OpenStack Octavia API for the load balancer, and S14 names no open standard for the vRack.
 - For Interoperability and portability of Instances, S18 names the OVHcloud API, Terraform and an SDK, and it does not name the OpenStack API.
 - For Open source of Object Storage, S13 names no upstream software.
@@ -357,6 +368,7 @@ Each line names a DICTU criterion, the services whose cells have no direct sourc
 - For European personnel with privileged access of all six services, S9 says that partners intervene only from EU countries under its terms, and no source covers the nationality or residence of OVHcloud staff.
 - For Supply chain resilience of all six services, S9 shows own datacentres and own server design, and no complete documented strategy was found.
 - For Screening of all six services, no source covers screening, and the ISO 27001 certificates of Databases, the KMS and the registry were not checked for a screening control.
+  #619 found that OVHcloud [contradicts itself](../reference/eu-cloud-checks.md#certificaten) on whether ISO 27001 covers Databases and the KMS, and it did not read the certificates either.
 - For EU capacity of all six services, S9 shows that OVHcloud builds and operates its platform itself, and no source covers its development teams or capacity in the Netherlands.
 - Every Network cell rests on the vRack and Load Balancer pages, because no page for the Gateway was read.
 - The facts from S9 and S10 come from a model summary of long pages, and their exact wording was not checked.
@@ -373,6 +385,7 @@ Later measurements are in [Metingen op dev](../reference/ovhcloud-lakehouse.md#m
 - Whether Headscale rereads `extra_records_path` without a restart. #125 found that version 0.29.9 does, through fsnotify, in an offline test.
 - Whether external-dns with the OVH provider accepts a key per subdomain.
 - Whether Cilium in MKS enforces NetworkPolicy without extra settings.
+  #619 found that it does, in [one new cluster in Paris](../reference/eu-cloud-checks.md#netwerkverkeer) with one node, Kubernetes 1.35.11 and Cilium 1.18.17.
 
 ## More Information
 

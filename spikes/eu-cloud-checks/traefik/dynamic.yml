@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+# TLS in front of Zitadel. The certificate comes from the service certs.
+http:
+  routers:
+    zitadel:
+      rule: Host(`zitadel`)
+      entryPoints: [https]
+      service: zitadel
+      tls: {}
+  services:
+    zitadel:
+      loadBalancer:
+        servers:
+          - url: http://zitadel-app:8080
+tls:
+  certificates:
+    - certFile: /tls/tls.crt
+      keyFile: /tls/tls.key
