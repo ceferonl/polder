@@ -414,7 +414,12 @@ See [Close break-glass of the integration cluster](#close-break-glass-of-the-int
 3. [Apply the saved access plan](#apply-a-saved-access-plan).
 
 A full plan reads the nodes over the API, so step 2 plans the cluster only.
-Opening a closed API with these steps was not tested live.
+On 2026-12-27 these steps opened the closed API of the data cluster of dev.
+The same steps with `_padd-tofu` opened the integration cluster.
+
+While break-glass is open, `just padc-mesh-probe <env>` fails on purpose.
+It then ends with `API reachable without the mesh: break-glass still open`.
+The mesh works if that is the only error.
 
 Atlantis keeps the old value until a hub apply.
 An Atlantis apply can therefore close the access again while you use it.

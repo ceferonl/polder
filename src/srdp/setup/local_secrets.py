@@ -9,12 +9,14 @@ Run through ``just``: ``docker-secrets``, ``local-secrets`` and ``local-oidc``.
 
 import base64
 import hashlib
+import http.client
 import json
 import logging
 import os
 import re
 import secrets
 import shutil
+import socket
 import ssl
 import string
 import subprocess
@@ -26,6 +28,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -399,6 +402,42 @@ _OIDC_CONFIG_FIELDS = (
     "backChannelLogoutUri",
     "loginVersion",
 )
+
+
+class _AddressedHTTPSConnection(http.client.HTTPSConnection):
+    """An HTTPS connection to a fixed address, which keeps the host name of its URL for TLS and ``Host``."""
+
+    def __init__(self, host: str, *, address: str, context: ssl.SSLContext, timeout: float) -> None:
+        super().__init__(host, context=context, timeout=timeout)
+        self._address = address
+        self._tls_context = context
+
+    def connect(self) -> None:
+        sock = socket.create_connection((self._address, self.port), self.timeout)
+        self.sock = self._tls_context.wrap_socket(sock, server_hostname=self.host)
+
+
+class _AddressedHTTPSHandler(urllib.request.HTTPSHandler):
+    """Open every HTTPS URL on a fixed address."""
+
+    def __init__(self, address: str) -> None:
+        super().__init__()
+        self._address = address
+        self._tls_context = ssl.create_default_context()
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        connection = partial(_AddressedHTTPSConnection, address=self._address, context=self._tls_context)
+        return self.do_open(connection, req)
+
+
+def use_zitadel_address(address: str) -> None:
+    """Send every later ``urllib`` HTTPS request of this process to ``address``, without a proxy.
+
+    Args:
+        address: The IP address that the Zitadel of this run listens on.
+    """
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _AddressedHTTPSHandler(address))
+    urllib.request.install_opener(opener)
 
 
 def _zitadel_api(auth_url: str, token: str, service: str = "management/v1") -> ZitadelApi:
@@ -1295,9 +1334,17 @@ def roll_oauth2_proxy(namespace: str, client_id: str, client_secret: str) -> Non
     logger.info("oauth2-proxy runs with the stored OIDC client.")
 
 
+def _apply_zitadel_address(mode: list[str]) -> None:
+    """Use ``SRDP_ZITADEL_ADDRESS`` for a kind mode that talks to Zitadel, when it is set and not empty."""
+    address = os.environ.get("SRDP_ZITADEL_ADDRESS")
+    if address and mode in (["oidc-kind"], ["demo-accounts-kind"]):
+        use_zitadel_address(address)
+
+
 def main(argv: list[str]) -> None:
     """Run one step for a local stack, as the usage message lists."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    _apply_zitadel_address(argv[:1])
     match argv:
         case ["compose", env_path, example_path]:
             write_env(Path(env_path), Path(example_path), without_scope(load_secrets()))

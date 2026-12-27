@@ -771,7 +771,17 @@ If `just padc-down <env>` stops after the drain, run `just padc-down <env>` agai
 
 If the destroy stops halfway, the cluster can be gone while the state still lists it.
 Then every plan fails on `data.kubernetes_nodes.all`.
-Finish the destroy with `-target=module.network`.
+Finish the destroy with `-target=module.network` on your own machine.
+
+```bash
+just _padc-tofu <env> APPLY destroy -input=false -target=module.network
+```
+
+This occurred on dev on 2026-12-27 ([#387](https://github.com/ceferonl/polder/issues/387)).
+The apply of Atlantis removed 47 of the 50 objects and ended with `rc 1`.
+The vRack attachment, the network and the subnet were left, and this target removed them.
+The cause of the failed apply is not known.
+Check that the state is empty with `just _padc-tofu <env> PLAN state list`.
 
 The apply account of stage and prod has no delete action on Secret Manager.
 The apply account of dev has that action, because `padd-kafka-down` deletes the Kafka paths.
@@ -1018,6 +1028,53 @@ The recipe suspends the Flux Kustomizations and deletes the HelmReleases.
 It waits until no LoadBalancer Service is left, and then it runs `tofu destroy`.
 It skips these steps only when the state has no cluster.
 It stops without a destroy when a `kubectl` command fails.
+
+#### If `padd-down` stops during the destroy
+
+The run on dev on 2026-12-27 showed these faults ([#387](https://github.com/ceferonl/polder/issues/387)).
+
+| Symptom | Cause |
+|:---|:---|
+| The delete of the namespace `external-secrets` passes its limit of 5 minutes | The namespace can take longer to go away |
+| A `HelmChart` or `HelmRepository` stays in `Terminating` | The Flux controllers are gone, so nothing removes the finalizer |
+| The kubeconfig does not work after you run `just padd-down <env>` again | A partial destroy removed the outputs from the state, and the recipe overwrites the file |
+| The delete of the subnet answers HTTP 409 | Interfaces of the deleted cluster still use the subnet for a short time |
+
+Before you run `just padd-down <env>`, keep a copy of the kubeconfig.
+
+```bash
+(umask 077; cp ~/.config/platform/kubeconfig-padd-<env>.yaml ~/.config/platform/kubeconfig-padd-<env>.copy.yaml)
+```
+
+If the recipe stops after the start of the destroy, do these steps.
+
+1. Look for objects of Flux that are left, with the copy of the kubeconfig.
+   Skip steps 1 and 2 if the cluster is gone.
+
+   ```bash
+   export KUBECONFIG="$HOME/.config/platform/kubeconfig-padd-<env>.copy.yaml"
+   kubectl get namespaces
+   kubectl get helmcharts.source.toolkit.fluxcd.io,helmrepositories.source.toolkit.fluxcd.io --all-namespaces
+   ```
+
+2. Remove the finalizer of each object that stays in `Terminating`.
+   Do this only when the pods of the Flux controllers are gone.
+
+   ```bash
+   kubectl -n <namespace> patch <kind>.source.toolkit.fluxcd.io <name> \
+     --type=merge --patch '{"metadata":{"finalizers":null}}'
+   ```
+
+3. Run the destroy again without the recipe, because the recipe needs a good kubeconfig.
+   This is the last command of the recipe.
+
+   ```bash
+   just _padd-tofu <env> APPLY destroy -input=false
+   ```
+
+4. If the subnet answers HTTP 409, wait some minutes and do step 3 again.
+5. Check that `just _padd-tofu <env> PLAN state list` shows nothing.
+6. Delete the copy of the kubeconfig.
 It also stops when the `flux` CLI is missing and the state has `module.cluster.*` resources.
 Then use `kubectl` with the kubeconfig of the integration cluster.
 
@@ -1209,7 +1266,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.14`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.15`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2188,7 +2245,8 @@ Only dev exists, so the steps cover dev and the hub.
 **Warning:** remove dev before you merge the pull request of #358.
 Flux applies `main` directly, so a merge changes a running dev immediately.
 
-Nobody has tested this procedure live.
+On 2026-12-27 dev was removed with the old names ([#387](https://github.com/ceferonl/polder/issues/387)).
+Nobody has tested the change of the hub, the rebuild or the way back live.
 If dev must keep running, follow [Change a dev that keeps running](#change-a-dev-that-keeps-running) instead.
 
 Open this page at the commit of the pull request of #358, and keep that copy open until the end.
@@ -2231,6 +2289,7 @@ A checkout of the old `main` does not have this section, and a revert removes it
     - Call `/persons` with a valid token, and write down the status code.
     - Write down the number of rows of each table after two runs of `chain_schedule`.
     - Run `just padc-mesh-probe dev`, and write down the result.
+      Do this before you open break-glass, because the probe fails on purpose while break-glass is open.
 
 Without rights on the old dev zone, the provider reads the old Atlantis record as absent.
 The plan guard then refuses the hub plan.
@@ -2243,7 +2302,6 @@ Both clusters refuse direct traffic, so the first steps open break-glass.
 
 1. [Open break-glass](11-operator-mesh.md#open-break-glass) on the data cluster of dev.
 2. Save a plan that opens break-glass on the integration cluster.
-   This step was not tested live.
 
    ```bash
    f="$HOME/.config/platform/ovhcloud-padd-dev-access"
@@ -2261,6 +2319,8 @@ Both clusters refuse direct traffic, so the first steps open break-glass.
    The recipe `padd-down` stops while the ops load balancer exists.
 9. Run `just padd-down dev`.
    It also removes Kafka and the path `integration/api-address`.
+   First keep a copy of the kubeconfig, as [If `padd-down` stops during the destroy](#if-padd-down-stops-during-the-destroy) describes.
+   That section also gives the steps for a destroy that stops.
 10. Set `TF_VAR_integration_api=false` in `~/.config/platform/ovhcloud-dev.secrets`.
 11. Run `just padc-apply dev`, and then `just padc-secrets dev`.
     If the apply ends with an error for the mesh router, use [the dev route section](#dev-temporary-route-through-the-demo-project).
@@ -2269,6 +2329,7 @@ Both clusters refuse direct traffic, so the first steps open break-glass.
     The plan can also replace `terraform_data.headscale_files`, because the routes of dev can change.
 13. Run `just padc-down dev`.
 14. Do steps 1 to 5 of [Destroy through Atlantis](#destroy-through-atlantis).
+    If the apply of Atlantis removes only a part, finish it on your own machine as that section describes.
     Leave the file `DESTROY` on `main`.
 
 **Caution:** do not skip step 12.
@@ -2362,6 +2423,20 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
+Dev pins chart `0.1.0-rc.15`, which has the role check of `platform-admin`.
+A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
+
+| Step of that section | On a new dev |
+|:---|:---|
+| 1. Create the role before the upgrade | Not before. Step 15 below creates the role, after the chart runs. |
+| 2. Give the role to each administrator | Yes. Step 15 gives it only to the first administrator, so do it for each other operator. |
+| 3. Check the ConfigMap `srdp-oeapi` | Yes, after step 15, which creates it. Do not run `just prod-demo-accounts`. |
+| 4. Upgrade the installation | No, because the first install already uses the new chart. |
+| 5. Sign in again | Only for a user who signed in before the user got the role. |
+
+Until step 15 is complete, the role check refuses every user on `dagster.ops.<domain>`.
+The Entra user `demo-user` gets only `hr-reader`, so that user has no access to that host.
+
 1. Open the pull request that removes `DESTROY`, as step 6 of [Destroy through Atlantis](#destroy-through-atlantis) describes.
 2. Check that Atlantis answers on that pull request.
    Its plan can fail, because the cluster does not exist.
@@ -2407,6 +2482,13 @@ The steps below do the same work one by one.
 
     Repeat the last command until each HelmRelease is ready.
 15. Run `just padc-oidc dev`.
+    Then check that the ConfigMap with the project ID exists and that the API runs.
+
+    ```bash
+    kubectl -n srdp get configmap srdp-oeapi
+    kubectl -n srdp rollout status deployment/api
+    ```
+
 16. Run `just padc-openmetadata-setup dev`.
 17. Run `just padd-secrets dev`.
 18. Refresh the ExternalSecret of UC3 on the integration cluster.
@@ -2428,7 +2510,9 @@ Compare the results with the measurements of the old dev.
 
 1. Join your own laptop to the mesh with the steps of [Join the laptops again](#join-the-laptops-again).
    Steps 5 and 10 need the mesh, and the old login server no longer exists.
-2. Run the Entra check with the project ID of the new Zitadel.
+2. Sign in one time as `demo-user` with Microsoft, and then run `just padc-oidc dev` again.
+   The new Zitadel does not know this user before the first login, so the first run cannot give the role `hr-reader`.
+   Sign in again after that run, and then run the Entra check with the project ID of the new Zitadel.
 
    ```bash
    SRDP_PROJECT_ID="$(kubectl --kubeconfig ~/.config/platform/kubeconfig-padc-dev.yaml -n srdp \
@@ -2442,6 +2526,8 @@ Compare the results with the measurements of the old dev.
 5. Do the steps of [Check each target](#check-each-target).
    With a separate `tailscaled`, add `--socks5 localhost:<port>` to each `curl` command.
    Check that Prometheus gets new metrics of `integration-dev` through remote write.
+   Open `https://dagster.ops.<domain>` over the mesh as a user with `platform-admin`, and then as `demo-user`.
+   The first user must see Dagster, and the role check must refuse the second user.
 6. Wait for two runs of `chain_schedule`, and compare the number of rows of each table.
 7. Run `just padc-check-openmetadata dev`.
 8. Open a test pull request that changes a `.tf` file in `envs/dev`.
@@ -2585,9 +2671,9 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.14`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.15`, which has the monitoring and the alerts.
 
-This state was measured on 2026-12-25, before the pin moved to `0.1.0-rc.13` and then to `0.1.0-rc.14`.
+This state was measured on 2026-12-25, when dev pinned an older chart.
 
 - Both clusters ran Kubernetes v1.35.11.
 - Dev ran `srdp-chart` `0.1.0-rc.12`, and `integration-dev` ran `integration-chart` `0.1.0-rc.9`.
@@ -2772,7 +2858,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.14`, which reads this value.
+Dev pins chart `0.1.0-rc.15`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3024,7 +3110,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.14`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.15`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -3398,10 +3484,9 @@ The HR dashboard needs `hr-reader` or `platform-admin`.
 An old session has a token without the role, so step 5 is necessary.
 Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
 
-On pad C, add the middlewares of the role check to `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml`.
-Make that change in the same commit as the new chart pin.
-The middlewares come from the new chart, and a route that names a missing middleware does not work.
-The test `test_leaf_dagster_ops_route` fails until both changes are in the commit.
+On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
+These middlewares exist from chart `0.1.0-rc.15`, and a route that names a missing middleware does not work.
+To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
 ### Upgrade to the new Dagster names
 

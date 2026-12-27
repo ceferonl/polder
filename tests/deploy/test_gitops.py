@@ -1689,26 +1689,17 @@ def test_leaf_ops_routes_are_private(env: str) -> None:
     assert OPS_PLACEHOLDER not in yaml.safe_dump(ops_build(env))
 
 
-# Flux applies the ops Ingresses at the merge, and the Middlewares of the role check exist from the next chart.
-# A route that names a missing Middleware is down, so the role comes with the new pin.
-CHART_WITHOUT_ROLE_CHECK = "0.1.0-rc.14"
-LOGIN_CHAINS = {
-    "/": "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd",
-    "/graphql": "srdp-oauth-auth@kubernetescrd",
-}
 ADMIN_CHAINS = {"/": f"srdp-oauth-login-errors@kubernetescrd,{ADMIN_CHAIN}", "/graphql": ADMIN_CHAIN}
 
 
 @pytest.mark.parametrize("env", PADC_ENVS)
 def test_leaf_dagster_ops_route(env: str) -> None:
-    """dagster.ops.<domain> goes to the read-write webserver, and a chart with the role check asks for platform-admin."""
+    """dagster.ops.<domain> goes to the read-write webserver and asks for platform-admin."""
     host = f"dagster.ops.{env}.{DOMAIN_ROOT}"
     ingresses = ops_ingresses(env)
-    pin = built_srdp(env, "HelmChart")["spec"]["version"]
-    chains = LOGIN_CHAINS if pin == CHART_WITHOUT_ROLE_CHECK else ADMIN_CHAINS
     expected = {
-        "dagster-ops-ingress": ("/", chains["/"]),
-        "dagster-ops-graphql-ingress": ("/graphql", chains["/graphql"]),
+        "dagster-ops-ingress": ("/", ADMIN_CHAINS["/"]),
+        "dagster-ops-graphql-ingress": ("/graphql", ADMIN_CHAINS["/graphql"]),
     }
     for name, (path, middlewares) in expected.items():
         ingress = ingresses[name]

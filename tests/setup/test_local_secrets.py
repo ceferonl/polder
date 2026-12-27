@@ -1,11 +1,14 @@
 """Tests for the generated credentials of the local stacks."""
 
 import base64
+import io
 import itertools
 import json
 import logging
 import re
 import shutil
+import socket
+import ssl
 import stat
 import subprocess
 from pathlib import Path
@@ -1701,3 +1704,93 @@ def test_openmetadata_password_has_each_class() -> None:
     assert len(password) == 24
     for pattern in ("[A-Z]", "[a-z]", "[0-9]", "[!@#]"):
         assert re.search(pattern, password), pattern
+
+
+class _AnsweringSocket:
+    """A socket that keeps what was sent and answers every request with 200."""
+
+    def __init__(self) -> None:
+        self.sent = b""
+
+    def sendall(self, data: bytes) -> None:
+        self.sent += data
+
+    def makefile(self, *_args: object) -> io.BytesIO:
+        return io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+
+    def close(self) -> None:
+        """Nothing to close."""
+
+
+def test_zitadel_address_keeps_name_and_sni(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The connection goes to the address, also with a proxy set; Host, TLS name and checks stay."""
+    connected: list[tuple[str, int]] = []
+    handshakes: list[tuple[str, bool, ssl.VerifyMode]] = []
+    wire = _AnsweringSocket()
+
+    def connect(address: tuple[str, int], *_args: object) -> _AnsweringSocket:
+        connected.append(address)
+        return wire
+
+    def wrap(context: ssl.SSLContext, sock: _AnsweringSocket, server_hostname: str) -> _AnsweringSocket:
+        handshakes.append((server_hostname, context.check_hostname, context.verify_mode))
+        return sock
+
+    monkeypatch.setattr(socket, "create_connection", connect)
+    monkeypatch.setattr(ssl.SSLContext, "wrap_socket", wrap)
+    monkeypatch.setattr("urllib.request._opener", None)
+    monkeypatch.setenv("https_proxy", "http://proxy.example.test:3128")
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+
+    local_secrets.use_zitadel_address("127.0.0.2")
+
+    assert local_secrets._zitadel_ready("https://auth.example.test")
+    assert connected == [("127.0.0.2", 443)]
+    assert handshakes == [("auth.example.test", True, ssl.CERT_REQUIRED)]
+    assert b"\r\nHost: auth.example.test\r\n" in wire.sent
+
+
+KIND_ZITADEL_MODES = (
+    ["oidc-kind", "srdp", "example.test"],
+    ["oidc-kind", "srdp", "example.test", "secrets"],
+    ["demo-accounts-kind", "srdp", "example.test", "secrets"],
+)
+
+
+def _record_main(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Stub every Zitadel step of main and return the list of what it called."""
+    calls: list[str] = []
+    monkeypatch.setattr(local_secrets, "use_zitadel_address", calls.append)
+    for step in ("ensure_kind_oidc", "ensure_kind_demo_accounts", "ensure_compose_oidc"):
+        monkeypatch.setattr(local_secrets, step, lambda *_a: calls.append("step"))
+    return calls
+
+
+@pytest.mark.parametrize("argv", KIND_ZITADEL_MODES)
+@pytest.mark.parametrize(
+    ("value", "expected"), [("127.0.0.2", ["127.0.0.2", "step"]), ("", ["step"]), (None, ["step"])]
+)
+def test_kind_modes_read_the_zitadel_address(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], value: str | None, expected: list[str]
+) -> None:
+    """A kind mode applies a set address before its step, and ignores an empty or missing one."""
+    calls = _record_main(monkeypatch)
+    if value is None:
+        monkeypatch.delenv("SRDP_ZITADEL_ADDRESS", raising=False)
+    else:
+        monkeypatch.setenv("SRDP_ZITADEL_ADDRESS", value)
+
+    local_secrets.main(argv)
+
+    assert calls == expected
+
+
+def test_compose_modes_ignore_the_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Compose mode never applies the address, also with the variable set."""
+    calls = _record_main(monkeypatch)
+    monkeypatch.setenv("SRDP_ZITADEL_ADDRESS", "127.0.0.2")
+
+    local_secrets.main(["oidc-compose", "env", "example.test"])
+
+    assert calls == ["step"]
