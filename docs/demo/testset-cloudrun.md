@@ -95,8 +95,8 @@ Dit profiel draait alle controles van het profiel `lakehouse` en daarnaast de vo
 Op Azure draait `just azure-testset integratie` dit profiel.
 Op Scaleway draait `just scaleway-testset integratie` dit profiel.
 Beide recepten openen een port-forward naar de gateway en zetten `SRDP_TESTSET_GATEWAY_URL`.
-Het profiel op target `kubernetes` is alleen offline getest.
-De live run op Azure staat in #523 en die op Scaleway in #541.
+Op Scaleway was het profiel op 27 december 2026 live groen ([uitkomst](testrun-scaleway.md#uitkomst-van-de-testrun-van-27-december-2026)).
+Op Azure is het alleen offline getest, en de live run staat in #523.
 
 | Onderdeel | Controle | Commando | Op een cloud |
 |---|---|---|---|
@@ -122,8 +122,8 @@ De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 
 `azure_platform_version` staat nu op `0.1.0-rc.9` en `scaleway_platform_version` op `0.1.0-rc.15`.
 Release `0.1.0-rc.15` heeft de controle met mTLS, en `0.1.0-rc.9` nog niet.
 De controlemodule is tegen een lokale broker gedraaid.
-Op Azure en Scaleway is de Job alleen offline getest.
-De live run op Azure staat in #523 en die op Scaleway in #541.
+Op Scaleway slaagde de Job op 27 december 2026 live (#541).
+Op Azure is de Job alleen offline getest, en de live run staat in #523.
 
 Het profiel `integratie` op target `kubernetes` heeft het Secret `kafka-subscriber` nodig.
 Op OVHcloud synchroniseert `just padd-kafka-up dev` dat Secret, samen met de andere Kafka-Secrets.
