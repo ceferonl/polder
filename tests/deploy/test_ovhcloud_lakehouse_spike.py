@@ -212,3 +212,77 @@ def test_time_limit_stops_the_whole_group() -> None:
     )
     assert result.returncode == 75
     assert time.monotonic() - started < 15
+
+
+def run_part(home: Path, target: str, part: str) -> tuple[subprocess.CompletedProcess[str], str]:
+    """Run a part of the spike with stubs, and return the result and the calls of docker and of the API script."""
+    env, log = stub_env(home)
+    uv = home / "stub-bin" / "uv"
+    # just calls uv for its own variables, so only a call of the API script counts.
+    uv.write_text(f'#!/bin/sh\ncase "$*" in *lh_api*) echo "uv $*" >> "{log}" ;; esac\n')
+    uv.chmod(0o755)
+    result = run_just("spike-lakehouse-run", target, part, env=env)
+    return result, log.read_text() if log.exists() else ""
+
+
+@pytest.mark.parametrize(("target", "part"), [("local", "nonsense"), ("ovh", "nonsense"), ("prod", "catalog")])
+def test_run_refuses_unknown_target_or_part(tmp_path: Path, target: str, part: str) -> None:
+    """An unknown target or part exits 2 before any call of docker or of the API."""
+    result, calls = run_part(tmp_path, target, part)
+    assert result.returncode == 2, result.stderr
+    assert calls == ""
+
+
+@pytest.mark.parametrize(
+    ("part", "script"),
+    [("catalog", "lh_probes.py catalog"), ("tables", "lh_probes.py tables"), ("report", "lh_report.py")],
+)
+def test_run_starts_the_part_in_the_runner(tmp_path: Path, part: str, script: str) -> None:
+    """A local part runs in the runner and needs no cloud key."""
+    result, calls = run_part(tmp_path, "local", part)
+    assert result.returncode == 0, result.stderr
+    assert f"/spike/{script}" in calls
+    assert CLOUD_SECRETS not in calls
+
+
+def test_local_schemas_calls_no_api(tmp_path: Path) -> None:
+    """The local catalog creates its own schemas, so nothing runs."""
+    result, calls = run_part(tmp_path, "local", "schemas")
+    assert result.returncode == 0, result.stderr
+    assert calls == ""
+
+
+def test_run_on_ovh_checks_access_first(tmp_path: Path) -> None:
+    """Without the files of the accounts, ovh stops before any call of docker or uv."""
+    write_cloud_file(tmp_path, cloud_values())
+    result, calls = run_part(tmp_path, "ovh", "catalog")
+    assert result.returncode == 1, result.stderr
+    assert "refuse:" in result.stderr
+    assert calls == ""
+
+
+@pytest.mark.parametrize(("through", "called"), [("catalog", False), ("api", True)])
+def test_ovh_schemas_go_through_the_api_only_when_found(tmp_path: Path, through: str, *, called: bool) -> None:
+    """The API gets the schema names of the runner and the lakehouse ID, only when the catalog makes no schemas."""
+    write_cloud_file(tmp_path, cloud_values() | {"LAKEHOUSE_SPIKE_ID": "lake-1"})
+    cfg = tmp_path / ".config" / "platform"
+    (cfg / "ovhcloud-dev.secrets").write_text(
+        "TF_VAR_service_name=dev\nOVH_APPLY_CLIENT_ID=i\nOVH_APPLY_CLIENT_SECRET=s\n"
+    )
+    (cfg / "ovhcloud.secrets").write_text("TF_VAR_service_name=demo\n")
+    env, log = stub_env(tmp_path)
+    (tmp_path / "stub-bin" / "docker").write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        f'*"show schemas_through") echo {through} ;;\n'
+        '*"lh_workaround.py schemas") echo "bronze silver" ;;\n'
+        "esac\n"
+    )
+    uv = tmp_path / "stub-bin" / "uv"
+    uv.write_text(f'#!/bin/sh\ncase "$*" in *lh_api*) echo "$LAKEHOUSE_SPIKE_ID $*" >> "{log}" ;; esac\n')
+    uv.chmod(0o755)
+    result = run_just("spike-lakehouse-run", "ovh", "schemas", env=env)
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text() if log.exists() else ""
+    assert calls.endswith("lh_api.py schemas bronze silver\n") is called
+    assert calls.startswith("lake-1 ") is called

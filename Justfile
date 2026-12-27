@@ -2019,7 +2019,7 @@ spike-lakehouse-local step='all':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	# The steps in order. Each name has a function step_<name>.
-	steps=(start)
+	steps=(start catalog tables)
 	step={{quote(step)}}
 	if [ "$step" != all ]; then
 	  [[ " ${steps[*]} " == *" $step "* ]] || { echo "step must be all or one of: ${steps[*]}" >&2; exit 2; }
@@ -2044,6 +2044,8 @@ spike-lakehouse-local step='all':
 	  done <<< "$lines"
 	  compose run --rm -T runner -m seed init
 	}
+	step_catalog() { just spike-lakehouse-run local catalog; }
+	step_tables() { just spike-lakehouse-run local tables; }
 	SECONDS=0
 	for i in "${!steps[@]}"; do
 	  if [ "$i" -gt 0 ] && [ "$SECONDS" -ge 300 ]; then
@@ -2053,6 +2055,34 @@ spike-lakehouse-local step='all':
 	  fi
 	  "step_${steps[i]}"
 	done
+
+# Spike #631: run one part of the lakehouse spike against a target (local or ovh).
+spike-lakehouse-run target part:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	target={{quote(target)}}
+	part={{quote(part)}}
+	parts=(catalog schemas tables sql report)
+	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
+	[[ " ${parts[*]} " == *" $part "* ]] || { echo "part must be one of: ${parts[*]}" >&2; exit 2; }
+	# The local catalog creates its own schemas.
+	if [ "$target" = local ] && [ "$part" = schemas ]; then echo "schemas: nothing to do for local"; exit 0; fi
+	if [ "$target" = ovh ]; then
+	{{_spike_access_prelude}}
+	secrets={{quote(spike_lakehouse_secrets)}}
+	fi
+	runner() { {{_spike_lakehouse_limit}} 500 just _spike-lakehouse-compose "$target" --profile run run --rm -T runner "$@"; }
+	case "$part" in
+	  catalog|tables|sql) runner /spike/lh_probes.py "$part" ;;
+	  report) runner /spike/lh_report.py ;;
+	  schemas)
+	    # A build of the image writes to stdout first, so only the last line counts.
+	    through=$(runner /spike/lh_workaround.py show schemas_through | tail -n 1)
+	    if [ "$through" != api ]; then echo "schemas go through the $through, nothing to do"; exit 0; fi
+	    read -ra names <<< "$(runner /spike/lh_workaround.py schemas | tail -n 1)"
+	    LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py schemas "${names[@]}"
+	    ;;
+	esac
 
 # ─── Production / infra ───────────────────────────────────────────────────────
 

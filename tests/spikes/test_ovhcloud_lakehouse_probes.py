@@ -1,0 +1,283 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Tests for the separate probes on the Iceberg catalog of the OVHcloud Lakehouse spike (#631)."""
+
+import json
+
+import pytest
+from pyarrow import fs
+from tests.spikes.lakehouse_modules import load
+
+lh_probes = load("lh_probes")
+Findings = lh_probes.Findings
+
+CATALOG = "https://catalog.example.com/api/catalog"
+SQL = "https://sql.example.com"
+FORBIDDEN = (
+    f"TransactionContext Error: Failed to commit: Request to '{CATALOG}/v1' returned a non-200 status code "
+    "(Forbidden_403). message: not authorized for op COMMIT_TRANSACTION type: ForbiddenException"
+)
+BAD_NAME = f"Request to '{CATALOG}/v1/w/namespaces' returned a non-200 status code (BadRequest_400), with reason: x"
+NO_REALM = f'Could not get token from {CATALOG}/v1/oauth/tokens: HTTP NotFound_404 - {{"type":"MissingOrInvalidRealm"}}'
+S3_REFUSAL = "HTTP Error: HTTP PUT error uploading to 's3://b/t/data/1.parquet' (HTTP 403 Forbidden) AccessDenied"
+TIMEOUT = f"IO Error: Could not connect to server error for HTTP GET to '{CATALOG}/v1/config'"
+
+
+class Catalog:
+    """A catalog that refuses, with a message, the findings that a predicate picks."""
+
+    def __init__(self, refuses, message):
+        """Store which findings fail and with what text."""
+        self.refuses, self.message, self.tried = refuses, message, []
+
+    def attempt(self, findings):
+        """Do nothing, or raise the message."""
+        self.tried.append(findings)
+        if self.refuses(findings):
+            raise RuntimeError(self.message)
+
+
+def test_prefix_is_shared_by_schemas() -> None:
+    locations = {"spike_probe": "s3://b/x/y/spike_probe/t", "spike_probe_two": "s3://b/x/y/spike_probe_two/t-1f"}
+    assert lh_probes.derive_prefix(locations, "b") == "x/y"
+
+
+def test_prefix_at_bucket_root() -> None:
+    assert lh_probes.derive_prefix({"spike_probe": "s3://b/spike_probe/t"}, "b") == ""
+
+
+@pytest.mark.parametrize("location", ["s3://b/x/0b1c/t", "s3://other/x/spike_probe/t"])
+def test_no_prefix_without_schema_directory(location: str) -> None:
+    assert lh_probes.derive_prefix({"spike_probe": location}, "b") is None
+
+
+def test_different_prefixes_do_not_fit() -> None:
+    locations = {"spike_probe": "s3://b/x/spike_probe/t", "spike_probe_two": "s3://b/y/spike_probe_two/t"}
+    assert lh_probes.derive_prefix(locations, "b") is None
+
+
+def test_sign_in_retries_with_realm() -> None:
+    catalog = Catalog(lambda findings: not findings.realm_header, NO_REALM)
+    findings, noted = lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS")
+    assert findings.realm_header
+    assert noted.outcome == "works-with-workaround"
+    assert "MissingOrInvalidRealm" in noted.detail
+
+
+def test_sign_in_needs_a_realm_to_retry() -> None:
+    catalog = Catalog(lambda _findings: True, NO_REALM)
+    with pytest.raises(RuntimeError, match="MissingOrInvalidRealm"):
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="")
+    assert len(catalog.tried) == 1
+
+
+@pytest.mark.parametrize("message", [TIMEOUT, "Could not get token from x: Could not resolve hostname"])
+def test_sign_in_takes_no_workaround_on_network(message: str) -> None:
+    catalog = Catalog(lambda findings: not findings.realm_header, message)
+    with pytest.raises(RuntimeError):
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS")
+    assert len(catalog.tried) == 1
+
+
+def test_schema_retries_with_admin(tmp_path) -> None:
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    catalog = Catalog(lambda findings: findings.writer_account == "writer", FORBIDDEN)
+    noted = lh_probes.schema_step(path, catalog.attempt)
+    assert noted.outcome == "works-with-workaround"
+    assert "ForbiddenException" in noted.detail
+    found = lh_probes.read_findings(path)
+    assert (found.writer_account, found.schemas_through) == ("admin", "catalog")
+
+
+def test_schema_falls_back_to_api(tmp_path) -> None:
+    """When the catalog refuses both accounts, the step fails and the API creates the schemas later."""
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    catalog = Catalog(lambda _findings: True, FORBIDDEN)
+    with pytest.raises(RuntimeError, match="ForbiddenException"):
+        lh_probes.schema_step(path, catalog.attempt)
+    found = lh_probes.read_findings(path)
+    assert (found.writer_account, found.schemas_through) == ("writer", "api")
+
+
+@pytest.mark.parametrize("account", ["writer", "admin"])
+def test_schema_keeps_findings_on_timeout(tmp_path, account: str) -> None:
+    """A time-out of the first or of the second attempt derives no workaround."""
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+
+    def attempt(findings):
+        raise RuntimeError(TIMEOUT if findings.writer_account == account else FORBIDDEN)
+
+    with pytest.raises(RuntimeError, match="Could not connect"):
+        lh_probes.schema_step(path, attempt)
+    assert lh_probes.read_findings(path) == Findings()
+
+
+def test_technical_schema_falls_back(tmp_path) -> None:
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    catalog = Catalog(lambda findings: findings.technical_schema == "_lake", BAD_NAME)
+    noted = lh_probes.technical_schema_step(path, catalog.attempt)
+    assert noted.outcome == "works-with-workaround"
+    assert lh_probes.read_findings(path).technical_schema == "srdp_lake"
+
+
+def test_technical_schema_through_api(tmp_path) -> None:
+    """With schemas through the API there is no attempt, and ``srdp_lake`` counts at once."""
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings(schemas_through="api"))
+    catalog = Catalog(lambda _findings: True, FORBIDDEN)
+    noted = lh_probes.technical_schema_step(path, catalog.attempt)
+    assert noted.outcome == "not-applicable"
+    assert catalog.tried == []
+    assert lh_probes.read_findings(path).technical_schema == "srdp_lake"
+
+
+def _filesystem_with(tmp_path, *files: str):
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x")
+    return fs.LocalFileSystem()
+
+
+def test_files_are_counted_recursively(tmp_path) -> None:
+    filesystem = _filesystem_with(tmp_path, "t/data/1", "t/metadata/2")
+    assert lh_probes.count_files(filesystem, [f"{tmp_path}/t", f"{tmp_path}/missing"]) == 2
+
+
+def test_reset_with_leftover_files_fails() -> None:
+    with pytest.raises(lh_probes.ProbeError, match="1 file"):
+        lh_probes.judge_reset(before=2, after=1, kept=0)
+
+
+def test_reset_without_earlier_files_fails() -> None:
+    with pytest.raises(lh_probes.ProbeError, match="proves nothing"):
+        lh_probes.judge_reset(before=0, after=0, kept=0)
+
+
+def test_reset_reports_duckdb_files() -> None:
+    assert "3 files of DuckDB tables stay" in lh_probes.judge_reset(before=2, after=0, kept=3)
+
+
+def _raises(message: str):
+    def write():
+        raise RuntimeError(message)
+
+    return write
+
+
+def test_catalog_refusal_passes_the_step() -> None:
+    detail = lh_probes.reader_write_catalog(lambda: 3, _raises(FORBIDDEN), CATALOG)
+    assert "3 rows" in detail
+    assert "ForbiddenException" in detail
+
+
+def test_allowed_reader_write_fails_the_step() -> None:
+    with pytest.raises(lh_probes.ProbeError, match="succeeded"):
+        lh_probes.reader_write_catalog(lambda: 3, lambda: None, CATALOG)
+    with pytest.raises(lh_probes.ProbeError, match="succeeded"):
+        lh_probes.reader_write_bucket(lambda: None)
+
+
+def test_refusal_with_more_rows_fails() -> None:
+    rows = iter([3, 4])
+    with pytest.raises(lh_probes.ProbeError, match="4 rows"):
+        lh_probes.reader_write_catalog(lambda: next(rows), _raises(FORBIDDEN), CATALOG)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        S3_REFUSAL,
+        FORBIDDEN.replace("catalog.example.com", "other.example.com"),
+        FORBIDDEN.replace("Forbidden_403", "Unauthorized_401"),
+    ],
+)
+def test_s3_refusal_is_no_catalog_refusal(message: str) -> None:
+    with pytest.raises(lh_probes.ProbeError, match="not a refusal of the catalog"):
+        lh_probes.reader_write_catalog(lambda: 3, _raises(message), CATALOG)
+
+
+def test_network_error_is_no_refusal() -> None:
+    with pytest.raises(lh_probes.ProbeError, match="not a refusal of the catalog"):
+        lh_probes.reader_write_catalog(lambda: 3, _raises(TIMEOUT), CATALOG)
+    with pytest.raises(lh_probes.ProbeError, match="not a refusal of the bucket"):
+        lh_probes.reader_write_bucket(_raises("curlCode: 28, Timeout was reached"))
+
+
+def test_bucket_refusal_passes_the_step() -> None:
+    assert "ACCESS_DENIED" in lh_probes.reader_write_bucket(_raises("AWS Error ACCESS_DENIED during PutObject"))
+
+
+def test_reader_insert_uses_writer_s3_key(monkeypatch) -> None:
+    """The catalog of the write probe logs in as the reader and writes with the S3 key of the writer."""
+    values = {
+        "ICEBERG_CATALOG_URL": CATALOG,
+        "ICEBERG_WAREHOUSE": "w",
+        "ICEBERG_OAUTH2_TOKEN_URL": f"{CATALOG}/token",
+        "ICEBERG_OAUTH2_SCOPE": "PRINCIPAL_ROLE:ALL",
+        "ICEBERG_CLIENT_ID": "writer-id",
+        "ICEBERG_CLIENT_SECRET": "writer-login",
+        "ICEBERG_S3_BUCKET": "b",
+        "ICEBERG_S3_ENDPOINT": "s3.example.com",
+        "ICEBERG_S3_REGION": "r",
+        "ICEBERG_S3_URL_STYLE": "path",
+        "ICEBERG_S3_KEY_ID": "writer-key",
+        "ICEBERG_S3_SECRET": "writer-secret",
+        "LAKEHOUSE_SPIKE_READER_CLIENT_ID": "reader-id",
+        "LAKEHOUSE_SPIKE_READER_CLIENT_SECRET": "reader-login",
+    }
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+    target = lh_probes.reader_with_writer_key().dlt_credentials()
+    assert target.catalog.login.client_id == "reader-id"
+    assert target.catalog.login.client_secret.get_secret_value() == "reader-login"
+    assert target.s3.key_id == "writer-key"
+    assert target.s3.secret.get_secret_value() == "writer-secret"
+
+
+class Response:
+    """One answer of the SQL endpoint."""
+
+    def __init__(self, body: dict) -> None:
+        """Keep the body as bytes."""
+        self.content = json.dumps(body).encode()
+
+    def raise_for_status(self) -> None:
+        """Accept the answer."""
+
+
+class Session:
+    """Answers each request with the next body and records the address and the password."""
+
+    def __init__(self, *bodies: dict) -> None:
+        """Store the bodies."""
+        self.bodies, self.requests = list(bodies), []
+
+    def _answer(self, url: str, **kwargs) -> Response:
+        self.requests.append((url, kwargs["auth"]))
+        return Response(self.bodies.pop(0))
+
+    post = get = _answer
+
+
+def test_sql_follows_next_uri() -> None:
+    session = Session({"nextUri": f"{SQL}:443/v1/statement/1"}, {"data": [[5]]})
+    assert lh_probes.sql_rows(session, f"{SQL}/", "SELECT 1", ("id", "pw")) == [[5]]
+    assert [url for url, _ in session.requests] == [f"{SQL}/v1/statement", f"{SQL}:443/v1/statement/1"]
+
+
+@pytest.mark.parametrize("next_uri", ["https://evil.example.com/v1/statement/1", "http://sql.example.com/v1/s/1"])
+def test_sql_follows_only_its_own_host(next_uri: str) -> None:
+    """A nextUri on another host, or without TLS, gets no password."""
+    session = Session({"nextUri": next_uri}, {"data": [[5]]})
+    with pytest.raises(lh_probes.ProbeError, match="another host"):
+        lh_probes.sql_rows(session, SQL, "SELECT 1", ("id", "pw"))
+    assert len(session.requests) == 1
+
+
+def test_sql_error_fails() -> None:
+    session = Session({"error": {"message": "Table does not exist"}})
+    with pytest.raises(lh_probes.ProbeError, match="Table does not exist"):
+        lh_probes.sql_rows(session, SQL, "SELECT 1", ("id", "pw"))

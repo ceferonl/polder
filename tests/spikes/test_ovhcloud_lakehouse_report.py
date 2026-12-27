@@ -102,3 +102,44 @@ def test_render_escapes_pipes():
         "|---|---|---|---|",
         "| a\\|b | fails | 1.2 | x \\| y z |",
     ]
+
+
+def test_report_shows_last_result_per_step(tmp_path, monkeypatch, capsys):
+    """A repeated step keeps its first place and shows its last outcome, also after a half-written line."""
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    recorder = lh_report.Recorder(tmp_path / "steps.jsonl")
+    recorder.run("sign-in", _fail)
+    recorder.run("other", lambda: "")
+    recorder.run("sign-in", lambda: "signed in")
+    with (tmp_path / "steps.jsonl").open("a") as file:
+        file.write('{"step": "other", "outc')
+    lh_report.main()
+    rows = capsys.readouterr().out.splitlines()[2:]
+    assert [row.split("|")[1:3] for row in rows] == [[" sign-in ", " works "], [" other ", " works "]]
+
+
+def test_step_after_half_line_is_kept(tmp_path):
+    """A record after a crash starts on its own line, and earlier results still count."""
+    path = tmp_path / "steps.jsonl"
+    lh_report.Recorder(path).run("sign-in", lambda: "")
+    with path.open("a") as file:
+        file.write('{"step": "ot')
+    recorder = lh_report.Recorder(path)
+    assert recorder.run("tables", lambda: "", needs=["sign-in"]) is True
+    assert [result.step for result in lh_report.read_results(path)] == ["sign-in", "tables"]
+
+
+def test_noted_outcome_and_cause_are_recorded(tmp_path):
+    path = tmp_path / "steps.jsonl"
+    recorder = lh_report.Recorder(path)
+    assert recorder.run("a", lambda: lh_report.Noted("works-with-workaround", "first error: x")) is True
+    assert recorder.run("b", lambda: lh_report.Noted("not-applicable", "local")) is False
+
+    def chained():
+        msg = "not registered"
+        raise RuntimeError(msg) from PermissionError("403 on _lake")
+
+    recorder.run("c", chained)
+    first, second, third = _lines(path)
+    assert (first["outcome"], second["outcome"]) == ("works-with-workaround", "not-applicable")
+    assert "403 on _lake" in third["detail"]

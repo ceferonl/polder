@@ -4,18 +4,20 @@
 import logging
 import os
 import re
+import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 LOG = logging.getLogger("lh_report")
 
 Outcome = Literal["works", "works-with-workaround", "fails", "skipped", "not-applicable"]
 PASSED: tuple[Outcome, ...] = ("works", "works-with-workaround")
 
+STEPS_FILE = "steps.jsonl"
 HIDDEN = "***"
 _PATTERNS = (
     re.compile(r"(?<=Bearer )[^\s'\",;]+"),
@@ -35,6 +37,13 @@ class StepResult(BaseModel):
     detail: str = ""
 
 
+class Noted(NamedTuple):
+    """An outcome other than ``works`` that a step reports itself, or ``works`` with that outcome."""
+
+    outcome: Outcome
+    detail: str
+
+
 class Recorder:
     """Append each step result to a JSON Lines file, so a crash keeps the earlier ones.
 
@@ -46,44 +55,66 @@ class Recorder:
         """Store the path of the file."""
         self._path = path
 
-    def run(self, step: str, action: Callable[[], str], needs: Sequence[str] = ()) -> bool:
+    def run(self, step: str, action: Callable[[], str | Noted], needs: Sequence[str] = ()) -> bool:
         """Run ``action`` and record its outcome.
 
         Args:
             step: Name of the step.
-            action: Does the step and returns the detail. An exception makes the step fail.
+            action: Does the step and returns the detail, or the outcome with the detail.
+                An exception makes the step fail.
             needs: Steps whose last result must have passed. Otherwise the step is skipped.
 
         Returns:
-            Whether the step works.
+            Whether the step passed, with or without a workaround.
         """
-        outcomes = self._outcomes()
+        outcomes = {result.step: result.outcome for result in read_results(self._path)}
         blocked = [need for need in needs if outcomes.get(need) not in PASSED]
         if blocked:
             self.add(StepResult(step=step, outcome="skipped", seconds=0, detail=f"needs {', '.join(blocked)}"))
             return False
         start = time.monotonic()
         try:
-            outcome, detail = "works", action()
+            done = action()
         except Exception as err:  # noqa: BLE001  # each failure of a step is a finding
-            outcome, detail = "fails", f"{type(err).__name__}: {err}"
-            LOG.warning("Step %s failed: %s", mask(step), mask(detail))
-        self.add(StepResult(step=step, outcome=outcome, seconds=time.monotonic() - start, detail=detail))
-        return outcome == "works"
+            done = Noted("fails", _describe(err))
+            LOG.warning("Step %s failed: %s", mask(step), mask(done.detail))
+        if isinstance(done, str):
+            done = Noted("works", done)
+        self.add(StepResult(step=step, outcome=done.outcome, seconds=time.monotonic() - start, detail=done.detail))
+        return done.outcome in PASSED
 
     def add(self, result: StepResult) -> None:
         """Append ``result`` to the file, with its texts masked."""
         masked = result.model_copy(update={"step": mask(result.step), "detail": mask(result.detail)})
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._path.open("a", encoding="utf-8") as file:
-            file.write(masked.model_dump_json() + "\n")
+        with self._path.open("a+b") as file:
+            # A crash can leave half a line, which the new record must not join.
+            if file.tell():
+                file.seek(-1, os.SEEK_END)
+                if file.read(1) != b"\n":
+                    file.write(b"\n")
+            file.write(masked.model_dump_json().encode() + b"\n")
+        LOG.info("%s: %s", masked.step, masked.outcome)
 
-    def _outcomes(self) -> dict[str, Outcome]:
-        """Return the last recorded outcome of each step."""
-        if not self._path.exists():
-            return {}
-        lines = self._path.read_text(encoding="utf-8").splitlines()
-        return {result.step: result.outcome for result in map(StepResult.model_validate_json, lines)}
+
+def read_results(path: Path) -> list[StepResult]:
+    """Return the records of ``path`` in order, without the lines that are not a whole record."""
+    if not path.exists():
+        return []
+    results = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            results.append(StepResult.model_validate_json(line))
+        except ValidationError:
+            LOG.warning("Skipped a line of %s that is not a record.", path)
+    return results
+
+
+def _describe(err: Exception) -> str:
+    """Return the type and text of ``err``, and of its cause."""
+    text = f"{type(err).__name__}: {err}"
+    cause = err.__cause__
+    return text if cause is None else f"{text} (cause: {type(cause).__name__}: {cause})"
 
 
 def mask(text: str) -> str:
@@ -109,3 +140,13 @@ def render(results: Sequence[StepResult]) -> str:
 def _cell(text: str) -> str:
     """Return ``text`` on one line, with no pipe that ends the cell."""
     return " ".join(text.splitlines()).replace("|", "\\|")
+
+
+def main() -> None:
+    """Print the last result of each step in ``$LH_RESULTS/steps.jsonl`` as a Markdown table."""
+    latest = {result.step: result for result in read_results(Path(os.environ["LH_RESULTS"]) / STEPS_FILE)}
+    sys.stdout.write(render(list(latest.values())))
+
+
+if __name__ == "__main__":
+    main()
