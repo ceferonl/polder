@@ -67,7 +67,9 @@ De maintainer beslist of een video publiek wordt.
 | ML-2 | Beide lijnen stijgen na de start van de run van 0 naar 1. |
 
 Video 1 neemt vóór de eerste scène buiten beeld een foto van de lineage in Marquez.
-De foto staat onder het schema, van het beeld van Marquez tot en met het herstel, met kaders om de knopen van het huidige deel.
+De foto staat onder het schema, van het beeld van Marquez tot en met het herstel.
+Een kader staat om de knopen van het huidige deel, voor brons, zilver, goud, de API en het bestand.
+Het beeld van Marquez zelf en deel 2, met de bron en het logboek, hebben geen kader in de foto.
 De scan leest geen tekst in een afbeelding, dus de opname scant de pagina vóór en na de foto.
 
 | Controle van de foto | Eis |
@@ -85,6 +87,8 @@ De opname zet een kader alleen bij het verwachte aantal treffers, en stopt bij e
 | DP-4, goud | De cel met 1,0 | 1 |
 | GW-3 | `"fte": 1.0` in het antwoord | 1 |
 | SB-4 | `,1.0` in de regel uit het CSV-bestand | 1 |
+
+DP-3 zet ook een kader om de tekst `Success` van de run, zonder de treffers te tellen.
 
 | Scène van video 2 | Controle |
 |---|---|
@@ -165,8 +169,8 @@ De opname duurt ongeveer een kwartier.
 
 3. Open in Marquez de dataset `ducklake.gold.hr_employee` met "Depth" op 3.
    Het adres is `https://marquez.<domein>`.
-4. Controleer dat de graaf geen oude jobs toont met namen die niet in beeld mogen.
-   Staat er zo'n naam, neem dan niet op.
+4. Controleer dat geen oude job in de graaf de naam van een instelling draagt.
+   Staat er zo'n naam, neem dan niet op en geef de lease vrij met stap 8.
 5. Neem de video op.
 
    ```bash
