@@ -114,7 +114,7 @@ De drie panels kiezen poort 8082, zodat de scrape op poort 18082 niet meetelt.
 Het dashboard splitst niet per API-versie, want de gateway heeft geen label voor de API.
 Een label met het pad of de methode geeft een nieuwe reeks voor elke waarde die een bezoeker verzint (#567).
 Een filter op onbekende paden in Traefik lost dat niet op.
-Op 2026-12-25 gaven 20 verzonnen paden onder `/v2/oeapi/persons/` op Gravitee 4.14.17 ook 20 extra reeksen met het padlabel.
+Op 2026-12-25 gaven 20 zelfbedachte paden onder `/v2/oeapi/persons/` op Gravitee 4.14.17 ook 20 extra reeksen met het padlabel.
 De metrics hebben daarom geen label met het pad, en het dashboard kan onbekende paden niet weglaten.
 Aanroepen naar een onbekend pad tellen dus mee, met statuscode 404.
 

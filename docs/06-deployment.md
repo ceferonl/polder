@@ -4291,6 +4291,8 @@ Look at the part `before` before you run `just restore-test-lose`:
 
 The part `after` joins both parts into one video.
 The video is `~/.local/share/platform/opname/<time>/hersteltest-platform.webm`, with its subtitles in `hersteltest-platform.srt`.
+The player page `hersteltest-platform.html` in the same directory plays the video with the subtitles on.
+Keep the `.webm` next to the page.
 The recipe logs the path of the video.
 
 You cannot film the part `before` after `just restore-test-lose` starts.
