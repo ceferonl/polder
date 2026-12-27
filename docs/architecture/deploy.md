@@ -129,6 +129,9 @@ Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/
 Pad B en zijn testruns liepen in Gravelines (`GRA11`), met één zone.
 De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors).
 De uitval van een zone of datacenter is niet getest.
+Parijs (`EU-WEST-PAR`) heeft drie zones.
+In [een proef in Parijs](../reference/eu-cloud-checks.md#zones-van-de-nodes) stonden de twee nodes van managed PostgreSQL met het plan Production in twee verschillende zones.
+OpenTofu kan die spreiding met provider `ovh/ovh` 2.27.0 niet afdwingen, en met de resource van onze module vraagt de controle een aparte aanroep van de API.
 
 Op pad C komt het domein uit `padc_zone` in de `Justfile`.
 Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
@@ -168,6 +171,16 @@ Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien
 Dev draait de monitoring sinds 25 december 2026, met een agent en node-exporter per cluster ([#378](https://github.com/ceferonl/polder/issues/378)).
 Op de managed Postgres kan `avnadmin` de rol `pg_monitor` niet doorgeven, dus de exporter leest met [een rol zonder `pg_monitor`](../06-deployment.md#postgres-metrics-on-ovhcloud).
 Het [endpoint voor Prometheus van de databasedienst van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) op poort 9273 is alleen uit de gids bekend en niet getest.
+
+Voor netwerkverkeer biedt OVHcloud geen flow logs.
+Hubble, het onderdeel van Cilium dat netwerkstromen toont, stond al aan in [het gemeten cluster in Parijs](../reference/eu-cloud-checks.md#netwerkverkeer).
+Zonder export houdt Cilium die stromen alleen in een buffer, en de export en de opslag zijn niet gebouwd en niet getest.
+Het [access log van de objectopslag](../reference/eu-cloud-checks.md#access-log-van-de-objectopslag) bevatte in een proef in `RBX` alle 80 aanvragen, met het eerste logobject na ongeveer 18 minuten.
+Het noemt de S3-gebruiker, dus de dienst en geen persoon, en onze code zet het nog niet aan.
+Het voorstel voor [de bewaartermijnen](../reference/eu-cloud-checks.md#bewaartermijn-van-logs) is 12 maanden voor auditlogs, 30 dagen voor applicatielogs en netwerkstromen, en 3 jaar voor een kopie bij een incident.
+Voor bescherming tegen wissen is een vergrendelde bucket alleen een richting.
+Die richting vraagt eerst een eigen test in de gekozen opzet.
+
 Er draait geen Alertmanager, en runs en checks staan in Dagster.
 Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 72% en 80%, met een korte piek van 86% als Dagster-runs overlappen ([#577](https://github.com/ceferonl/polder/issues/577)).
 

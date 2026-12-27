@@ -194,6 +194,9 @@ Deze vergelijking komt uit #446, met 24 december 2026 als peildatum, en geen van
   Versie 1.0 is het moment om opnieuw te kijken.
 - Afhankelijk worden van datavloot valt af, omdat het project jong en klein is en zich op een kleiner team richt.
   Samenwerken past beter in SRDP, waar beide op bouwen.
+- [Composable Data Stack](../reference/eu-cloud-checks.md#composable-data-stack) v0.16.0 nemen we niet over om Compose en Kubernetes gelijk te houden, na een vergelijking op papier voor #619 op 27 december 2026.
+  Het hulpmiddel vergelijkt geen bestaande Compose-bestanden met een bestaande chart, dus wij moeten dan elke dienst als module herschrijven.
+  Een eigen test die de diensten en images van beide vergelijkt, kan hetzelfde signaal geven en is nog niet gebouwd.
 
 [De roadmap](../reference/roadmap.md#6-er-komt-een-nieuwe-manier-om-het-lake-te-lezen-of-te-beheren) noemt twee producten die wel een spike verdienen, met het moment waarop die zinvol wordt.
 

@@ -123,12 +123,20 @@ Op pad C heeft elk van de zes diensten een eigen S3-gebruiker met rechten op de 
 De sleutel van `hr` opent alle zes lagen, omdat één proces de hele HR-keten schrijft en ook het onderhoud van het lake draait.
 De sleutel van `duckdb-ui` leest ook alle zes lagen, omdat het een hulpmiddel voor beheerders is.
 Een zevende gebruiker is eigenaar van de bucket, want volgens OVHcloud geldt een impliciete weigering niet voor de eigenaar.
+[Onze meting](../reference/eu-cloud-checks.md#s3-toegang) met een voorwaarde op het bronadres liet hetzelfde zien.
 Zijn sleutel gaat niet naar Secret Manager en staat alleen in de state en de outputs van OpenTofu.
 De twee databaserollen van de catalogus blijven op pad C gedeeld.
 Elke dienst met een login op de catalogus ziet daarom de namen, de kolommen en de statistieken van alle tabellen.
 Zo'n dienst kan ook de rijen van kleine tabellen lezen, want [die staan in de catalogus zelf](../12-leaked-s3-key.md#what-an-s3-key-does-not-open).
 Dev gebruikt de sleutels per dienst sinds 25 december 2026, na de bucketwissel van [#388](https://github.com/ceferonl/polder/issues/388), en de sleutelcontrole slaagde daar.
 Stage en prod zijn niet live getest.
+
+De gekozen volgende stap is een voorwaarde op het bronadres in de policy van elke dienst, in [#665](https://github.com/ceferonl/polder/issues/665).
+In [de meting van 27 december 2026](../reference/eu-cloud-checks.md#s3-toegang) weigerde S3 een sleutel buiten het toegestane adres met HTTP 403.
+Een gelekte sleutel verliest zo buiten het platform zijn waarde, zonder dat er een dienst bij komt.
+De voorwaarde houdt de eigenaar van de bucket niet tegen, en scheidt naar verwachting geen diensten achter dezelfde gateway.
+Het issue begint met twee metingen, namelijk het adres dat S3 ziet vanuit een cluster in dezelfde regio, en DuckLake met deze voorwaarde.
+`just padc-s3-key-check` draait op de computer van de operator, en heeft met deze voorwaarde een toegestaan adres nodig.
 
 ### Rechten voor de uitrol op OVHcloud
 
@@ -251,8 +259,13 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een S3-sleutel per laag en per dienst viel af, omdat een gelekte pod van `hr` dan nog steeds alle sleutels geeft.
 - Een code location per laag geeft de sterkste scheiding, maar viel af omdat de HR-keten dan in vijf processen moet.
 - Een eigen S3-gebruiker voor het onderhoud van het lake viel af, omdat die job met de omgeving van `hr` draait en de scheiding dan niets extra beschermt.
-- Tijdelijke S3-sleutels kunnen niet, omdat OVHcloud geen STS heeft, de dienst die zulke sleutels uitgeeft.
-  Remote signing, waarbij Lakekeeper elke S3-aanvraag ondertekent en de sleutel zelf houdt, viel af, omdat DuckDB 2.0.1 dat niet kent, zoals [Toegang tot S3 op OVHcloud](../reference/ovhcloud-s3-toegang.md#uitkomst-per-route) laat zien.
+- Tijdelijke S3-sleutels van OVHcloud zelf vielen af, omdat OVHcloud geen STS heeft, de dienst die zulke sleutels uitgeeft.
+- Een S3-proxy die tijdelijke sleutels uitgeeft, werkt in de proef en valt voor nu af.
+  Met DuckLake geeft hij een sleutel per laag, en die scheiding geven de sleutels per dienst al grotendeels.
+  Ook voegt hij twee diensten toe die beschikbaar moeten blijven.
+  [De keuze](../reference/eu-cloud-checks.md#keuze) is Versity met Lakekeeper voor later, zodra het lake op Iceberg staat en een sleutel per dienst te ruim is.
+  S3 Sentinel viel helemaal af, omdat list, copy en batch-delete op een andere laag lukten.
+- Remote signing, waarbij Lakekeeper elke S3-aanvraag ondertekent en de sleutel zelf houdt, viel af, omdat DuckDB 2.0.1 dat niet kent, zoals [Toegang tot S3 op OVHcloud](../reference/ovhcloud-s3-toegang.md#uitkomst-per-route) laat zien.
 - De controle van de Entra-login als pytest-test in `e2e/` viel af, omdat de demotest dan van de Entra-tenant afhangt.
 - De Entra-koppeling met de hand maken in de console van Zitadel viel af, omdat dat na elke herbouw van een omgeving opnieuw moet.
 - Een eigen app-registratie in Entra per omgeving viel af, omdat elk extra client secret een eigen vervaldatum heeft.

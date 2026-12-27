@@ -3,10 +3,10 @@
 
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -116,17 +116,96 @@ def test_justfile_runs_without_timeout() -> None:
     assert re.findall(r"(?<![\w.-])timeout\s+\d.*", (REPO_ROOT / "Justfile").read_text()) == []
 
 
-@pytest.mark.parametrize(
-    ("command", "expected"), [("exit 3", 3), ("exec sleep 5", -signal.SIGALRM)], ids=["done", "late"]
-)
-def test_limit_stops_a_late_command(command: str, expected: int) -> None:
-    """_limit keeps the exit code of a command, and stops a command that takes too long."""
+def limited(*argv: str) -> list[str]:
+    """Return a command behind the _limit prefix of the Justfile."""
     # Fixed argv, no shell string: the prefix comes from the Justfile.
     prefix = subprocess.run(  # noqa: S603
         [require("just"), "--evaluate", "_limit"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     ).stdout
-    result = subprocess.run([*shlex.split(prefix), "1", "sh", "-c", command], check=False)  # noqa: S603
+    # A shell reads the prefix in every recipe, so it does the same here.
+    return ["bash", "-c", f'exec {prefix} "$@"', "bash", *argv]
+
+
+def is_running(pid_file: Path) -> bool:
+    """Return whether the process of a pid file still exists."""
+    try:
+        os.kill(int(pid_file.read_text()), 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+# Writes its process ID, ignores the signals of the first argument, and runs for 20 seconds.
+STUBBORN = 'echo $$ > "$2.new"; mv "$2.new" "$2"; for s in $1; do trap "" "$s"; done; exec sleep 20'
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [("exit 3", 3), ("exec sleep 5", -signal.SIGALRM), ("kill -KILL $$", -signal.SIGKILL)],
+    ids=["done", "late", "killed"],
+)
+def test_limit_stops_a_late_command(command: str, expected: int) -> None:
+    """_limit keeps the exit code of a command, and stops a command that takes too long."""
+    result = subprocess.run(limited("1", "sh", "-c", command), check=False)  # noqa: S603
     assert result.returncode == expected
+
+
+@pytest.mark.parametrize("ignored", ["ALRM", "ALRM TERM"])
+def test_limit_stops_a_stubborn_command(ignored: str, tmp_path: Path) -> None:
+    """A Go program such as kubectl catches SIGALRM, so the limit does not depend on the signals of the command."""
+    pid = tmp_path / "pid"
+    start = time.monotonic()
+    result = subprocess.run(limited("1", "sh", "-c", STUBBORN, "sh", ignored, str(pid)), check=False)  # noqa: S603
+    assert result.returncode == -signal.SIGALRM
+    assert time.monotonic() - start < 10
+    assert not is_running(pid)
+
+
+def test_limit_lets_a_command_clean_up(tmp_path: Path) -> None:
+    """A late command gets SIGTERM before SIGKILL, so its own cleanup runs."""
+    cleaned = tmp_path / "cleaned"
+    command = 'trap "touch \\"$1\\"; exit 0" TERM; while :; do sleep 0.1; done'
+    result = subprocess.run(limited("1", "sh", "-c", command, "sh", str(cleaned)), check=False)  # noqa: S603
+    assert result.returncode == -signal.SIGALRM
+    assert cleaned.exists()
+
+
+@pytest.mark.parametrize("sent", [signal.SIGINT, signal.SIGTERM])
+def test_limit_leaves_no_command_behind(sent: signal.Signals, tmp_path: Path) -> None:
+    """A signal to the prefix ends the command too, and the caller sees that signal."""
+    pid = tmp_path / "pid"
+    with subprocess.Popen(limited("20", "sh", "-c", STUBBORN, "sh", "INT", str(pid))) as process:  # noqa: S603
+        while not pid.exists():
+            time.sleep(0.05)
+        process.send_signal(sent)
+        assert process.wait(timeout=10) == -sent
+    assert not is_running(pid)
+
+
+def test_limit_keeps_an_ignored_hangup(tmp_path: Path) -> None:
+    """A recipe under nohup goes on when its terminal closes."""
+    pid = tmp_path / "pid"
+    command = ["bash", "-c", 'trap "" HUP; exec "$@"', "bash"]
+    command += limited("10", "sh", "-c", 'echo $$ > "$1"; sleep 1; exit 4', "sh", str(pid))
+    with subprocess.Popen(command) as process:  # noqa: S603
+        while not pid.exists():
+            time.sleep(0.05)
+        process.send_signal(signal.SIGHUP)
+        assert process.wait(timeout=10) == 4
+
+
+def test_limit_passes_input_and_output() -> None:
+    """The command reads the stdin of the caller and gets its arguments unchanged."""
+    argv = limited("5", "sh", "-c", 'cat; printf "%s" "$1"', "sh", "a  b$c")
+    result = subprocess.run(argv, input="in ", capture_output=True, text=True, check=False)  # noqa: S603
+    assert (result.stdout, result.stderr, result.returncode) == ("in a  b$c", "", 0)
+
+
+def test_limit_reports_an_absent_command() -> None:
+    """A command that does not exist is no success."""
+    result = subprocess.run(limited("5", "no-such-command-619"), capture_output=True, text=True, check=False)  # noqa: S603
+    assert result.returncode == 127
+    assert "no-such-command-619" in result.stderr
 
 
 def require(name: str) -> str:
