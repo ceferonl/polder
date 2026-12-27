@@ -561,6 +561,30 @@ demo-record-change stage pr="" retake="":
 	uv run "${extras[@]}" playwright install chromium
 	exec uv run --no-sync "${extras[@]}" python e2e/record_change.py "$stage" ${retake:+"$retake"}
 
+# Film one stage of the destroy of dev through Atlantis as video 8: before, cluster (optional), plan, apply or gone (optional), and then finish.
+# Give the number of the destroy pull request as second argument to plan, apply and gone. Give retake as third argument to film a stage again, so a retake of before is `just demo-record-destroy before "" retake`.
+# When the apply stopped with an error, give apply and gone the number of objects that you deleted by hand as fourth argument, such as `just demo-record-destroy apply <pr> "" 3`.
+# The recorder only reads, so run padc-down and give the apply comment yourself, as docs/demo/videos.md describes.
+demo-record-destroy stage pr="" retake="" left="":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	stage={{quote(stage)}}
+	pr={{quote(pr)}}
+	retake={{quote(retake)}}
+	case "$stage" in
+	  before|cluster|finish) numbers='^([1-9][0-9]*)?$' ;;
+	  *) numbers='^[1-9][0-9]*$' ;;
+	esac
+	[[ "$pr" =~ $numbers ]] || { echo "'$pr' is no number of a pull request, use: just demo-record-destroy <stage> <pr> [retake]" >&2; exit 2; }
+	left={{quote(left)}}
+	case "$stage" in apply|gone) lefts='^([1-9][0-9]*)?$' ;; *) lefts='^$' ;; esac
+	[[ "$left" =~ $lefts ]] || { echo "'$left' is no number of objects for stage $stage, use: just demo-record-destroy <apply|gone> <pr> <retake or \"\"> [number]" >&2; exit 2; }
+	unset SSL_CERT_FILE
+	export SRDP_PR="$pr" SRDP_LEFT="${left:-0}" SRDP_DOMAIN="dev.hhs.{{padc_zone}}" PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	exec uv run --no-sync "${extras[@]}" python e2e/record_destroy.py "$stage" ${retake:+"$retake"}
+
 # Film one stage of a fresh installation on OVHcloud as video 4: empty, cluster, platform, login, chain or answers, and then finish.
 # Give retake as second argument to film a stage again. The recorder only reads, so run each prod recipe yourself before its stage.
 demo-record-install stage retake="":
@@ -637,6 +661,45 @@ demo-record-scaleway stage retake="":
 		sleep 2; waited=$((waited + 2))
 	done
 	uv run --no-sync "${extras[@]}" python e2e/record_scaleway.py "$stage" ${retake:+"$retake"}
+
+# Film one stage of the video of the integration layer on Azure: platform, change, and then finish. Give retake as second argument to film a stage again.
+# Run it after the test set and before azure-down. The stage change edits one surname in the HR source, and loads the demo data again when the test set deleted that person.
+demo-record-azure stage retake="":
+	#!/usr/bin/env bash
+	{{_azure_prelude}}
+	stage={{quote(stage)}}
+	retake={{quote(retake)}}
+	if [ ! -s "$kubeconfig_file" ]; then echo "kubeconfig not found or empty, run 'just azure-up' first" >&2; exit 1; fi
+	export KUBECONFIG="$kubeconfig_file"
+	SRDP_DOMAIN="$({{_self_just}} _azure-tofu output -json domain | jq -er .)" || { echo "no domain in the state, run 'just azure-up' first" >&2; exit 1; }
+	SRDP_PROJECT_ID="$(kubectl --namespace {{namespace}} get configmap srdp-oeapi -o jsonpath='{.data.project-id}')"
+	export SRDP_DOMAIN SRDP_PROJECT_ID DEMO_CLIENTS_FILE="$cfg/azure/zitadel-service-accounts-kind.secrets"
+	export SRDP_TESTSET_TARGET=kubernetes SRDP_TESTSET_NAMESPACE={{namespace}} SRDP_TESTSET_GATEWAY_URL=http://127.0.0.1:18082
+	unset SSL_CERT_FILE
+	export PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	forward_log="$(mktemp)"
+	# kubectl loses an idle connection while the chain runs, so this starts the forward again until the recipe ends.
+	keep_forward() {
+		local child
+		trap 'kill "$child" 2>/dev/null; wait "$child"; exit 0' TERM
+		while true; do
+			kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 >> "$forward_log" 2>&1 & child=$!
+			wait "$child" || true
+			echo "the forward to the gateway ended, starting it again" >&2
+			sleep 1
+		done
+	}
+	keep_forward &
+	forward=$!
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" || true; rm -f "$forward_log"' EXIT
+	waited=0
+	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
+		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
+		sleep 2; waited=$((waited + 2))
+	done
+	uv run --no-sync "${extras[@]}" python e2e/record_azure.py "$stage" ${retake:+"$retake"}
 
 # Pack demo/presentatie with a recording into presentatie.zip next to the video. Pass the demo date as YYYY-MM-DD, or nothing.
 demo-presentation video date="":
@@ -5924,7 +5987,7 @@ azure_layers := "values.yaml values-prod.example.yaml values-platform.yaml value
 # Chart version of External Secrets Operator, the same pin as deploy/gitops/platform/base/helmrelease.yaml.
 azure_eso_version := "2.15.0"
 # Platform release that publishes the project images of the Azure testrun, see platform-release.yml.
-azure_platform_version := "0.1.0-rc.9"
+azure_platform_version := "0.1.0-rc.15"
 
 # Shell prelude of the Azure recipes: umask 077, the paths in ~/.config/platform, and exit 2 when a setting is missing.
 _azure_prelude := '''
