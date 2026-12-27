@@ -864,14 +864,17 @@ strix_deep_budget := "25"
 # Subdomains of the targets. The empty entry is the root domain.
 strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
 
-# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick or deep. See deploy/pentest/strix-instructions.md.
-demo-host-pentest mode='quick':
+# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick, deep or resume <run>. See deploy/pentest/strix-instructions.md.
+demo-host-pentest mode='quick' run='':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	case {{quote(mode)}} in
 		quick) limits=(--max-turns {{strix_quick_turns}} --max-budget 2) ;;
 		deep) limits=(--max-turns {{strix_deep_turns}} --max-budget {{strix_deep_budget}}) ;;
-		*) echo "unknown mode '{{mode}}': use quick or deep" >&2; exit 2 ;;
+		resume)
+			limits=(--max-turns {{strix_deep_turns}} --max-budget {{strix_deep_budget}})
+			if [ -z {{quote(run)}} ]; then echo "resume needs a run name: just demo-host-pentest resume <run>" >&2; exit 2; fi ;;
+		*) echo "unknown mode '{{mode}}': use quick, deep or resume" >&2; exit 2 ;;
 	esac
 	secrets={{quote(strix_secrets)}}
 	if [ ! -f "$secrets" ] || [ -z "$(find "$secrets" -perm 600)" ]; then
@@ -900,7 +903,11 @@ demo-host-pentest mode='quick':
 	export STRIX_IMAGE={{quote(strix_image)}} STRIX_DOCKER_SANDBOX_NETWORK={{quote(strix_network)}} STRIX_TELEMETRY=false
 	cd "$home"
 	rc=0
-	(umask 077; strix -n -m {{quote(mode)}} "${limits[@]}" --instruction-file "$instructions" "${targets[@]}" > "$log" 2>&1) || rc=$?
+	if [ {{quote(mode)}} = resume ]; then
+		(umask 077; strix -n -r {{quote(run)}} "${limits[@]}" > "$log" 2>&1) || rc=$?
+	else
+		(umask 077; strix -n -m {{quote(mode)}} "${limits[@]}" --instruction-file "$instructions" "${targets[@]}" > "$log" 2>&1) || rc=$?
+	fi
 	echo "log: $log"
 	echo "results: $home/strix_runs/"
 	case "$rc" in
