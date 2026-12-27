@@ -44,7 +44,7 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         key="title",
         texts=(
             "Deze video volgt één wijziging, van voorstel tot draaiend platform.",
-            "Dit is de ontwikkelomgeving, en alle gegevens zijn verzonnen.",
+            "Dit is de ontwikkelomgeving, en alle gegevens zijn fictief.",
         ),
     ),
     PlatformScene(

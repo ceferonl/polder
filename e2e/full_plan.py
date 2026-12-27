@@ -32,7 +32,7 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
         key="title",
         texts=(
             "Deze video volgt één wijziging door de hele HR-keten.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(

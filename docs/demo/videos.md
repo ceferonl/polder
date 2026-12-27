@@ -13,7 +13,7 @@ Ze noemt de eisen aan elke video, de controles tijdens de opname en per video he
 - Een ondertitel duurt minstens een halve seconde langer dan het hoogste van `woorden / 2,5` en `tekens / 13`.
 - Het EU-icoon "AI" met de tekst `Gemaakt met AI` staat van het eerste tot het laatste beeld rechtsboven.
 - Beeld en ondertitels tonen geen secret, IP-adres, e-mailadres, account-ID of bedrag.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 
 ## Waar de bestanden staan
 
@@ -69,7 +69,7 @@ De maintainer beslist of een video publiek wordt.
 De titelpagina, de knip en de slotpagina zijn eigen pagina's van de opname, zonder controle.
 Geen controle toetst de volgende uitspraken uit de ondertitels van video 1.
 
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Het platform krijgt elke wijziging uit het logboek van de database.
 - Marquez tekent de hele weg van de gegevens.
 - De groene lijn in Grafana hoort bij de mislukte leveringen.
@@ -77,7 +77,7 @@ Geen controle toetst de volgende uitspraken uit de ondertitels van video 1.
 Geen controle toetst de volgende uitspraken uit de ondertitels van video 2.
 
 - Het platform draait in de cloud van OVHcloud.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Het invullen is geknipt omdat er een e-mailadres staat.
 - De startpagina opent alle onderdelen.
 - Het inloggen gebeurt met het account van de instelling.
@@ -390,7 +390,7 @@ De eerste run ligt dan vóór de merge, en de stap `after` stopt.
 
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
-- Het platform draait bij OVHcloud, en alle gegevens zijn verzonnen.
+- Het platform draait bij OVHcloud, en alle gegevens zijn fictief.
 - Flux haalt de code op en controleert de onderdelen op het genoemde interval.
   De opname leest alleen de instelling.
 - Flux controleert elk onderdeel van het platform.
@@ -631,7 +631,7 @@ De beheerder beslist of de stap een `retake` nodig heeft.
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 - Het cluster draait bij OVHcloud, in de regio van de titelpagina.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Eén commando maakt de onderdelen in de cloud.
 - Het platform kwam na het cluster.
 - Elk onderdeel draait apart.
@@ -804,7 +804,7 @@ Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 - De dienst draait in de regio van de titelpagina.
   Een test vergelijkt die regio wel met de code van OpenTofu.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - OVHcloud beheert de dienst.
 - Het programma Debezium maakt het bericht.
 - Het testprogramma verhoogt de teller elke seconde.
@@ -1008,7 +1008,7 @@ Sla `probe-start` dan over, want dat recept weigert een tweede start.
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 - Het cluster draait bij OVHcloud, in de regio van de titelpagina.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Strimzi beheert de brokers.
 - Het testprogramma verhoogt de teller elke seconde.
 
@@ -1104,7 +1104,7 @@ Doe stap 5 ook als de opname is mislukt, want Kafka kost geld zolang hij bestaat
 
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Het nieuwe bestand komt door de gewijzigde achternaam, zoals de slotpagina en de laatste ondertitel zeggen.
 - De vier programma's vormen samen de keten.
 - Het SOAP-bericht is ondertekend, en het nieuwe bericht op Kafka komt van dat bericht.
@@ -1155,7 +1155,7 @@ Bij het samenvoegen meet de opname de bestanden van beide delen op dezelfde mani
 
 De ondertitels en de pagina's in beeld bevatten ook uitspraken zonder controle:
 
-- De data is verzonnen.
+- De data is fictief.
 - Het platform draait bij OVHcloud.
 - De back-up staat buiten het cluster en bleef bewaard.
 - Het wachtwoord is hetzelfde als vóór het verlies.

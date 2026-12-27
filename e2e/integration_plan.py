@@ -32,7 +32,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
         texts=(
             "De integratielaag brengt gegevens van en naar andere systemen.",
             "Dit is de ontwikkelomgeving, kort dev.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(

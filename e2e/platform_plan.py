@@ -44,7 +44,7 @@ PLATFORM_SCENES: tuple[PlatformScene, ...] = (
         texts=(
             "Dit dataplatform draait in de cloud van OVHcloud.",
             "Dit is de ontwikkelomgeving, kort dev.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(
