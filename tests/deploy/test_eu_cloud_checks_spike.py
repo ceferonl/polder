@@ -1509,7 +1509,8 @@ def test_destroy_finishes_a_partial_destroy(tmp_path: Path) -> None:
     result = destroy(tmp_path, env)
     assert result.returncode == 0, result.stderr
     assert tofu_calls(tmp_path) == ["storage init", "storage destroy"]
-    assert "runner" not in log_of(tmp_path, "docker-calls")
+    calls = [line for line in log_of(tmp_path, "docker-calls").splitlines() if line.startswith("docker ")]
+    assert [call.split(" --profile ")[-1] for call in calls] == ["* down -v --remove-orphans"]
 
 
 def test_destroy_stops_after_ninety_minutes(tmp_path: Path) -> None:
