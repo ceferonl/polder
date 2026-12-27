@@ -404,7 +404,7 @@ def test_integration_up_runs_in_order(cluster: Stubs) -> None:
         f"rollout restart deployment/{HR}",
         f"rollout status deployment/{HR}",
         "rollout restart deployment/srdp-dagster-webserver deployment/srdp-dagster-webserver-read-only",
-        "rollout status deployment/srdp-dagster-webserver",
+        "rollout status deployment/srdp-dagster-webserver ",
         "rollout status deployment/srdp-dagster-webserver-read-only",
     ]
     indexes = [first_index(lines, step) for step in steps]

@@ -606,6 +606,38 @@ demo-record-integration stage retake="":
 	uv run "${extras[@]}" playwright install chromium
 	exec uv run --no-sync "${extras[@]}" python e2e/record_integration.py "$stage" ${retake:+"$retake"}
 
+# Film one stage of the video of the integration layer on Scaleway: platform, change, and then finish. Give retake as second argument to film a stage again.
+# Run it after the test set and before scaleway-down. The stage change edits one surname in the HR source, and loads the demo data again when the test set deleted that person.
+demo-record-scaleway stage retake="":
+	#!/usr/bin/env bash
+	{{_scaleway_prelude}}
+	stage={{quote(stage)}}
+	retake={{quote(retake)}}
+	if [ ! -s "$kubeconfig_file" ]; then echo "kubeconfig not found or empty, run 'just scaleway-up' first" >&2; exit 1; fi
+	export KUBECONFIG="$kubeconfig_file"
+	operator_ip_optional=yes
+	{{_scaleway_env}}
+	init_stack || { echo "cannot open the state of the stack, see the error above. Without a stack, run 'just scaleway-up' first" >&2; exit 1; }
+	update_acl
+	SRDP_DOMAIN="$(cd "$stack" && tofu output -json domain | jq -er .)" || { echo "no domain in the state, run 'just scaleway-up' first" >&2; exit 1; }
+	SRDP_PROJECT_ID="$(kubectl --namespace {{namespace}} get configmap srdp-oeapi -o jsonpath='{.data.project-id}')"
+	export SRDP_DOMAIN SRDP_PROJECT_ID DEMO_CLIENTS_FILE="$accounts"
+	export SRDP_TESTSET_TARGET=kubernetes SRDP_TESTSET_NAMESPACE={{namespace}} SRDP_TESTSET_GATEWAY_URL=http://127.0.0.1:18082
+	unset SSL_CERT_FILE
+	export PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	forward_log="$(mktemp)"
+	kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 > "$forward_log" 2>&1 &
+	forward=$!
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true; rm -f "$forward_log"' EXIT
+	waited=0
+	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
+		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
+		sleep 2; waited=$((waited + 2))
+	done
+	uv run --no-sync "${extras[@]}" python e2e/record_scaleway.py "$stage" ${retake:+"$retake"}
+
 # Film one stage of the video of the integration layer on Azure: platform, change, and then finish. Give retake as second argument to film a stage again.
 # Run it after the test set and before azure-down. The stage change edits one surname in the HR source, and loads the demo data again when the test set deleted that person.
 demo-record-azure stage retake="":
@@ -5382,8 +5414,9 @@ scaleway-up:
 	uv run --no-project python src/srdp/setup/local_secrets.py kind srdp
 	echo "== HelmRelease srdp"
 	# The install failed without the generated Secrets. forceAt with the same value as requestedAt makes helm-controller run it again.
+	# Flux removes an annotation of kubectl, unless it has the field manager flux-client-side-apply.
 	requested="$(date +%s)"
-	kubectl -n srdp annotate --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
+	kubectl -n srdp annotate --field-manager=flux-client-side-apply --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
 	# A Ready from before the request does not count, so also wait until helm-controller has handled this request.
 	hr_wait=1200
 	deadline=$((SECONDS + hr_wait))
@@ -5744,9 +5777,10 @@ _cluster-integration-up kubeconfig overlay domain accounts version:
 	# hr reads the Kafka Secrets only at its start.
 	kubectl rollout restart "$hr" --namespace {{namespace}}
 	kubectl rollout status "$hr" --namespace {{namespace}} --timeout=600s
-	# The web servers can keep the assets from before this restart, without the CDC tables. The test set then takes the path without CDC.
-	kubectl rollout restart deployment/srdp-dagster-webserver deployment/srdp-dagster-webserver-read-only --namespace {{namespace}}
-	for name in srdp-dagster-webserver srdp-dagster-webserver-read-only; do
+	# A webserver keeps the assets that it read at its start, and the test set asks it for the CDC assets.
+	webservers=(srdp-dagster-webserver srdp-dagster-webserver-read-only)
+	kubectl rollout restart "${webservers[@]/#/deployment/}" --namespace {{namespace}}
+	for name in "${webservers[@]}"; do
 		kubectl rollout status "deployment/$name" --namespace {{namespace}} --timeout=300s
 	done
 
