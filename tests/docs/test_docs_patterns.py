@@ -5,9 +5,12 @@ import importlib.util
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from types import ModuleType
+from typing import NamedTuple
 
 import pytest
 from tests.yaml_loader import load_yaml
@@ -72,13 +75,18 @@ def gitleaks() -> None:
         pytest.skip("gitleaks is not on PATH")
 
 
+def clean_root(path: Path) -> Path:
+    """Fill a directory with a repository root in which every scanned path is clean."""
+    (path / "docs").mkdir()
+    for name in ("docs/page.md", *SCANNED_PATHS[1:]):
+        (path / name).write_text("Clean text.\n")
+    return path
+
+
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     """Build a repository root in which every scanned path is clean."""
-    (tmp_path / "docs").mkdir()
-    for name in ("docs/page.md", *SCANNED_PATHS[1:]):
-        (tmp_path / name).write_text("Clean text.\n")
-    return tmp_path
+    return clean_root(tmp_path)
 
 
 def write(root: Path, name: str, text: str) -> None:
@@ -88,33 +96,79 @@ def write(root: Path, name: str, text: str) -> None:
     path.write_text(f"{text}\n")
 
 
+class SharedScan(NamedTuple):
+    """Result of one scan of a root that holds every example value."""
+
+    returncode: int
+    output: str
+    rules: dict[str, set[str]]
+
+
+def value_page(kind: str, value: str) -> str:
+    """Return the page of an example value, with a name that does not hold the value."""
+    values = REJECTED if kind == "rejected" else ALLOWED
+    index = [value for group in values.values() for value in group].index(value)
+    return f"docs/{kind}-{index}.md"
+
+
+@pytest.fixture(scope="module")
+def findings(gitleaks: None, tmp_path_factory: pytest.TempPathFactory) -> SharedScan:
+    """Scan one root with a page per example value, in a process of its own."""
+    root = clean_root(tmp_path_factory.mktemp("shared"))
+    for value in (value for values in REJECTED.values() for value in values):
+        write(root, value_page("rejected", value), f"See {value} here.")
+    for value in (value for values in ALLOWED.values() for value in values):
+        # A hit of another rule on the second line proves that gitleaks read the page.
+        control = ADDRESS if value in ALLOWED["docs-home-path"] else "/home/somebody/file"
+        write(root, value_page("allowed", value), f"See {value} here.\n{control}")
+    code = (
+        "import sys; from pathlib import Path; from check_docs_patterns import scan; sys.exit(scan(Path(sys.argv[1])))"
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code, str(root)],
+        cwd=REPO_ROOT / "scripts",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    rules: dict[str, set[str]] = {}
+    for rule, page in re.findall(r"^RuleID:\s+(\S+)$.*?^File:\s+(\S+)$", result.stdout, re.MULTILINE | re.DOTALL):
+        rules.setdefault(page, set()).add(rule)
+    return SharedScan(result.returncode, result.stdout + result.stderr, rules)
+
+
+@pytest.fixture
+def stub_gitleaks(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put a gitleaks that finds nothing first on PATH, so only the path check can fail a scan."""
+    directory = tmp_path_factory.mktemp("stub")
+    stub = directory / "gitleaks"
+    stub.write_text("#!/bin/sh\nexit 0\n")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
+
+
 @pytest.mark.usefixtures("gitleaks")
 def test_clean_root_passes(check, root):
     """A root without a hit gives 0."""
     assert check.scan(root) == 0
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.xdist_group("gitleaks")
 @pytest.mark.parametrize(("rule", "value"), [(rule, value) for rule, values in REJECTED.items() for value in values])
-def test_rejects_pattern(check, root, capfd, rule, value):
+def test_rejects_pattern(findings, rule, value):
     """A sensitive value fails the scan, which names rule and file and hides the value."""
-    write(root, "docs/page.md", f"See {value} here.")
-
-    assert check.scan(root) == 1
-
-    output = "".join(capfd.readouterr())
-    assert rule in output
-    assert "docs/page.md" in output
-    assert value not in output
+    assert findings.returncode == 1
+    assert rule in findings.rules[value_page("rejected", value)]
+    assert value not in findings.output
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.xdist_group("gitleaks")
 @pytest.mark.parametrize("value", [value for values in ALLOWED.values() for value in values])
-def test_allows_value(check, root, value):
+def test_allows_value(findings, value):
     """An example value or a reserved value passes."""
-    write(root, "docs/page.md", f"See {value} here.")
+    control = {"docs-ipv4-address"} if value in ALLOWED["docs-home-path"] else {"docs-home-path"}
 
-    assert check.scan(root) == 0
+    assert findings.rules[value_page("allowed", value)] == control
 
 
 def test_every_rule_has_examples(check):
@@ -142,7 +196,7 @@ def test_root_ignore_file_hides_nothing(check, root, monkeypatch):
     assert check.scan(root) == 1
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 def test_ignore_file_in_docs_fails(check, root, caplog):
     """A .gitleaksignore in docs fails the scan, also without a hit."""
     write(root, "docs/.gitleaksignore", "")
@@ -151,7 +205,7 @@ def test_ignore_file_in_docs_fails(check, root, caplog):
     assert "docs/.gitleaksignore" in caplog.text
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 def test_no_ignore_file_fails(check, root, caplog):
     """A file at the path that must stay free of an ignore file fails the scan, also without a hit."""
     write(root, ".no-gitleaksignore", "")
@@ -168,7 +222,7 @@ def remove(root: Path, path: str) -> None:
         (root / path).unlink()
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 @pytest.mark.parametrize("path", SCANNED_PATHS)
 def test_missing_path_fails(check, root, caplog, path):
     """A scanned path that does not exist fails the scan."""
@@ -178,7 +232,7 @@ def test_missing_path_fails(check, root, caplog, path):
     assert f"{path} is not a" in caplog.text
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 @pytest.mark.parametrize("path", SCANNED_PATHS)
 def test_wrong_type_fails(check, root, caplog, path):
     """A file in the place of docs, or a directory in the place of a file, fails the scan."""
@@ -192,7 +246,7 @@ def test_wrong_type_fails(check, root, caplog, path):
     assert f"{path} is not a" in caplog.text
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 @pytest.mark.parametrize("path", SCANNED_PATHS)
 def test_symlinked_path_fails(check, root, caplog, path):
     """A symlink in the place of a scanned path fails the scan, also when its target has the right type."""
@@ -203,7 +257,7 @@ def test_symlinked_path_fails(check, root, caplog, path):
     assert f"{path} is a symlink" in caplog.text
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 @pytest.mark.parametrize("target", ["elsewhere.md", "elsewhere", "missing"])
 def test_symlink_below_docs_fails(check, root, caplog, target):
     """A symlink below docs to a file, a directory or nothing fails the scan."""
@@ -216,7 +270,7 @@ def test_symlink_below_docs_fails(check, root, caplog, target):
     assert "docs/sub/link is a symlink" in caplog.text
 
 
-@pytest.mark.usefixtures("gitleaks")
+@pytest.mark.usefixtures("stub_gitleaks")
 @pytest.mark.parametrize("directory", ["specs", "research"])
 def test_symlink_in_old_reports_passes(check, root, directory):
     """A symlink in an old report directory passes, because the scan skips that directory."""
