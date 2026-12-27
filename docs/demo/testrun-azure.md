@@ -374,7 +374,7 @@ De demo-video `integratielaag-azure.webm` duurt 38 seconden en staat buiten git.
 
 | Bevinding | Oplossing |
 |:---|:---|
-| De webserver van Dagster kende na de herstart van `hr` de CDC-assets niet. De testset koos daardoor het pad zonder CDC, en `seed init` liep met een lege publicatie. De API gaf daarna geen personen. | `azure-integration-up` herstart nu ook de twee webservers. Het recept voor Scaleway gebruikt dezelfde stap. |
+| De webserver van Dagster kende na de herstart van `hr` de CDC-assets niet. De testset koos daardoor het pad zonder CDC, en `seed init` liep met een lege publicatie. De API gaf daarna geen personen. | `azure-integration-up` herstart nu ook de twee webservers. |
 | De port-forward naar de gateway stopte tijdens de opname, terwijl de keten ruim vijf minuten draaide. | `demo-record-azure` start een gestopte port-forward opnieuw. |
 | De tenant weigert `az login --use-device-code`. | Meld je aan met `az login` in een browser. |
 
