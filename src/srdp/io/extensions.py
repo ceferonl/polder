@@ -64,6 +64,21 @@ def load_extension(conn: duckdb.DuckDBPyConnection, name: str) -> None:
     conn.execute(f"LOAD {name}")
 
 
+def load_image_extensions(conn: duckdb.DuckDBPyConnection) -> None:
+    """Load every extension of the image, for a connection that may load none later.
+
+    Without a directory from ``configure_extension_directory`` (local development), nothing is loaded.
+
+    Args:
+        conn: An open DuckDB connection.
+    """
+    if conn.execute("SELECT current_setting('autoinstall_known_extensions')").fetchall()[0][0]:
+        return
+    query = "SELECT extension_name FROM duckdb_extensions() WHERE installed AND NOT loaded ORDER BY extension_name"
+    for (name,) in conn.execute(query).fetchall():
+        load_extension(conn, name)
+
+
 def main(argv: list[str]) -> None:
     """Read the directory and the extra extension names from the command line and install them."""
     if not argv:
