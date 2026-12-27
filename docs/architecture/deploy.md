@@ -132,7 +132,12 @@ De uitval van een zone of datacenter is niet getest.
 
 Op pad C komt het domein uit `padc_zone` in de `Justfile`.
 Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
-Een delegatie vanuit een domein bij een andere partij is niet getest ([#171](https://github.com/ceferonl/polder/issues/171)).
+De zone in `padc_zone` staat bij OVHcloud, en het domein erboven staat bij een andere partij, Antagonist.
+Daar wijzen twee NS-records de zone toe aan de nameservers `dns17.ovh.net` en `ns17.ovh.net`.
+Die delegatie werkt sinds 25 december 2026 ([#171](https://github.com/ceferonl/polder/issues/171)): `dig NS` op de zone geeft beide nameservers.
+Bij Antagonist moet de waarde van zo'n record op een punt eindigen.
+Dev gebruikt de nieuwe hostnamen pas na het runbook [Pad C: change the domain](../06-deployment.md#pad-c-change-the-domain) ([#358](https://github.com/ceferonl/polder/issues/358)).
+Het vorige testdomein wordt niet verlengd ([#425](https://github.com/ceferonl/polder/issues/425)).
 
 ### Images, code en beschikbaarheid
 

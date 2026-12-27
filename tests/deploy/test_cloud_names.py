@@ -1,4 +1,4 @@
-"""Issue #356, criterion 2: the cloud names in the code have no hhs."""
+"""Issues #356 and #358: the cloud names have no hhs, and no file names an old hostname."""
 
 import re
 import subprocess
@@ -8,25 +8,43 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROOTS = ["deploy/opentofu", "deploy/gitops"]
-HOSTNAME = re.compile(r'\.hhs\b|"mesh\.hhs"|mesh\.hhs\.')
+OLD_HOSTNAMES = re.compile(r"\.hhs\b|demo-platform\.eu")
+HISTORY = ("docs/specs/", "docs/research/", "docs/adr/")
 STORAGE_PREFIX = '  name_prefix    = "srdp-hhs-dev"'
 
 
-def test_no_hhs_in_cloud_names() -> None:
-    """Only the hostname label still holds hhs."""
-    # Fixed argv: git with the constant ROOTS.
+def tracked_lines(*roots: str) -> list[tuple[str, int, str]]:
+    """Return the path, the number and the text of each line of the tracked files under the roots."""
+    # Fixed argv: git with constant roots.
     listed = subprocess.run(  # noqa: S603
-        ["git", "ls-files", *ROOTS],  # noqa: S607
+        ["git", "ls-files", "-z", *roots],  # noqa: S607
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         check=True,
     )
+    files = [(name, REPO_ROOT / name) for name in listed.stdout.split("\0") if name]
+    return [
+        (name, number, line)
+        for name, path in files
+        if path.is_file() and not path.is_symlink()
+        for number, line in enumerate(path.read_text(errors="ignore").splitlines(), 1)
+    ]
+
+
+def test_no_hhs_in_cloud_names() -> None:
+    """No line under the cloud roots holds hhs."""
+    left = [f"{name}:{number}: {line}" for name, number, line in tracked_lines(*ROOTS) if "hhs" in line.lower()]
+    assert left == []
+
+
+def test_no_old_hostname_in_repo() -> None:
+    """Outside the history, no file names an old hostname or the old test domain."""
+    own = Path(__file__).relative_to(REPO_ROOT).as_posix()
     left = [
         f"{name}:{number}: {line}"
-        for name in listed.stdout.splitlines()
-        for number, line in enumerate((REPO_ROOT / name).read_text(errors="ignore").splitlines(), 1)
-        if "hhs" in HOSTNAME.sub("", line).lower()
+        for name, number, line in tracked_lines()
+        if name != own and not name.startswith(HISTORY) and OLD_HOSTNAMES.search(line)
     ]
     assert left == []
 
