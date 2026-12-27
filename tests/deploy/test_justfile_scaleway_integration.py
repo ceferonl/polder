@@ -15,6 +15,8 @@ from tests.deploy.test_justfile_azure_integration import (
     ACCOUNTS,
     CHART_INSTALL,
     CLIENT_SECRET,
+    FORWARD,
+    FORWARD_ENDED,
     GATEWAY_URL,
     ROLE_JOB_APPLY,
     SECRETS_CHECK,
@@ -44,6 +46,7 @@ pytestmark = pytest.mark.skipif(not (shutil.which("just") and shutil.which("jq")
 
 UP = "scaleway-integration-up"
 TESTSET = "scaleway-testset"
+RECORD = "demo-record-scaleway"
 DOMAIN = "192-0-2-20.sslip.example"
 FULL_APPLY = "scaleway apply -input=false -auto-approve switch="
 INIT = "init -input=false -reconfigure -backend-config="
@@ -320,6 +323,30 @@ def test_scaleway_testset_refuses_a_profile(sandbox: Sandbox) -> None:
     assert result.returncode == 2
     assert "unknown profile 'pad-a', use lakehouse or integratie" in result.stderr
     assert sandbox.calls() == []
+
+
+@pytest.mark.parametrize("recorder_exit", [0, 3], ids=["filmed", "failed"])
+def test_record_closes_the_forward(sandbox: Sandbox, recorder_exit: int) -> None:
+    """The recorder runs with the forward open, and the recipe closes it after a failure too."""
+    write_stub(
+        sandbox.root / "bin" / "uv",
+        f"""echo "uv $* gateway=${{SRDP_TESTSET_GATEWAY_URL-unset}}" >> "$STUB_LOG"
+case "$*" in *record_scaleway.py*) exit {recorder_exit};; esac""",
+    )
+    result = sandbox.run(RECORD, "platform")
+    assert result.returncode == recorder_exit, result.stderr
+    calls = sandbox.calls()
+    recorder = next(i for i, call in enumerate(calls) if "record_scaleway.py platform " in call)
+    assert calls[recorder].endswith(f"gateway={GATEWAY_URL}")
+    assert first_index(calls, FORWARD) < recorder < first_index(calls, FORWARD_ENDED)
+
+
+def test_record_stops_without_a_forward(sandbox: Sandbox) -> None:
+    """A refused forward stops the recipe before the recorder starts."""
+    result = sandbox.run(RECORD, "platform", STUB_FORWARD_REFUSED="yes")
+    assert result.returncode == 1
+    assert "the forward to the gateway failed" in result.stderr
+    assert not [call for call in sandbox.calls() if "record_scaleway.py" in call]
 
 
 @pytest.mark.parametrize(("env", "kept"), [({}, False), ({"STUB_TOFU_FAILS": "scaleway destroy"}, True)])

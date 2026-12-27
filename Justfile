@@ -627,7 +627,7 @@ demo-record-scaleway stage retake="":
 	forward_log="$(mktemp)"
 	kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 > "$forward_log" 2>&1 &
 	forward=$!
-	trap 'kill "$forward" 2>/dev/null || true; rm -f "$forward_log"' EXIT
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true; rm -f "$forward_log"' EXIT
 	waited=0
 	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
 		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
