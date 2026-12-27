@@ -33,7 +33,7 @@ INSTALL_SCENES: tuple[PlatformScene, ...] = (
         key="title",
         texts=(
             "Dit is een nieuwe installatie van het dataplatform bij OVHcloud.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(

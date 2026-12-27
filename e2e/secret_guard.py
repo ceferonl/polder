@@ -15,7 +15,7 @@ MIN_KNOWN_LENGTH = 8
 ALLOWED_HOST_PREFIXES = ("dagster", "duckdb", "marquez")
 # Grafana has no host of its own. It serves under this path of the base domain.
 GRAFANA_SEGMENT = "grafana"
-ALLOWED_MEDIA_TAGS = frozenset({"encoder", "duration"})
+ALLOWED_MEDIA_TAGS = frozenset({"encoder", "duration", "language"})
 SECRET_KEY_PATTERN = re.compile(r"PASSWORD|SECRET|TOKEN|MASTERKEY|_KEY$|PAT$")
 QUERY_PARAMETERS = ("code", "state", "token", "access_token", "id_token")
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (

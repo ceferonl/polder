@@ -4,6 +4,8 @@
 # so `https://*.srdp.localhost` works in the browser with no port suffix and
 # no port-forward. The Docker Compose stack (deploy/docker/docker-compose.yml)
 # publishes the same host ports, so run one stack at a time.
+# Exception: on Linux with rootless Podman the recipes use rootless-podman/kind-config.yaml, on 127.0.0.2.
+# A Compose stack that listens only on 127.0.0.1 can then keep running.
 # Runs as plain containers on the existing Docker daemon, no separate VM,
 # avoids the resource contention a VM-hosted control plane (e.g. Colima's
 # k3s) can hit under load from image builds running at the same time.

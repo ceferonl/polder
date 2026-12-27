@@ -117,7 +117,12 @@ cd srdp
 
 ### 2) Reach the cluster
 
-The chart uses `*.srdp.localhost` by default. On the local `kind` cluster this repo is set up for, Traefik's ports are mapped to host ports 80 and 443 (see `deploy/kubernetes/kind-config.yaml`), so the URLs have no port suffix. Docker Compose publishes the same ports, so run either the Compose stack or the kind cluster, not both. On any other cluster, point these hostnames at whatever IP you use to reach Traefik: a LoadBalancer's external IP once it's up, or a port-forward's `127.0.0.1` if it isn't reachable directly (see `docs/07-troubleshooting.md`).
+The chart uses `*.srdp.localhost` by default. On the local `kind` cluster this repo is set up for, Traefik's ports are mapped to host ports 80 and 443 (see `deploy/kubernetes/kind-config.yaml`), so the URLs have no port suffix. Docker Compose publishes the same ports, so run either the Compose stack or the kind cluster, not both.
+The exception is rootless Podman on Linux, where the kind cluster listens on `127.0.0.2`.
+A Compose stack that listens only on `127.0.0.1` can then keep running.
+A build for kind moves the `:dev` image tags that the Compose stack also uses.
+See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
+On any other cluster, point these hostnames at whatever IP you use to reach Traefik: a LoadBalancer's external IP once it's up, or a port-forward's `127.0.0.1` if it isn't reachable directly (see `docs/07-troubleshooting.md`).
 
 ### 3) Install the local CA, create the kind cluster, and generate TLS certificates
 
@@ -130,6 +135,10 @@ just local-tls   # trusts mkcert's local CA, creates the kind cluster (if needed
 `just local-deploy` also runs it, so a new cluster always gets the certificate.
 
 `just local-tls` depends on `kind-up`, so it creates the `srdp` kind cluster on first run and points `kubectl` at it; on later runs it just reuses the existing cluster. `kind` runs as plain containers on whatever Docker daemon you already have (Colima, OrbStack, native Docker Engine on Linux, your own preference, this repo doesn't assume one), no separate VM for Kubernetes itself.
+Rootless Podman also works on Linux.
+The host must then let users bind ports from 80.
+The user socket `podman.socket` must also be on.
+See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
 
 ### 4) Build local container images
 
@@ -138,6 +147,9 @@ The Helm chart references the application images that the `kind-load-images` rec
 ```bash
 just kind-load-images
 ```
+
+On Linux with rootless Podman, this build moves the `:dev` image tags that a Compose stack on the same host also uses.
+See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) before you build.
 
 ### 5) Secrets and local values
 
@@ -209,16 +221,20 @@ Compose replaces an empty `PLATFORM_NAME` with `Dataplatform`.
 OAuth2-Proxy needs an OIDC application in Zitadel.
 A `just` recipe creates it with an admin token that Zitadel makes on its first start.
 It also adds a redirect URI for every host behind the login, and gives OAuth2-Proxy the client ID and secret.
+It creates the role `platform-admin`, gives it to the first administrator, and gives the API the project ID for the role check.
+Before this step, Dagster and the SQL console refuse every user.
 A rerun changes nothing when the application is up to date.
 
 - **Docker Compose**: run `just docker-oidc` after the stack is up.
-  It saves the client in `deploy/docker/.env` and recreates OAuth2-Proxy.
+  It saves the client and the project ID in `deploy/docker/.env`, and recreates OAuth2-Proxy and the API.
 - **Kubernetes**: `just local-deploy` runs `just local-oidc` as its last step.
   It saves the client in the `srdp-oauth2-proxy` Secret and restarts OAuth2-Proxy.
 
 ### Sign in
 
 Open `https://srdp.localhost` and sign in as the first-instance admin.
+On Linux with rootless Podman, a browser does not reach the kind cluster.
+See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) before you enter a password.
 Zitadel derives the default admin login name from the configured `ExternalDomain`, so for the local stack it is:
 
 - Login name: `zitadel-admin@zitadel.auth.srdp.localhost`

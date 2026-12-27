@@ -93,9 +93,16 @@ def idp_calls() -> list[tuple[object, ...]]:
 
 
 @pytest.fixture
+def access_calls() -> list[str]:
+    """The domains for which main set the admin role."""
+    return []
+
+
+@pytest.fixture
 def edges(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    access_calls: list[str],
     demo_calls: list[tuple[object, ...]],
     idp_calls: list[tuple[object, ...]],
 ) -> None:
@@ -117,6 +124,7 @@ def edges(
         return SETUP
 
     monkeypatch.setattr(padc_oidc, "ensure_demo_project", fake_demo_project)
+    monkeypatch.setattr(padc_oidc, "provision_access", lambda _api, domain: access_calls.append(domain))
     monkeypatch.setattr(padc_oidc, "ensure_entra_idp", lambda *a: idp_calls.append(a))
     monkeypatch.setattr(padc_oidc, "zitadel_admin_api", lambda domain, token: ("admin", domain, token))
 
@@ -132,6 +140,13 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, store: FakeStore, result: tuple[s
     monkeypatch.setattr(padc_oidc, "OkmsClient", lambda *_a: store)
     padc_oidc.main(["srdp", "dev.example", "dev"])
     return seen
+
+
+def test_main_sets_the_admin_role(edges: None, monkeypatch: pytest.MonkeyPatch, access_calls: list[str]) -> None:
+    """Pad C gets the role platform-admin and its first administrator."""
+    store = FakeStore({OIDC_PATH: {"client-id": "keep", "client-secret": "s"}, ENTRA_PATH: dict(ENTRA)})
+    _run_main(monkeypatch, store, None)
+    assert access_calls == ["dev.example"]
 
 
 def test_main_keeps_valid_client(

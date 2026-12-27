@@ -1,11 +1,16 @@
 # Zitadel: rollen in het access token en Entra als IdP
 
 De OEAPI-API leest de rollen van een aanroeper uit het access token van Zitadel.
-SRDP zet de rolinstellingen niet zelf, want `_ensure_app` in `src/srdp/setup/local_secrets.py` maakt de app zonder role assertion.
+De rolcontrole van de catalogus-API, Dagster, de SQL-console en het HR-dashboard leest hetzelfde token.
+`just docker-oidc`, `just local-oidc` en `just padc-oidc <env>` zetten de rolinstellingen en maken de rol `platform-admin`.
+De rol `hr-reader` komt van de recepten hieronder.
 Deze pagina geeft de scopes en de claim die de API valideert, en de console-stappen als uitleg.
 Daarna volgt Entra ID als upstream-IdP van Zitadel.
 
 Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1` en SRDP `0.4.0-rc.2`, op een bestaand project `srdp`.
+
+Op 27 december 2026 is gemeten dat het token van oauth2-proxy ook zonder extra scopes het project-id in `aud` en de rollen bevat.
+Dat was een nieuwe, losse Zitadel `v4.11.1` met oauth2-proxy `v7.13.0`, ingericht met de code van `just docker-oidc`.
 
 ## Automatisch instellen
 

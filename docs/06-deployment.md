@@ -347,6 +347,9 @@ You can also do the step by hand in the console:
    After step E, it lists every host, so compare it with the redirect URIs.
 4. Put the client ID and the secret in the `srdp-oauth2-proxy` Secret, as the keys `client-id` and `client-secret`.
 5. Restart OAuth2-Proxy with `kubectl rollout restart deployment/srdp-oauth2-proxy -n srdp`.
+6. Do the steps of [Project en app instellen](reference/zitadel-entra.md#project-en-app-instellen), and also add the role `platform-admin`.
+7. Give the role to an administrator, as [Give an administrator access](security.md#give-an-administrator-access) describes.
+8. Create the ConfigMap `srdp-oeapi` in the namespace `srdp`, with the project ID as the key `project-id`.
 
 ### E. Final deploy with all apps enabled
 
@@ -1205,7 +1208,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.14`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.15`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2172,9 +2175,9 @@ Without them, the provider gives a 404 `Service not found`.
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.14`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.15`, which has the monitoring and the alerts.
 
-This state was measured on 2026-12-25, before the pin moved to `0.1.0-rc.13` and then to `0.1.0-rc.14`.
+This state was measured on 2026-12-25, when dev pinned an older chart.
 
 - Both clusters ran Kubernetes v1.35.11.
 - Dev ran `srdp-chart` `0.1.0-rc.12`, and `integration-dev` ran `integration-chart` `0.1.0-rc.9`.
@@ -2359,7 +2362,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.14`, which reads this value.
+Dev pins chart `0.1.0-rc.15`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -2611,7 +2614,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.14`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.15`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -2963,6 +2966,31 @@ It writes the service accounts to `~/.config/platform/zitadel-service-accounts-k
 
 An image cannot set both `platform: true` and `project: true`.
 The chart fails the render when it does.
+
+### Upgrade to the role check
+
+Follow these steps once, when an installation upgrades to the first release with the role `platform-admin`.
+From that release, Dagster, the SQL console and the table previews of the API need that role.
+The HR dashboard needs `hr-reader` or `platform-admin`.
+
+1. Create the role before the upgrade, with the code of the new release.
+   Run `just docker-oidc` on Compose, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
+   On the other clusters, run `just prod-demo-accounts`.
+   On Compose with `docker-compose.prod.yml`, Zitadel writes no admin token, so do these steps by hand:
+   1. Do the steps of [Project en app instellen](reference/zitadel-entra.md#project-en-app-instellen), and also add the role `platform-admin`.
+   2. Write the ID of the project `srdp` as `SRDP_PROJECT_ID` in `deploy/docker/.env`.
+2. Give the role to each administrator, as [Give an administrator access](security.md#give-an-administrator-access) describes.
+3. Check on Kubernetes that the ConfigMap `srdp-oeapi` exists in the namespace `srdp`.
+   Run `just prod-demo-accounts` when it does not exist.
+4. Upgrade the installation.
+5. Ask each user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
+
+An old session has a token without the role, so step 5 is necessary.
+Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
+
+On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
+These middlewares exist from chart `0.1.0-rc.15`, and a route that names a missing middleware does not work.
+To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
 ### Upgrade to the new Dagster names
 
@@ -3767,6 +3795,8 @@ Look at the part `before` before you run `just restore-test-lose`:
 
 The part `after` joins both parts into one video.
 The video is `~/.local/share/platform/opname/<time>/hersteltest-platform.webm`, with its subtitles in `hersteltest-platform.srt`.
+The player page `hersteltest-platform.html` in the same directory plays the video with the subtitles on.
+Keep the `.webm` next to the page.
 The recipe logs the path of the video.
 
 You cannot film the part `before` after `just restore-test-lose` starts.

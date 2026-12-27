@@ -41,6 +41,9 @@ prod_traefik_only_args := "--set zitadel.enabled=false --set zitadel-db.enabled=
 # Traefik, the hub page and the auth stack (Zitadel, its database, OAuth2-Proxy).
 prod_auth_only_args := "--set zitadel.enabled=true --set oauth2-proxy.enabled=true " + prod_apps_off
 kubeconfig := justfile_directory() + "/deploy/opentofu/ovhcloud/kubeconfig.yaml"
+# Prefix of every recipe line that reaches the kind cluster. On rootless Podman it selects the docker shim,
+# kind config and kubeconfig. On any other host it only sets SRDP_KIND_CONFIG.
+_kind_env := ". deploy/kubernetes/rootless-podman/env.sh"
 
 default: help
 
@@ -52,10 +55,10 @@ help:
 
 # Build the project images (hr, srdp-oeapi-api, srdp-hr-dashboard), tagged dev, and load them into kind
 kind-load-project-images: kind-up
-	docker build -t {{project_registry}}/hr:dev -f projects/hr/Dockerfile .
-	docker build -t {{project_registry}}/srdp-oeapi-api:dev -f projects/oeapi/Dockerfile .
-	docker build -t {{project_registry}}/srdp-hr-dashboard:dev -f projects/hr/report/Dockerfile .
-	kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/srdp-oeapi-api:dev {{project_registry}}/srdp-hr-dashboard:dev --name srdp
+	{{_kind_env}} && docker build -t {{project_registry}}/hr:dev -f projects/hr/Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/srdp-oeapi-api:dev -f projects/oeapi/Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/srdp-hr-dashboard:dev -f projects/hr/report/Dockerfile .
+	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/srdp-oeapi-api:dev {{project_registry}}/srdp-hr-dashboard:dev --name srdp
 
 # Trust mkcert's local CA (no-op once done), generate TLS certs for the local Docker Compose stack
 # and render the Zitadel scrape job of the monitoring profile, which checks that certificate
@@ -68,12 +71,12 @@ docker-tls:
 
 # Create (or reuse) the local kind cluster
 kind-up:
-	kind get clusters 2>/dev/null | grep -qx srdp || kind create cluster --config deploy/kubernetes/kind-config.yaml
-	kubectl config use-context kind-srdp
+	{{_kind_env}} && kind get clusters 2>/dev/null | grep -qx srdp || kind create cluster --config "$SRDP_KIND_CONFIG"
+	{{_kind_env}} && kubectl config use-context kind-srdp
 
 # Delete the local kind cluster
 kind-down:
-	kind delete cluster --name srdp
+	{{_kind_env}} && kind delete cluster --name srdp
 
 # Log in to dhi.io, the Docker Hardened Images registry. Building the SRDP images from source needs it.
 dhi-login:
@@ -81,15 +84,15 @@ dhi-login:
 
 # Build all images, tagged dev, and load them into kind
 kind-load-images: kind-up
-	docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
-	docker build -t {{platform_registry}}/dagster-webserver:dev -f deploy/docker/dagster-webserver.Dockerfile .
-	docker build -t {{platform_registry}}/duckdb-ui:dev --build-arg DUCKDB_EXTENSIONS="${DUCKDB_EXTENSIONS:-}" -f services/duckdb-ui/Dockerfile .
-	docker build -t {{project_registry}}/platform-hub:dev -f services/hub/Dockerfile .
-	docker build -t {{registry}}/marimo:dev -f projects/cbs-example/notebooks/Dockerfile .
-	docker build -t {{registry}}/cbs-example:dev -f projects/cbs-example/Dockerfile .
-	docker build -t {{registry}}/srdp-api:dev -f projects/cbs-example/api/Dockerfile .
-	docker build -t {{registry}}/streamlit:dev -f projects/cbs-example/streamlit/Dockerfile .
-	kind load docker-image \
+	{{_kind_env}} && docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
+	{{_kind_env}} && docker build -t {{platform_registry}}/dagster-webserver:dev -f deploy/docker/dagster-webserver.Dockerfile .
+	{{_kind_env}} && docker build -t {{platform_registry}}/duckdb-ui:dev --build-arg DUCKDB_EXTENSIONS="${DUCKDB_EXTENSIONS:-}" -f services/duckdb-ui/Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/platform-hub:dev -f services/hub/Dockerfile .
+	{{_kind_env}} && docker build -t {{registry}}/marimo:dev -f projects/cbs-example/notebooks/Dockerfile .
+	{{_kind_env}} && docker build -t {{registry}}/cbs-example:dev -f projects/cbs-example/Dockerfile .
+	{{_kind_env}} && docker build -t {{registry}}/srdp-api:dev -f projects/cbs-example/api/Dockerfile .
+	{{_kind_env}} && docker build -t {{registry}}/streamlit:dev -f projects/cbs-example/streamlit/Dockerfile .
+	{{_kind_env}} && kind load docker-image \
 		{{project_registry}}/srdp-platform-setup:dev \
 		{{platform_registry}}/dagster-webserver:dev \
 		{{platform_registry}}/duckdb-ui:dev \
@@ -105,8 +108,8 @@ local-tls: kind-up
 	mkcert -install
 	mkdir -p deploy/kubernetes/certs
 	mkcert -cert-file deploy/kubernetes/certs/selfsigned.crt -key-file deploy/kubernetes/certs/selfsigned.key {{domain_hosts}}
-	kubectl create namespace {{namespace}} --dry-run=client -o yaml | kubectl apply -f -
-	kubectl create secret tls custom-ingress-cert --namespace {{namespace}} --key deploy/kubernetes/certs/selfsigned.key --cert deploy/kubernetes/certs/selfsigned.crt --dry-run=client -o yaml | kubectl apply -f -
+	{{_kind_env}} && kubectl create namespace {{namespace}} --dry-run=client -o yaml | kubectl apply -f -
+	{{_kind_env}} && kubectl create secret tls custom-ingress-cert --namespace {{namespace}} --key deploy/kubernetes/certs/selfsigned.key --cert deploy/kubernetes/certs/selfsigned.crt --dry-run=client -o yaml | kubectl apply -f -
 
 # Attempts of `helm dependency build` in chart-deps, and the seconds before the
 # next attempt, times the attempt number. Docker Hub can refuse an anonymous pull
@@ -149,19 +152,22 @@ openmetadata-charts:
 
 # Generate the credentials of the kind stack as Secrets, once. Existing values stay.
 local-secrets: kind-up
-	kubectl create namespace {{namespace}} --dry-run=client -o yaml | kubectl apply -f -
-	uv run --no-project python src/srdp/setup/local_secrets.py kind {{namespace}}
+	{{_kind_env}} && kubectl create namespace {{namespace}} --dry-run=client -o yaml | kubectl apply -f -
+	{{_kind_env}} && uv run --no-project python src/srdp/setup/local_secrets.py kind {{namespace}}
 
 # Create or update the oauth2-proxy app in the kind Zitadel and store its client. srdp-setup takes this over in #60.
 local-oidc:
-	kubectl config use-context kind-srdp
-	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-kind {{namespace}} '{{domain}}'
+	{{_kind_env}} && kubectl config use-context kind-srdp
+	{{_kind_env}} && SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-kind {{namespace}} '{{domain}}'
+
+# Give the API the mkcert CA in a ConfigMap, because it reads the keys of auth.<domain> for the role check.
+_local-api-ca: local-secrets
+	{{_kind_env}} && kubectl create configmap srdp-oeapi-ca --namespace {{namespace}} --from-file=ca.pem="$(mkcert -CAROOT)/rootCA.pem" --dry-run=client -o yaml | kubectl apply -f -
 
 # Give the API the mkcert CA, then set the demo project, roles and service accounts in the kind Zitadel and the project ID ConfigMap
-local-demo-accounts secrets_dir="~/.config/platform":
-	kubectl config use-context kind-srdp
-	kubectl create configmap srdp-oeapi-ca --namespace {{namespace}} --from-file=ca.pem="$(mkcert -CAROOT)/rootCA.pem" --dry-run=client -o yaml | kubectl apply -f -
-	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py demo-accounts-kind {{namespace}} '{{domain}}' '{{secrets_dir}}'
+local-demo-accounts secrets_dir="~/.config/platform": _local-api-ca
+	{{_kind_env}} && kubectl config use-context kind-srdp
+	{{_kind_env}} && SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py demo-accounts-kind {{namespace}} '{{domain}}' '{{secrets_dir}}'
 
 # Deploy the full stack plus the platform and HR layers (OEAPI, HR source, code location hr, HR dashboard) to local kind
 local-deploy-platform: kind-load-project-images
@@ -170,32 +176,32 @@ local-deploy-platform: kind-load-project-images
 
 # Print the generated password of the Zitadel admin in the kind stack
 local-admin-password:
-	@kubectl config use-context kind-srdp >/dev/null
-	@kubectl get secret srdp-zitadel --namespace {{namespace}} --output jsonpath='{.data.admin-password}' | base64 -d; echo
+	@{{_kind_env}} && kubectl config use-context kind-srdp >/dev/null
+	@{{_kind_env}} && kubectl get secret srdp-zitadel --namespace {{namespace}} --output jsonpath='{.data.admin-password}' | base64 -d; echo
 
 # Apply the CRDs of the subcharts, because helm upgrade never changes a CRD that exists.
 _traefik-crds chart='deploy/kubernetes/srdp-chart':
 	helm show crds {{quote(chart)}} | kubectl apply --server-side --force-conflicts -f -
 
 # Deploy the full stack to local kind via Helm (extra args go to helm, e.g. -f srdp-chart/values-local-s3.yaml)
-local-deploy *args: kind-load-images chart-deps local-tls local-secrets
-	just _traefik-crds
-	cd deploy/kubernetes && helm upgrade --install srdp srdp-chart --namespace {{namespace}} --create-namespace -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{args}}
+local-deploy *args: kind-load-images chart-deps local-tls local-secrets _local-api-ca
+	{{_kind_env}} && just _traefik-crds
+	{{_kind_env}} && cd deploy/kubernetes && helm upgrade --install srdp srdp-chart --namespace {{namespace}} --create-namespace -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{args}}
 	@echo "Reading Traefik's assigned ClusterIP to wire it into oauth2-proxy's hostAliases..."
-	@TRAEFIK_IP=$(kubectl get svc srdp-traefik -n {{namespace}} -o jsonpath='{.spec.clusterIP}'); \
+	@{{_kind_env}} && TRAEFIK_IP=$(kubectl get svc srdp-traefik -n {{namespace}} -o jsonpath='{.spec.clusterIP}'); \
 	echo "Traefik ClusterIP: $TRAEFIK_IP"; \
 	cd deploy/kubernetes && helm upgrade srdp srdp-chart --namespace {{namespace}} -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{args}} --set-string "oauth2-proxy.hostAliases[0].ip=$TRAEFIK_IP"
 	just local-oidc
 
 # Uninstall the local Helm release and its PVCs
 local-delete:
-	kubectl config use-context kind-srdp
-	helm uninstall srdp -n {{namespace}} || true
+	{{_kind_env}} && kubectl config use-context kind-srdp
+	{{_kind_env}} && helm uninstall srdp -n {{namespace}} || true
 	# Dagster run Jobs are created by the run launcher, not by Helm, and their
 	# pods keep the ducklake-data PVC in Terminating until they are gone. The
 	# srdp-setup hook Job also outlives helm uninstall (no hook-succeeded).
-	kubectl delete jobs --all -n {{namespace}} || true
-	kubectl delete pvc --all -n {{namespace}} || true
+	{{_kind_env}} && kubectl delete jobs --all -n {{namespace}} || true
+	{{_kind_env}} && kubectl delete pvc --all -n {{namespace}} || true
 
 # Generate the empty credentials in deploy/docker/.env, once. Values you set stay.
 docker-secrets:
@@ -213,10 +219,26 @@ docker-up-release version *args: docker-tls docker-secrets
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose pull
 	cd deploy/docker && SRDP_UID=$(id -u) SRDP_GID=$(id -g) SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose up {{args}}
 
-# Create or update the oauth2-proxy app in the Compose Zitadel and recreate oauth2-proxy. srdp-setup takes this over in #60.
-docker-oidc:
+# Create or update the oauth2-proxy app and the role platform-admin in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
+docker-oidc: && _api-restart
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-compose deploy/docker/.env '{{domain}}'
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose up -d --no-deps oauth2-proxy
+
+# Give a running API the project ID of .env, which its role check needs. The files and the image tag come from the running stack.
+_api-restart:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	id=$(docker ps -aq --filter label=com.docker.compose.project=srdp --filter label=com.docker.compose.service=api)
+	if [ -z "$id" ]; then echo "The API does not run, so nothing restarts."; exit 0; fi
+	want=$(sed -n 's/^SRDP_PROJECT_ID=//p' deploy/docker/.env)
+	have=$(docker inspect --format '{{{{range .Config.Env}}{{{{println .}}{{{{end}}' "$id" | sed -n 's/^OEAPI_PROJECT_ID=//p')
+	if [ "$want" = "$have" ]; then echo "The API already has the project ID."; exit 0; fi
+	files=$(docker inspect --format '{{{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")
+	image=$(docker inspect --format '{{{{.Config.Image}}' "$id")
+	export COMPOSE_FILE="${COMPOSE_FILE:-${files//,/:}}" SRDP_VERSION="${image##*:}" SRDP_REGISTRY='{{registry}}'
+	export SRDP_UID="$(id -u)" SRDP_GID="$(id -g)" SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}'
+	cd deploy/docker
+	docker compose up -d --no-deps --no-build api
 
 # Create the project and the service accounts of Lakekeeper in the Compose Zitadel and store them in .env.
 # When Lakekeeper runs, start srdp-setup, Lakekeeper, lakekeeper-init and the clients of the lake again with them.
@@ -476,7 +498,7 @@ testset domain profile target="compose" ca="":
 	  fi
 	fi
 
-# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through demo-host-run.
+# Create the Zitadel user demo-viewer for demo-record, with platform-admin and without admin rights in Zitadel. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv keeps the system trust store for PyPI.
 demo-record-viewer:
 	PYTHONPATH=projects/hr/src:e2e uv run env SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" SRDP_DOMAIN='{{domain}}' python e2e/record_viewer.py
@@ -4464,7 +4486,7 @@ restore-test-restore mode="full":
 restore-test-check:
 	PYTHONPATH=src uv run --extra ducklake --extra platform --with boto3==1.43.117 python spikes/restore-test/run.py check
 
-# Recovery test (#383): film the test. Run it with part=before after restore-test-backup, and with part=after after restore-test-check. The second call joins both parts into ~/.local/share/platform/opname/<time>/hersteltest-platform.webm with its .srt. Do both before restore-test-down.
+# Recovery test (#383): film the test. Run it with part=before after restore-test-backup, and with part=after after restore-test-check. The second call joins both parts into ~/.local/share/platform/opname/<time>/hersteltest-platform.webm with its .srt and player page .html. Do both before restore-test-down.
 restore-test-film part:
 	PYTHONPATH=src uv run --extra ducklake --extra platform --with boto3==1.43.117 python spikes/restore-test/run.py film {{quote(part)}}
 
@@ -5157,7 +5179,7 @@ prod-demo-accounts secrets_dir="~/.config/platform/ovhcloud":
 	domain="$(helm get values srdp --namespace {{namespace}} -o json | jq -r .global.domain)"
 	uv run --no-project python src/srdp/setup/local_secrets.py demo-accounts-kind {{namespace}} "$domain" "$dir"
 
-# Create the Zitadel user demo-viewer for demo-record-install on the OVHcloud cluster, without admin rights
+# Create the Zitadel user demo-viewer for demo-record-install on the OVHcloud cluster, with platform-admin and without admin rights in Zitadel
 prod-demo-viewer secrets_dir="~/.config/platform/ovhcloud":
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -5236,7 +5258,7 @@ prod-uninstall:
 # ─── Scaleway lakehouse testrun (#349) ────────────────────────────────────────
 
 # Platform release of the Scaleway testrun, the same version as deploy/gitops/srdp/base/helmchart.yaml.
-scaleway_platform_version := "0.1.0-rc.14"
+scaleway_platform_version := "0.1.0-rc.15"
 
 # Shell prelude of the Scaleway recipes: drop ambient credentials, read scaleway.secrets, set the paths, define the shared checks and state functions.
 _scaleway_prelude := '''
@@ -5907,7 +5929,7 @@ azure_layers := "values.yaml values-prod.example.yaml values-platform.yaml value
 # Chart version of External Secrets Operator, the same pin as deploy/gitops/platform/base/helmrelease.yaml.
 azure_eso_version := "2.15.0"
 # Platform release that publishes the project images of the Azure testrun, see platform-release.yml.
-azure_platform_version := "0.1.0-rc.14"
+azure_platform_version := "0.1.0-rc.15"
 
 # Shell prelude of the Azure recipes: umask 077, the paths in ~/.config/platform, and exit 2 when a setting is missing.
 _azure_prelude := '''

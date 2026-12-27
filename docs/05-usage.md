@@ -35,6 +35,11 @@ The Traefik dashboard at `http://localhost:8080` shows all routers and services,
 
 The same addresses as Docker Compose, for example `https://dagster.srdp.localhost`.
 Stop the Compose stack first, because both use host ports 80 and 443.
+The exception is rootless Podman on Linux, where the kind cluster listens on `127.0.0.2`.
+A Compose stack that listens only on `127.0.0.1` can then keep running.
+A browser then reaches that Compose stack and not the kind cluster.
+Your own `kubectl` and `helm` commands need the kubeconfig `~/.kube/srdp-kind.yaml`.
+See [kind on rootless Podman](07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman).
 On another cluster, use the domain from `global.domain` in your values.
 
 ### Check the release

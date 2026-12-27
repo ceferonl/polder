@@ -26,7 +26,10 @@ Zorg dat deze programma's op de machine staan.
 
 Het profiel `integratie` vraagt in `azure_platform_version` een release met #516.
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
-De huidige waarde `0.1.0-rc.14` voldoet daaraan.
+De chart vraagt sinds #643 `0.1.0-rc.15` of nieuwer, omdat Traefik de rolcontrole van de API gebruikt.
+De huidige waarde `0.1.0-rc.15` voldoet aan beide.
+De live run van 27 december 2026 gebruikte `0.1.0-rc.14`, met een chart van vóór #643.
+`0.1.0-rc.15` is nog niet live op Azure getest.
 
 ### Instellingen
 
@@ -96,8 +99,8 @@ De login met Entra staat in [Inloggen via Entra ID aanzetten](#inloggen-via-entr
 Deze stappen gelden voor een volgende testrun op Azure.
 De login via Entra ID is nog niet live op Azure getest.
 
-Na deze stappen kan elk account van de Entra-tenant alle apps achter de login openen, zoals Dagster en de SQL-console.
-De rol `hr-reader` beschermt alleen de OEAPI-routes.
+Na deze stappen kan elk account van de Entra-tenant de apps openen die alleen de login vragen.
+Dagster en de SQL-console vragen de rol `platform-admin`, en het HR-dashboard vraagt `hr-reader` of `platform-admin`.
 Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe.
 [Who Can Sign In](../security.md#who-can-sign-in) beschrijft wie er kan inloggen.
 
@@ -142,7 +145,7 @@ Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe
 
 ## Integratielaag toevoegen
 
-De integratielaag vraagt platformversie `0.1.0-rc.9` of nieuwer.
+De integratielaag vraagt platformversie `0.1.0-rc.9` of nieuwer, en de huidige chart vraagt [`0.1.0-rc.15`](#platformversie-voor-het-profiel-integratie).
 Het testprofiel `integratie` vraagt een [release met #516](#platformversie-voor-het-profiel-integratie).
 Is de omgeving gebouwd met platformversie `0.1.0-rc.7`, draai dan eerst `just azure-up` opnieuw.
 In `0.1.0-rc.7` ontbreken de images van de integratielaag en het seed-commando `cdc-publication`.

@@ -6,6 +6,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from full_plan import (
+    FULL_OVERVIEW,
     FULL_SCENES,
     PANELS,
     check_any_delivery,
@@ -19,6 +20,7 @@ from full_plan import (
     replay_lines,
     with_seconds,
 )
+from overview import overview_page
 from recording_plan import SEGMENT_TAIL_SECONDS, RecordingCheckError
 from secret_guard import private_findings
 from subtitles import cue_seconds, hold_seconds, wrap_cue
@@ -28,6 +30,16 @@ RUN_ID = "11111111-2222-3333-4444-555555555555"
 OLD_RUN_ID = "99999999-2222-3333-4444-555555555555"
 FILE = f"hr-medewerkers-{RUN_ID}.csv"
 LONGEST_WAIT = 999
+SCENES = {scene.key: scene for scene in FULL_SCENES}
+PART_MARKS = {
+    "part-start": ({"gold"}, ""),
+    "part-source": ({"source", "log"}, ""),
+    "part-layers": ({"bronze", "silver", "gold"}, ""),
+    "part-api": ({"api"}, ""),
+    "part-failure": ({"file"}, "file"),
+    "part-recovery": ({"file"}, ""),
+    "part-monitoring": ({"file"}, ""),
+}
 MAX_FULL_SECONDS = 330
 CSV = (
     "person_id,employee_number,given_name,surname_prefix,surname,display_name,fte\n"
@@ -65,8 +77,56 @@ def test_scenes_follow_the_demo_script() -> None:
     keys = [scene.key for scene in FULL_SCENES]
 
     assert keys == [
-        "title", "DP-1", "DP-2", "DP-3", "DP-4", "GW-3", "SB-1", "SB-3", "SB-4", "ML-1", "ML-2", "closing",
+        "title", "overview", "lineage",
+        "part-start", "DP-1",
+        "part-source", "DP-2",
+        "part-layers", "DP-3", "SB-1", "DP-4",
+        "part-api", "GW-3",
+        "part-failure", "SB-3",
+        "part-recovery", "SB-4",
+        "part-monitoring", "ML-2",
+        "closing",
     ]  # fmt: skip
+
+
+def test_overview_precedes_the_parts() -> None:
+    """The diagram comes before every scene without a diagram, except the title."""
+    keys = [scene.key for scene in FULL_SCENES]
+    without_diagram = [scene.key for scene in FULL_SCENES if scene.moment is None]
+
+    assert without_diagram[0] == "title"
+    assert keys.index("overview") < min(keys.index(key) for key in without_diagram[1:])
+
+
+def test_each_part_marks_its_position() -> None:
+    """The page of each part marks the boxes of that part and no others."""
+    marks = {
+        scene.key: (set(scene.moment.active), scene.moment.fault)
+        for scene in FULL_SCENES
+        if scene.key.startswith("part-") and scene.moment
+    }
+
+    assert marks == PART_MARKS
+
+
+@pytest.mark.parametrize("key", PART_MARKS)
+def test_diagram_has_each_marked_part(key: str) -> None:
+    """The diagram shows every marked box of the part."""
+    moment = SCENES[key].moment
+
+    assert moment is not None
+    assert overview_page(FULL_OVERVIEW, moment).count('class="part active') == len(moment.active)
+
+
+def test_failure_is_announced() -> None:
+    """The page directly before the failed delivery warns and marks the receiver."""
+    keys = [scene.key for scene in FULL_SCENES]
+    announcement = FULL_SCENES[keys.index("SB-3") - 1]
+
+    assert announcement.key == "part-failure"
+    assert announcement.moment is not None
+    assert "met opzet" in announcement.moment.warning
+    assert announcement.moment.fault == "file"
 
 
 @pytest.mark.parametrize("scene", FULL_SCENES, ids=lambda scene: scene.key)

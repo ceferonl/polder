@@ -48,7 +48,7 @@ FAULT_STARTS = {
 FAULT_END = re.compile(rf"^{MOMENT} pod (\S+) Ready after (\d+) s$", re.MULTILINE)
 
 KAFKA_TEXT = "Kafka is een doorgeefluik voor berichten tussen programma's."
-SYNTHETIC_TEXT = "Alle gegevens in deze video zijn verzonnen."
+SYNTHETIC_TEXT = "Alle gegevens in deze video zijn fictief."
 ALL_READY_TEXT = "Ready betekent dat een broker klaar is. Dat geldt voor alle drie."
 NOT_READY_TEXT = "In de tabel is broker {broker} niet klaar voor gebruik: Not ready."
 BACK_TEXTS = (

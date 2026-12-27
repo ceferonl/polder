@@ -1,5 +1,6 @@
-"""Subtitle timing, line wrapping, SubRip text and limits table of the demo video."""
+"""Subtitle timing, line wrapping, SubRip and WebVTT text and limits table of the demo video."""
 
+import html
 import textwrap
 from collections.abc import Sequence
 from typing import Self
@@ -130,11 +131,11 @@ def place_cues(segments: Sequence[Narration]) -> list[Cue]:
     return cues
 
 
-def _timestamp(seconds: float) -> str:
+def _timestamp(seconds: float, decimal_mark: str) -> str:
     total_seconds, millis = divmod(round(seconds * 1000), 1000)
     total_minutes, secs = divmod(total_seconds, 60)
     hours, minutes = divmod(total_minutes, 60)
-    return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+    return f"{hours:02}:{minutes:02}:{secs:02}{decimal_mark}{millis:03}"
 
 
 def render_srt(cues: Sequence[Cue]) -> str:
@@ -150,9 +151,28 @@ def render_srt(cues: Sequence[Cue]) -> str:
         SubtitleError: A cue text does not fit the lines.
     """
     return "\n".join(
-        f"{number}\n{_timestamp(cue.start)} --> {_timestamp(cue.end)}\n{wrap_cue(cue.text)}\n"
+        f"{number}\n{_timestamp(cue.start, ',')} --> {_timestamp(cue.end, ',')}\n{wrap_cue(cue.text)}\n"
         for number, cue in enumerate(cues, start=1)
     )
+
+
+def render_vtt(cues: Sequence[Cue]) -> str:
+    """Render the cues as the content of a WebVTT file.
+
+    Args:
+        cues: Cues in video order.
+
+    Returns:
+        The `WEBVTT` header and one block per cue, separated by a blank line, with markup characters escaped.
+
+    Raises:
+        SubtitleError: A cue text does not fit the lines.
+    """
+    blocks = (
+        f"{_timestamp(cue.start, '.')} --> {_timestamp(cue.end, '.')}\n{html.escape(wrap_cue(cue.text), quote=False)}\n"
+        for cue in cues
+    )
+    return "WEBVTT\n\n" + "\n".join(blocks)
 
 
 def _fits_lines(text: str) -> bool:

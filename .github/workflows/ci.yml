@@ -66,9 +66,10 @@ jobs:
   pytest:
     name: test (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    # tests/projects/hr/etl takes about half of the serial test time, so it runs as a part of
-    # its own. Its slowest module, test_cdc_chain.py, runs as a third part. `fail-fast: false`
-    # lets the other parts finish, so every duration stays visible.
+    # Each part runs on its own runner, so the slowest part sets the waiting time. The tests of the
+    # xdist group `tofu` run one by one on one worker, so tests/deploy is split over three parts.
+    # The shell expands the globs. tests/deploy/test_ci_matrix.py checks that every test file runs
+    # in exactly one part. `fail-fast: false` lets the other parts finish, so every duration stays visible.
     strategy:
       fail-fast: false
       matrix:
@@ -77,8 +78,16 @@ jobs:
             args: tests/projects/hr/etl/test_cdc_chain.py
           - part: hr-etl
             args: tests/projects/hr/etl --ignore=tests/projects/hr/etl/test_cdc_chain.py
+          - part: deploy-a-j
+            args: tests/deploy/test_[a-j]*.py
+          - part: deploy-k-pad-c
+            args: tests/deploy/test_[k-o]*.py tests/deploy/test_pad_c.py
+          - part: deploy-pad-d-z
+            args: tests/deploy --ignore-glob=tests/deploy/test_[a-o]*.py --ignore=tests/deploy/test_pad_c.py
+          - part: spikes
+            args: tests/spikes
           - part: rest
-            args: tests --ignore=tests/projects/hr/etl
+            args: tests --ignore=tests/projects/hr/etl --ignore=tests/deploy --ignore=tests/spikes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -126,7 +135,7 @@ jobs:
       # tests/deploy/test_gitops_monitoring.py checks the Prometheus alert rules with `promtool`,
       # of the same version as the Prometheus image.
       - name: Install promtool
-        if: matrix.part == 'rest'
+        if: matrix.part == 'deploy-a-j'
         env:
           PROMETHEUS_VERSION: "3.17.0"
           PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
