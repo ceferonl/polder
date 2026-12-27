@@ -561,6 +561,30 @@ demo-record-change stage pr="" retake="":
 	uv run "${extras[@]}" playwright install chromium
 	exec uv run --no-sync "${extras[@]}" python e2e/record_change.py "$stage" ${retake:+"$retake"}
 
+# Film one stage of the destroy of dev through Atlantis as video 8: before, cluster (optional), plan, apply or gone (optional), and then finish.
+# Give the number of the destroy pull request as second argument to plan, apply and gone. Give retake as third argument to film a stage again, so a retake of before is `just demo-record-destroy before "" retake`.
+# When the apply stopped with an error, give apply and gone the number of objects that you deleted by hand as fourth argument, such as `just demo-record-destroy apply <pr> "" 3`.
+# The recorder only reads, so run padc-down and give the apply comment yourself, as docs/demo/videos.md describes.
+demo-record-destroy stage pr="" retake="" left="":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	stage={{quote(stage)}}
+	pr={{quote(pr)}}
+	retake={{quote(retake)}}
+	case "$stage" in
+	  before|cluster|finish) numbers='^([1-9][0-9]*)?$' ;;
+	  *) numbers='^[1-9][0-9]*$' ;;
+	esac
+	[[ "$pr" =~ $numbers ]] || { echo "'$pr' is no number of a pull request, use: just demo-record-destroy <stage> <pr> [retake]" >&2; exit 2; }
+	left={{quote(left)}}
+	case "$stage" in apply|gone) lefts='^([1-9][0-9]*)?$' ;; *) lefts='^$' ;; esac
+	[[ "$left" =~ $lefts ]] || { echo "'$left' is no number of objects for stage $stage, use: just demo-record-destroy <apply|gone> <pr> <retake or \"\"> [number]" >&2; exit 2; }
+	unset SSL_CERT_FILE
+	export SRDP_PR="$pr" SRDP_LEFT="${left:-0}" SRDP_DOMAIN="dev.hhs.{{padc_zone}}" PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	exec uv run --no-sync "${extras[@]}" python e2e/record_destroy.py "$stage" ${retake:+"$retake"}
+
 # Film one stage of a fresh installation on OVHcloud as video 4: empty, cluster, platform, login, chain or answers, and then finish.
 # Give retake as second argument to film a stage again. The recorder only reads, so run each prod recipe yourself before its stage.
 demo-record-install stage retake="":
@@ -1802,7 +1826,7 @@ spike-access-down:
 # Secret file of the spike: the keys of the bucket recipe and the Postgres password of the Compose project.
 spike_ducklake_secrets := home_directory() / ".config" / "platform" / "ducklake-s3-spike.secrets"
 
-# Spike #368: create the bucket and one S3 user in srdp-hhs-dev and write their keys to the spike secret file.
+# Spike #368: create the bucket and one S3 user in platform-dev and write their keys to the spike secret file.
 spike-ducklake-bucket:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -1858,7 +1882,7 @@ spike-ducklake:
 	just spike-ducklake-run restore
 	just spike-ducklake-run clients
 
-# Spike #368: empty the bucket, destroy everything of the root in srdp-hhs-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
+# Spike #368: empty the bucket, destroy everything of the root in platform-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
 spike-ducklake-destroy:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}

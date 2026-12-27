@@ -360,6 +360,19 @@ def test_finish_names_the_missing_stage(tmp_path: Path, finished: list[list[str]
     assert finished == []
 
 
+def test_finish_warns_about_an_optional_stage(
+    tmp_path: Path, finished: list[list[str]], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The video is made without the optional stage, and the log names that stage."""
+    video = _video(tmp_path)._replace(optional=("second",))
+    film_stage(video, "first", retake=False)
+
+    finish_video(video)
+
+    assert finished == [["first"]]
+    assert "The video has no optional stage second." in caplog.text
+
+
 def test_failed_finish_keeps_the_scenes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The encoder removes the files it got after a leak, and the scenes of the recording stay."""
 
