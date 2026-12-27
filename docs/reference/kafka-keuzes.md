@@ -15,6 +15,9 @@ Dev gebruikt de managed Kafka van OVHcloud, met plan `production` en 3 nodes `b3
 De code staat in `deploy/opentofu/ovhcloud/integration/envs/dev-kafka`.
 Het alternatief is een eigen cluster met Strimzi op Managed Kubernetes (MKS), uit het profiel `deploy/kubernetes/kafka-profile/`.
 
+Voor productie is het advies managed Kafka of een eigen cluster met minstens drie nodes, omdat de uitval van één node geen berichten mag kosten.
+Voor de managed Kafka is die uitval niet gemeten.
+
 ### Managed tegen Strimzi
 
 De managed Kafka is gemeten op 2026-12-23, en ging daarbij van 4.2 naar 4.3.
@@ -112,7 +115,7 @@ Een nieuwe opbouw geeft nieuwe certificaten en lege topics.
 
 - Het certificaat van een broker noemt bij een listener van het type `nodeport` niet het IP van de node.
   De controle van de hostname slaagt pas met `advertisedHost` per broker en de IP's als `alternativeNames` bij de bootstrap.
-- Het MKS-plan `standard` bestaat alleen in de regio's met drie zones, zoals Roubaix.
+- Het MKS-plan `standard` bestaat alleen in de regio's met drie zones, in Mumbai en in Roubaix.
   In `GRA11` gaf OVHcloud `plan is not compatible with this region`.
 - De overlay `ovhcloud` zet Kafka vast op 4.3.2.
   Na een upgrade vraagt een nieuwe uitrol van die overlay dus om een oudere versie, en die terugkeer is niet getest.
@@ -346,7 +349,7 @@ Dit advies komt uit [#446](https://github.com/ceferonl/polder/issues/446) en is 
   De API heeft een OpenAPI-beschrijving, en de topics hebben niets.
 - `just uc3-dlt` en `just uc3-replay` tonen mislukte berichten en spelen ze opnieuw af, en vragen toegang tot de host.
   De [replay](camel-aflevering.md#dead-letter-en-replay) is veilig te herhalen.
-  Voor productie is het advies een lijst met mislukte berichten die een beheerder opnieuw kan afspelen.
+- Voor productie is het advies een lijst met mislukte berichten die een beheerder opnieuw kan afspelen.
   Voor dead letters past een Kafka-exporter of de metrics van de managed Kafka beter dan de telling in Camel.
 
 ## Flink

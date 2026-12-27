@@ -365,7 +365,8 @@ def test_note_ends_with_the_advice() -> None:
 
 
 def test_roadmap_links_the_stackable_verdict() -> None:
-    """The data platform row of the roadmap links why Stackable is not the base."""
+    """The data platform and broker rows of the roadmap link why Stackable is not the base."""
     lines = ROADMAP.read_text(encoding="utf-8").splitlines()
-    row = next(line for line in lines if line.startswith("| Dataplatform als geheel"))
-    assert "kafka-keuzes.md#waarom-stackable-afviel" in row
+    for prefix in ("| Dataplatform als geheel |", "| Broker |"):
+        row = next(line for line in lines if line.startswith(prefix))
+        assert "kafka-keuzes.md#waarom-stackable-afviel" in row, prefix

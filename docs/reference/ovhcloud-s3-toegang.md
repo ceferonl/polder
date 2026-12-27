@@ -46,6 +46,7 @@ Deze spike heeft die regel niet zelf getest.
 Het advies is tijdelijke toegang per tabel, uitgegeven door de catalogus.
 Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB, en tot dan blijven eigen sleutels per laag of per rol.
 Voor DuckLake is het advies uit spike #164 een S3-gebruiker per laag met een policy op zijn prefix.
+Pad C heeft sinds [#388](https://github.com/ceferonl/polder/issues/388) een S3-gebruiker per dienst, zie [aparte sleutels voor schrijven en lezen](../architecture/access.md#aparte-sleutels-voor-schrijven-en-lezen).
 Voor een gelekte sleutel verwijdert de operator de hele gebruiker.
 
 ## Een sleutel intrekken

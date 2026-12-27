@@ -117,11 +117,11 @@ Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één ve
 De demo is één Compose-stack op één machine, met één container per dienst.
 De databases van het platform delen één PostgreSQL (`srdp-postgres`).
 De HR-bron, Gravitee en OpenMetadata hebben elk een eigen PostgreSQL-container.
-Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)).
+Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)), voor back-up, herstel en minder gedeelde uitval.
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
 
 Pad B en zijn testruns liepen in Gravelines (`GRA11`), met één zone.
-De clusters van pad C staan in Roubaix (`RBX-A`).
+De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors).
 De uitval van een zone of datacenter is niet getest.
 
 Op pad C komt het domein uit `padc_zone` in de `Justfile`.

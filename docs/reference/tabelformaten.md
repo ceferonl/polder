@@ -119,6 +119,8 @@ DuckDB doet via Unity Catalog geen DELETE of UPDATE op Delta.
 Zet `static-key-vending=static-key` niet aan, want dan krijgt elke lezer de sleutel met schrijfrecht op de hele locatie.
 Unity Catalog geeft een Delta-tabel alleen via de Iceberg-REST-API als die UniForm-metadata heeft, en anders HTTP 404.
 Als datacatalogus voor data stewards voldoet het niet, omdat glossary, tags en lineage in de API van 0.8.0 ontbreken.
+Delta Lake en Unity Catalog OSS zijn open source, maar alleen lezen is los van Databricks te combineren.
+Schrijven buiten delta-rs en de koppeling met Iceberg vragen Databricks-tools zoals Spark of de gehoste Unity Catalog.
 
 ## Rechten in Lakekeeper
 

@@ -97,7 +97,7 @@ Daarom heeft de catalogus twee databaserollen, en de opslag een schrijfsleutel e
 De ODS, de PostgreSQL-database met de actuele goudrijen voor de OEAPI-API, heeft op dezelfde manier een schrijfrol en een leesrol.
 Met Iceberg krijgen Dagster en de apps ook elk een eigen account in Lakekeeper.
 `deploy/secrets.toml` noemt elk secret met zijn sleutels.
-In Compose staan de secrets in bestanden op de machine, en op pad C in Secret Manager met External Secrets ([#127](https://github.com/ceferonl/polder/issues/127)).
+In Compose staan de secrets in bestanden op de machine, en op pad C in Secret Manager met External Secrets ([#127](https://github.com/ceferonl/polder/issues/127)), voor rotatie en controle op toegang.
 
 Op pad C heeft elk van de zes diensten een eigen S3-gebruiker met rechten op de bestanden van alleen zijn eigen lagen.
 [De tabel in het runbook](../12-leaked-s3-key.md#find-the-service) noemt de lagen per dienst.
