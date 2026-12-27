@@ -12,7 +12,7 @@ AZURE_SCENES: tuple[PlatformScene, ...] = (
         key="title",
         texts=(
             "Dit platform draait op Microsoft Azure.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(

@@ -145,7 +145,7 @@ Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe
 
 ## Integratielaag toevoegen
 
-De integratielaag vraagt platformversie `0.1.0-rc.9` of nieuwer, en de huidige chart vraagt [`0.1.0-rc.15`](#platformversie-voor-het-profiel-integratie).
+De integratielaag vraagt [platformversie `0.1.0-rc.15`](#platformversie-voor-het-profiel-integratie) of nieuwer.
 Het testprofiel `integratie` vraagt een [release met #516](#platformversie-voor-het-profiel-integratie).
 Is de omgeving gebouwd met platformversie `0.1.0-rc.7`, draai dan eerst `just azure-up` opnieuw.
 In `0.1.0-rc.7` ontbreken de images van de integratielaag en het seed-commando `cdc-publication`.
@@ -374,7 +374,7 @@ De demo-video `integratielaag-azure.webm` duurt 38 seconden en staat buiten git.
 
 | Bevinding | Oplossing |
 |:---|:---|
-| De webserver van Dagster kende na de herstart van `hr` de CDC-assets niet. De testset koos daardoor het pad zonder CDC, en `seed init` liep met een lege publicatie. De API gaf daarna geen personen. | `azure-integration-up` herstart nu ook de twee webservers. |
+| De webserver van Dagster kende na de herstart van `hr` de CDC-assets niet. De testset koos daardoor het pad zonder CDC, en `seed init` liep met een lege publicatie. De API gaf daarna geen personen, en `test_step_1_init` werd rood. | `azure-integration-up` herstart nu ook de twee webservers. |
 | De port-forward naar de gateway stopte tijdens de opname, terwijl de keten ruim vijf minuten draaide. | `demo-record-azure` start een gestopte port-forward opnieuw. |
 | De tenant weigert `az login --use-device-code`. | Meld je aan met `az login` in een browser. |
 
