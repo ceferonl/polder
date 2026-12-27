@@ -11,8 +11,6 @@ ROOTS = ["deploy/opentofu", "deploy/gitops"]
 OLD_HOSTNAMES = re.compile(r"\.hhs\b|demo-platform\.eu")
 HISTORY = ("docs/specs/", "docs/research/", "docs/adr/")
 STORAGE_PREFIX = '  name_prefix    = "srdp-hhs-dev"'
-# TODO(#368): remove with the spike bucket
-KEPT_SPIKE = "deploy/opentofu/ovhcloud/ducklake-s3-spike/"
 
 
 def tracked_lines(*roots: str) -> list[tuple[str, int, str]]:
@@ -35,12 +33,8 @@ def tracked_lines(*roots: str) -> list[tuple[str, int, str]]:
 
 
 def test_no_hhs_in_cloud_names() -> None:
-    """Only the kept spike still holds hhs."""
-    left = [
-        f"{name}:{number}: {line}"
-        for name, number, line in tracked_lines(*ROOTS)
-        if not name.startswith(KEPT_SPIKE) and "hhs" in line.lower()
-    ]
+    """No line under the cloud roots holds hhs."""
+    left = [f"{name}:{number}: {line}" for name, number, line in tracked_lines(*ROOTS) if "hhs" in line.lower()]
     assert left == []
 
 

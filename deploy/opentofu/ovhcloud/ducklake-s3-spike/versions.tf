@@ -14,7 +14,7 @@ terraform {
   }
 
   # The path lies outside the checkout,
-  # in ~/.config/srdp-hhs/ovhcloud-ducklake-s3-spike.tfstate.
+  # in ~/.config/platform/ovhcloud-ducklake-s3-spike.tfstate.
   backend "local" {}
 }
 

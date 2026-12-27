@@ -22,7 +22,7 @@ Beide spikes draaiden op 24 december 2026 in regio GRA.
 
 `just spike-ducklake` en `just spike-iceberg-s3` draaien de spikes opnieuw, uit `spikes/ducklake-s3/` en `spikes/iceberg-s3/`.
 Beide maken resources op OVHcloud, die `just spike-ducklake-destroy` en `just spike-iceberg-s3-destroy` opruimen.
-Draai `just spike-ducklake-destroy` pas als [#399](https://github.com/ceferonl/polder/issues/399) klaar is, want die meting heeft de bucket nodig.
+De bucket en de S3-gebruiker van #368 zijn op 27 december 2026 verwijderd, na de lifecycle-meting van [#399](https://github.com/ceferonl/polder/issues/399).
 
 ## Opruimen op DuckLake
 
@@ -130,13 +130,15 @@ Daar slaagde het toevoegen aan één tabel, en gaf het overschrijven van één t
 Een schrijver die met `SIGKILL` stopte, liet 2 open multipart uploads achter, met 3 en 0 delen.
 `ListMultipartUploads` toont ze.
 `ducklake_delete_orphaned_files` ruimt ze niet op, want een open upload is geen object.
-Ze blijven staan en kosten opslag.
+Zonder lifecycle-regel blijven ze staan en kosten ze opslag.
 
 OVHcloud neemt een lifecycle-regel `AbortIncompleteMultipartUpload` met een termijn van 1 dag aan.
-Of OVHcloud de regel ook uitvoert, is nog niet gemeten, en [#399](https://github.com/ceferonl/polder/issues/399) meet dat.
-Het vroegste moment voor die meting is 27 december 2026 12:23 UTC.
+OVHcloud voert de regel ook uit, volgens de meting van [#399](https://github.com/ceferonl/polder/issues/399) in regio GRA.
+Op 27 december 2026 om 12:43 UTC, ruim 72 uur na de start, stonden de 2 uploads niet meer open.
+Het moment waarop OVHcloud ze afbrak, is niet gemeten.
 De OpenTofu-code van het platform zet deze regel niet.
-Tot de meting klaar is, past daarnaast een job die oude uploads afbreekt met `AbortMultipartUpload`.
+Zet de regel op elke bucket van het lakehouse.
+Een aparte job die oude uploads afbreekt met `AbortMultipartUpload`, is daarnaast niet nodig.
 De regel hangt aan de bucket en geldt dus voor beide formaten.
 
 ## Herstel

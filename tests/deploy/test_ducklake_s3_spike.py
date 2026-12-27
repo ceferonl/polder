@@ -73,7 +73,7 @@ def compose_file() -> dict[str, object]:
 
 def test_bucket_name_matches_cases_prefix() -> None:
     """The bucket name starts with the prefix that cases.py refuses to empty beyond."""
-    assert '"srdp-hhs-ducklake-s3-spike-${random_id.suffix.hex}"' in read("main.tf")
+    assert '"platform-ducklake-s3-spike-${random_id.suffix.hex}"' in read("main.tf")
 
 
 def test_policy_allows_lifecycle_and_multipart() -> None:
