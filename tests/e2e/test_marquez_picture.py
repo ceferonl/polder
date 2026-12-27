@@ -1,5 +1,6 @@
 """Tests of the cropped picture of Marquez in a real Chromium, skipped when the browser is not installed."""
 
+import base64
 import struct
 from collections.abc import Iterator
 
@@ -14,6 +15,17 @@ from secret_guard import SecretGuard, SecretLeakError
 
 NODE_WIDTH = 60
 HEADER_HEIGHT = 18
+GRAPH_TOP = 129
+# Reads the red value of the pixels just inside and just outside the left top corner of a rectangle.
+CORNER_SCRIPT = """async ([png, x, y]) => {
+  const image = new Image();
+  image.src = `data:image/png;base64,${png}`;
+  await image.decode();
+  const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+  canvas.drawImage(image, 0, 0);
+  return [1, -2].map((step) => canvas.getImageData(x + step, y + step, 1, 1).data[0]);
+}"""
+NODE_AND_PAGE = [0x11, 0xFF]
 KNOWN_SECRET = "fictief-geheim-1"  # noqa: S105  # a made-up value
 
 
@@ -39,7 +51,7 @@ NODES = {
 }
 
 
-def _lineage(nodes: dict[str, str]) -> str:
+def _lineage(nodes: dict[str, str], top: int = GRAPH_TOP) -> str:
     """Build the page: the name of the dataset, the graph, and the small map that repeats the graph."""
     graph = "".join(nodes.values())
     return (
@@ -47,7 +59,7 @@ def _lineage(nodes: dict[str, str]) -> str:
         '<div style="left:482px;top:96px">ducklake.gold.hr_employee</div>'
         '<div style="left:84px;top:640px"><svg width="150" height="74">'
         f'<g transform="scale(0.06)">{graph}</g></svg></div>'
-        '<div style="left:80px;top:129px"><svg width="1200" height="589">'
+        f'<div style="left:80px;top:{top}px"><svg width="1200" height="589">'
         f'<g transform="scale(0.5)">{graph}</g></svg></div>'
     )
 
@@ -103,9 +115,34 @@ def test_node_outside_crop_stops(page: Page) -> None:
         marquez_picture(page, SecretGuard({}))
 
 
+@pytest.mark.parametrize(("top", "bronze_y"), [(-160, (40, 190)), (300, (80, 230))], ids=["top", "bottom"])
+def test_crop_stays_on_the_page(page: Page, top: int, bronze_y: tuple[int, int]) -> None:
+    """Nodes near an edge of the page give a full picture with each rectangle on its node."""
+    page.set_content(_lineage(NODES, top))
+
+    picture = marquez_picture(page, SecretGuard({}))
+
+    assert struct.unpack(">II", picture.png[16:24]) == (1196, 300)
+    assert tuple(box.y for box in picture.boxes["bronze"]) == bronze_y
+    png = base64.b64encode(picture.png).decode()
+    corners = [page.evaluate(CORNER_SCRIPT, [png, box.x, box.y]) for box in picture.boxes["bronze"]]
+    assert corners == [NODE_AND_PAGE, NODE_AND_PAGE]
+
+
+@pytest.mark.parametrize(("width", "height"), [(1279, 720), (1280, 299)], ids=["narrow", "low"])
+def test_small_viewport_stops(page: Page, width: int, height: int) -> None:
+    """A viewport that is smaller than the crop stops the recording."""
+    page.set_viewport_size({"width": width, "height": height})
+    page.set_content(_lineage(NODES))
+
+    with pytest.raises(RecordingCheckError, match="viewport"):
+        marquez_picture(page, SecretGuard({}))
+
+
 @pytest.mark.parametrize("shown", ["iemand@example.org", KNOWN_SECRET], ids=["email", "known-secret"])
-def test_marquez_text_is_scanned(page: Page, shown: str) -> None:
-    """Private data or a known secret in the graph gives no picture."""
+def test_marquez_text_is_scanned(page: Page, monkeypatch: pytest.MonkeyPatch, shown: str) -> None:
+    """Private data or a known secret in the graph stops before the screenshot."""
+    monkeypatch.setattr(page, "screenshot", lambda **_: pytest.fail("a screenshot was taken"))
     page.set_content(_lineage({**NODES, "leak": _node("JOB", shown, 700, 300)}))
 
     with pytest.raises(SecretLeakError):
