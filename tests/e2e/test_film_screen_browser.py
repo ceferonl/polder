@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from film_screen import FilmScreen
+from film_screen import FilmScreen, RingError
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
 from secret_guard import SecretGuard, SecretLeakError
@@ -17,6 +17,19 @@ SHADOW_SCRIPT = """(inner) => {
   const host = document.body.appendChild(document.createElement("div"));
   host.attachShadow({ mode: "open" }).innerHTML = inner;
 }"""
+FRESH_GRID = "[role=grid]:not([data-stale])"
+
+
+def _grid(values: tuple[str, str], stale: str = "") -> str:
+    rows = "".join(
+        f"<div role='row'><div role='rowheader'>{number}</div>"
+        f"<div role='gridcell'>100042-1</div><div role='gridcell'> {value} </div></div>"
+        for number, value in enumerate(values, start=1)
+    )
+    return f"<div role='grid' {stale}>{rows}</div>"
+
+
+GRIDS = _grid(("0.6000", "1.0000"), "data-stale") + _grid(("0.6000", "1.0000"))
 
 
 @pytest.fixture
@@ -87,3 +100,56 @@ def test_value_that_disappears_is_found(page: Page, tmp_path: Path) -> None:
         screen.film("01", ("Stap een.",), "gezien", during=during)
 
     assert list(tmp_path.iterdir()) == []
+
+
+def _ringed(page: Page) -> list[tuple[bool, str, str]]:
+    """Give stale grid, role and text of every element with an outline."""
+    return [
+        tuple(found)
+        for found in page.evaluate(
+            """() => [...document.querySelectorAll("*")]
+              .filter((element) => element.style.outline)
+              .map((element) => [
+                element.closest("[role=grid]").hasAttribute("data-stale"),
+                element.getAttribute("role"),
+                element.textContent.trim(),
+              ])"""
+        )
+    ]
+
+
+@pytest.mark.parametrize(("value", "text"), [(0.6, "0.6000"), (1.0, "1.0000")], ids=["fraction", "row-number"])
+def test_ring_matches_the_number(page: Page, tmp_path: Path, value: float, text: str) -> None:
+    """Only the grid cell with that number in the fresh grid gets a ring, never a row number."""
+    page.set_content(GRIDS)
+
+    FilmScreen(page, SecretGuard({}), tmp_path).ring_number(FRESH_GRID, value)
+
+    assert _ringed(page) == [(False, "gridcell", text)]
+    assert page.locator("[style*=outline]").evaluate("(cell) => cell.style.outlineOffset") == "-2px"
+
+
+def test_ring_marks_every_expected_cell(page: Page, tmp_path: Path) -> None:
+    """All cells with the number get a ring when that many are expected."""
+    page.set_content(_grid(("1.0000", "1")))
+
+    FilmScreen(page, SecretGuard({}), tmp_path).ring_number(FRESH_GRID, 1.0, count=2)
+
+    assert [text for _, _, text in _ringed(page)] == ["1.0000", "1"]
+
+
+@pytest.mark.parametrize(
+    ("values", "value", "found"),
+    [(("0.6000", "1.0000"), 0.8, 0), (("1.0000", "1.0000"), 1.0, 2)],
+    ids=["missing", "twice"],
+)
+def test_ring_needs_the_exact_count(
+    page: Page, tmp_path: Path, values: tuple[str, str], value: float, found: int
+) -> None:
+    """Another number of matches is an error and leaves no ring."""
+    page.set_content(_grid(values))
+
+    with pytest.raises(RingError, match=f"value {value} in .*: expected 1 cells, found {found}"):
+        FilmScreen(page, SecretGuard({}), tmp_path).ring_number(FRESH_GRID, value)
+
+    assert _ringed(page) == []

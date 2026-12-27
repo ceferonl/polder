@@ -268,6 +268,7 @@ pre {{
   background: {RAISED}; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-size: 22px; white-space: pre-wrap; margin: 0 0 24px;
 }}
+mark {{ background: transparent; color: {TEXT}; outline: 4px solid {ACCENT}; }}
 .prompt {{ border-left: 6px solid {ACCENT}; padding-left: 16px; }}
 </style>
 </head>
@@ -309,18 +310,29 @@ def closing_page() -> str:
     return local_page("<h1>Eén bronwijziging, van bron tot API</h1>")
 
 
-def terminal_page(command: str, output: str) -> str:
+def terminal_page(command: str, output: str, ring: str = "") -> str:
     """Build a page that shows a command and its output.
 
     Args:
         command: Command line, shown as typed.
         output: Output of the command.
+        ring: Text in the output that gets a ring, or empty for no ring.
 
     Returns:
-        A complete HTML document. Both texts are escaped.
+        A complete HTML document. All texts are escaped.
+
+    Raises:
+        ValueError: `ring` is not exactly once in the output.
     """
     esc = html.escape
-    return local_page(f'<pre class="prompt">$ {esc(command)}</pre>\n<pre>{esc(output)}</pre>')
+    shown = esc(output)
+    if ring:
+        parts = output.split(ring)
+        if len(parts) != 2:
+            msg = f"ring {ring!r} must occur once in the output, found {len(parts) - 1}"
+            raise ValueError(msg)
+        shown = f"{esc(parts[0])}<mark>{esc(ring)}</mark>{esc(parts[1])}"
+    return local_page(f'<pre class="prompt">$ {esc(command)}</pre>\n<pre>{shown}</pre>')
 
 
 def _same_number(value: object, expected: Decimal) -> bool:

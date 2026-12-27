@@ -110,6 +110,7 @@ def test_both_parts_make_one_video(settings, outside) -> None:
     assert {path.name for path in folder.iterdir()} == {
         "hersteltest-platform.webm",
         "hersteltest-platform.srt",
+        "hersteltest-platform.html",
         "begin.png",
         "midden.png",
         "einde.png",

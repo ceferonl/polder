@@ -12,7 +12,7 @@ SCALEWAY_SCENES: tuple[PlatformScene, ...] = (
         key="title",
         texts=(
             "Dit platform draait op Scaleway.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(
