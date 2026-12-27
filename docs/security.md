@@ -262,24 +262,27 @@ The recipe builds a sandbox from `deploy/pentest/Dockerfile` that relays `127.0.
 The stack does not change for a run.
 
 **Deep run (step 2).**
-On 2026-12-27 `just demo-host-pentest deep` ran against the live stack at commit `344621c5`.
-The instructions now give the role token request and the viewer browser login, so the run could test the roles and the pages behind the login.
-The run used the same version of Strix, base image and model as the quick run.
-The ChatGPT subscription reached its usage limit after about 21 minutes, within a 5-hour window, so the run stopped before it finished its plan.
-The run filed one finding of medium severity.
-The finding is an open weakness of the running stack, so this page holds no detail, and it went to a private security advisory as `SECURITY.md` describes.
+On 2026-12-27 a complete deep run ran against the live stack at commit `344621c5`.
+The instructions give the role token request and the viewer browser login, so the run tested the roles and the pages behind the login.
+A first attempt on the ChatGPT subscription reached its usage limit after about 21 minutes, within a 5-hour window, and stopped before it finished.
+The complete run then used a pay-per-token model, DeepSeek V4.1 Flash on Azure AI Foundry, which has no such window.
+That model first needed its Azure deployment token-rate limit raised, because the parallel agents exceeded the default quota.
+The complete run reviewed 78 surfaces in about 21 minutes and cost about four dollars.
+It filed eight findings, one high, three medium and four low.
+These are open weaknesses of the running stack, so this page holds no detail, and they went to a private security advisory as `SECURITY.md` describes.
 A capped run continues with `just demo-host-pentest resume <run>`, which resumes the scan instead of starting it again.
-A later run on a pay-per-token model, such as Azure AI Foundry, has no such window.
 [Issue #618](https://github.com/ceferonl/polder/issues/618) tracks this work.
 
 **Coverage per goal.**
 
 | Goal | Tested live | Result |
 |---|---|---|
-| Traefik and oauth2-proxy entry | Yes, without a session | No finding |
-| Zitadel login, self-registration and tokens | Partly | No finding; no complete browser login |
-| OEAPI API JWT check, roles and cross-role access | Only without a session | No finding; roles not tested |
-| Web interfaces behind the login | Only without a session | No finding; the pages behind the login not tested |
+| Traefik and oauth2-proxy entry | Yes | Covered |
+| Zitadel login, self-registration and tokens | Yes | Covered |
+| OEAPI API JWT check, roles and cross-role access | Yes, with the role and no-role tokens | Covered |
+| Web interfaces behind the login | Yes, with the viewer session | Covered |
+
+The findings across these goals are in the private security advisory.
 
 ## Reporting and Standards
 
