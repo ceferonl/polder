@@ -92,8 +92,7 @@ Op Linux met rootless Podman kiezen de kind-recepten zelf een aanpassing voor `d
 Het cluster luistert dan op poort 80 en 443 van `127.0.0.2`, zodat een Compose-stack op `127.0.0.1` kan blijven draaien.
 Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat van poort 443 zonder poort in de URL.
 Bij Compose is bekend dat [een hogere poort de login breekt](#bekende-valkuilen).
-Op de demo-host stond het aantal sleutelringen van de gebruiker op 82 vóór de proef, met een piek van 144 tijdens `just local-deploy`, bij een limiet van 200.
-[Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening.
+[Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening en de meting van het aantal sleutelringen.
 De integratielaag heeft eigen charts, en [Integratie](integration.md) beschrijft wat die doen.
 
 In pad C draait de integratielaag op een eigen cluster per omgeving, uit [ADR-0022](../adr/0022-integratiecluster-per-omgeving.md).
@@ -139,8 +138,7 @@ Een delegatie vanuit een domein bij een andere partij is niet getest ([#171](htt
 Images komen uit publieke registries, met onze eigen images op `ghcr.io`.
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
-De code staat op GitHub.
-Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
+De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
 
 ### Flux
 
@@ -292,8 +290,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - Een load balancer of een bucket met objecten [houdt `tofu destroy` tegen](../07-troubleshooting.md#load-balancer-or-bucket-blocks-tofu-destroy).
 - De status Ready van de HelmRelease zegt niet dat de pods draaien, want Flux wacht daar niet op.
 - De back-up [bevat geen Secrets](../06-deployment.md#what-the-backup-does-not-hold), en de Compose-stack heeft geen back-up.
-- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL.
-  Een hogere poort breekt de login.
+- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login.
   De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
 - De volumes van de demo-host zijn gedeeld.
   Een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.

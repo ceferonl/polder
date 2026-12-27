@@ -2,7 +2,7 @@
 name: lighthouse-write-handoff
 description: Write the start command for the next session. Use at the end of a phase, or when the user asks for "a command for a new session", "how do I start this in a new window", "give me the command", "hand-off", or /lighthouse-write-handoff. With an absolute path ending in `.handoff.md` (`/lighthouse-write-handoff <path>`) it writes the block to that file as a pause, as the usage gate asks. Produces one copy-paste-ready block with worktree, branch, goal, relevant background information (or a reference to it) and the first step with the slash command that session starts with.
 metadata:
-  lighthouse: "core@v0.29.0-dev.183"
+  lighthouse: "core@v0.29.0-dev.251"
   origin: own
 ---
 
@@ -358,7 +358,7 @@ button (Workflow step 6) the reference line takes the place of the block and of 
   already in the anchor, write `Context: in the anchor.` It is not a report: what
   happened does not belong in this line, what the next session must know does.
 - **Trace of automatic choices.** Only in a controller run (if present): under `Context:` one
-  line per choice the run made itself (`[controller]` `auto_aanbevolen` in `lighthouse.toml`), in the form
+  line per choice the run made itself (the automatic decider, not built yet), in the form
   `Auto: <category> — <question in one sentence> → <chosen option>`. No choices = no lines.
 - **One goal per hand-off.** Two goals = two blocks = two sessions.
 - **No assumptions about the branch.** If the branch is behind `origin/<default branch>`, say

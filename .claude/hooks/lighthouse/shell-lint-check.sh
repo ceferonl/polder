@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lighthouse: shell@v0.29.0-dev.183
+# lighthouse: shell@v0.29.0-dev.251
 # PostToolUse hook: shellcheck on every edited shell script.
 # Matcher: Edit|Write. Counterpart of the shell-standard skill.
 #

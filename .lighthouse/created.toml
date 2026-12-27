@@ -3,7 +3,7 @@
 files = ["lighthouse.toml", ".gitattributes"]
 gitattributes = ["*.sh eol=lf", ".claude/hooks/lighthouse/** eol=lf"]
 gitignore = ["/.lighthouse/work/"]
-settings_keys = ["permissions", "permissions.allow", "autoMemoryEnabled", "language", "enabledPlugins.superpowers@superpowers-dev"]
+settings_keys = ["permissions", "permissions.allow", "autoMemoryEnabled", "language", "enabledPlugins.superpowers@superpowers-dev", "skillOverrides.auto-mode-setup"]
 settings_language = "dutch"
 
 [seeds]
