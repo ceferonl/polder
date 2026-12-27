@@ -350,7 +350,7 @@ def test_recovery_rings_the_delivered_fte(log: list[str]) -> None:
 
     _film(log, just).recovery(ChainRun(run_id=RUN_ID, launched_at=0))
 
-    assert log == ["terminal ", "terminal ", "terminal ,1.0"]
+    assert log == ["terminal ", "terminal ", "terminal 1.0"]
 
 
 def test_picture_opens_the_lineage(monkeypatch: pytest.MonkeyPatch, log: list[str]) -> None:

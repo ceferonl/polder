@@ -1,6 +1,7 @@
 """Offline tests for the settings and the checks before the film in `e2e/record_change.py`."""
 
 import json
+import re
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ OTHER = "ffffffff4e5f60718293a4b5c6d7e8f901234567"
 BOT = "platform-atlantis-nonprod[bot]"
 DIR = "deploy/opentofu/ovhcloud/lakehouse/envs/dev"
 PLAN = f"Ran Plan for dir: `{DIR}` workspace: `default`\n\n```diff\nPlan: 0 to add, 2 to change, 0 to destroy.\n```"
+NO_CHANGES = PLAN.replace("Plan: 0 to add, 2 to change, 0 to destroy.", "No changes.")
 APPLY = f"Ran Apply for dir: `{DIR}` workspace: `default`\n\n```diff\napply of dev finished\n```"
 NUMBERED_STAGES = ("plan", "apply", "merge", "after")
 READY = [{"type": "Ready", "status": "True"}]
@@ -68,6 +70,7 @@ class FakePlatform:
         self._sync = changes.get("sync", "1m")
         self._release = changes.get("release", "10m")
         self._applied = changes.get("applied", COMMIT)
+        self._replan = changes.get("replan", "")
 
     def __call__(self, argv: Sequence[str]) -> str:
         """List the call and return the answer."""
@@ -85,10 +88,12 @@ class FakePlatform:
         )
 
     def _comments(self) -> list[dict[str, object]]:
+        later = [_comment(4, BOT, "08:18:00", self._replan)] if self._replan else []
         return [
             _comment(1, BOT, self._times["planned"], PLAN),
             _comment(2, "somebody", "08:00:00", f"atlantis apply -d {DIR}"),
             _comment(3, BOT, self._times["answered"], APPLY),
+            *later,
         ]
 
     def _pull_request(self) -> dict[str, object]:
@@ -136,6 +141,11 @@ def _film(platform: FakePlatform, number: str = "7") -> ChangeFilm:
 def _documents(page: MagicMock) -> list[str]:
     """Return the local pages that the film showed, in video order."""
     return [call.args[0] for call in page.set_content.call_args_list]
+
+
+def _step_details(document: str) -> list[tuple[str, str]]:
+    """Return the title and the detail text of each step in a diagram."""
+    return re.findall(r"<b>(.*?)</b><span>(.*?)</span>", document)
 
 
 @pytest.mark.parametrize("stage", NUMBERED_STAGES)
@@ -201,18 +211,47 @@ def test_before_refuses_a_changed_cluster() -> None:
     ("stage", "moments"),
     [
         ("plan", {"planned": "07:59:00"}),
-        ("apply", {"answered": "08:04:00"}),
         ("merge", {"merged": "08:14:00"}),
         ("after", {"reconciled": "08:21:00"}),
         ("after", {"reconciled": "07:59:00"}),
         ("after", {"planned": "07:59:00"}),
+        ("after", {"answered": "08:22:20"}),
     ],
-    ids=["plan", "apply", "merge", "flux", "before-start", "plan-after"],
+    ids=["plan", "merge", "flux", "before-start", "plan-after", "apply-after-merge"],
 )
 def test_stage_refuses_wrong_order(stage: str, moments: dict[str, str]) -> None:
     """A step that is not after the step before it stops the stage."""
     with pytest.raises(PlatformCheckError, match="order"):
         getattr(_film(FakePlatform(**moments)), stage)()
+
+
+@pytest.mark.parametrize("stage", ["apply", "after"])
+def test_apply_needs_an_earlier_plan(stage: str) -> None:
+    """A plan that came after the apply is not the plan that Atlantis applied."""
+    with pytest.raises(PlatformCheckError, match="no plan answer"):
+        getattr(_film(FakePlatform(answered="08:04:00")), stage)()
+
+
+@pytest.mark.parametrize("replan", [NO_CHANGES, PLAN], ids=["no-changes", "same-counts"])
+def test_after_keeps_the_applied_plan(camera: FakeCamera, studio: Studio, page: MagicMock, replan: str) -> None:
+    """A plan between the apply and the merge does not change the times on the closing page."""
+    _film(FakePlatform(replan=replan)).after()(studio)
+
+    assert _step_details(_documents(page)[-1]) == [
+        ("Voorstel", "GitHub, start"),
+        ("Plan", "Atlantis, na 5 minuten"),
+        ("Uitvoeren", "Atlantis, na 15 minuten"),
+        ("Samenvoegen", "GitHub, na 22 minuten"),
+        ("Bijgewerkt", "Flux, na 23 minuten"),
+    ]
+
+
+@pytest.mark.parametrize("replan", [NO_CHANGES, PLAN], ids=["no-changes", "same-counts"])
+def test_apply_ignores_a_later_plan(camera: FakeCamera, studio: Studio, replan: str) -> None:
+    """A plan after the apply does not stop a retake of the stage."""
+    segments = _film(FakePlatform(replan=replan)).apply()(studio)
+
+    assert [segment.path.stem for segment in segments] == ["part-apply-1", "command-1", "applied-1", "faster-1"]
 
 
 def test_total_runs_from_pull_request_to_flux(camera: FakeCamera, studio: Studio, page: MagicMock) -> None:
@@ -226,8 +265,13 @@ def test_total_runs_from_pull_request_to_flux(camera: FakeCamera, studio: Studio
     assert segments[-1].texts[0] == "Van voorstel tot bijgewerkt platform duurde het 15 minuten."
     closing = _documents(page)[-1]
     assert "<h1>Van voorstel tot platform in 15 minuten</h1>" in closing
-    for detail in ("GitHub, start", "na 2 minuten", "na 7 minuten", "na 14 minuten", "na 15 minuten"):
-        assert detail in closing
+    assert _step_details(closing) == [
+        ("Voorstel", "GitHub, start"),
+        ("Plan", "Atlantis, na 2 minuten"),
+        ("Uitvoeren", "Atlantis, na 7 minuten"),
+        ("Samenvoegen", "GitHub, na 14 minuten"),
+        ("Bijgewerkt", "Flux, na 15 minuten"),
+    ]
 
 
 def test_plan_names_its_own_time(camera: FakeCamera, studio: Studio) -> None:

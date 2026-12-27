@@ -76,7 +76,7 @@ De scan leest geen tekst in een afbeelding, dus de opname scant de pagina vóór
 |---|---|
 | Marquez | Brons, zilver, goud, de API en het bestand hebben elk minstens één knoop, en elke knoop valt binnen de uitsnede. |
 
-De opname zet een kader alleen bij het verwachte aantal treffers, en stopt bij een ander aantal.
+Behalve bij DP-3 zet de opname een kader alleen bij het verwachte aantal treffers, en stopt ze bij een ander aantal.
 
 | Scène van video 1 | Kader om | Aantal treffers |
 |---|---|---|
@@ -86,7 +86,7 @@ De opname zet een kader alleen bij het verwachte aantal treffers, en stopt bij e
 | DP-4, brons en zilver | De cel met 0,6 en de cel met 1,0 | 1 per waarde |
 | DP-4, goud | De cel met 1,0 | 1 |
 | GW-3 | `"fte": 1.0` in het antwoord | 1 |
-| SB-4 | `,1.0` in de regel uit het CSV-bestand | 1 |
+| SB-4 | `1.0` in de regel uit het CSV-bestand | 1 |
 
 DP-3 zet ook een kader om de tekst `Success` van de run, zonder de treffers te tellen.
 
@@ -378,6 +378,8 @@ Geef elke stap met een nummer hetzelfde nummer, want de opname controleert dat n
    ```
 
 2. Open de pull request met de twee wijzigingen uit de tabel.
+   Merge hem in stap 6 binnen ongeveer een uur na het openen.
+   De video toont de totale tijd namelijk in hele minuten.
 3. Wacht op het plan van Atlantis en film de wijziging met het plan.
    Atlantis moet `Plan: 0 to add, 2 to change, 0 to destroy.` antwoorden.
 
@@ -448,6 +450,7 @@ Elke tijd komt uit GitHub en Flux, en telt vanaf het openen van de pull request.
 | Samenvoegen | De merge | Het schema van het slot |
 | Bijgewerkt | De eerste geslaagde run van `apps` met de merge-commit, uit `status.history` | Het schema en de ondertitel van het slot |
 
+De stappen `apply` en `after` gebruiken het laatste plan van vóór het antwoord op de apply.
 De opname stopt als het plan, het antwoord op de apply, de merge en de run van `apps` niet in die volgorde liggen.
 
 Flux telt een nieuwe commit bij de vorige run als de manifests van `apps` gelijk bleven.

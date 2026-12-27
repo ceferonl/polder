@@ -469,7 +469,7 @@ class FullFilm:
         outputs = [
             Terminal(REPLAY_COMMAND, replayed),
             Terminal(FILES_COMMAND, files),
-            Terminal(DELIVERY_COMMAND, delivery_lines(delivery), f",{MUTATION_FTE_AFTER}"),
+            Terminal(DELIVERY_COMMAND, delivery_lines(delivery), str(MUTATION_FTE_AFTER)),
         ]
         return self._terminals("SB-4", outputs, check)
 

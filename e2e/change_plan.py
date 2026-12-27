@@ -467,6 +467,22 @@ def apply_answer(comments: Sequence[Comment]) -> Answer:
     return _newest_answer(comments, APPLY, APPLY_LINES)
 
 
+def applied_plan(comments: Sequence[Comment], applied: Answer) -> Answer:
+    """Return the newest plan from before an apply.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        applied: The answer of Atlantis to the apply.
+
+    Returns:
+        The comment and its line with the counts. A plan from after the apply does not count.
+
+    Raises:
+        PlatformCheckError: There is no earlier plan, or the newest of them is not usable, as in `plan_answer`.
+    """
+    return plan_answer([comment for comment in comments if comment.created_at < applied.comment.created_at])
+
+
 def apply_command(comments: Sequence[Comment], answer: Answer) -> Comment:
     """Return the comment that gave the command for an apply.
 

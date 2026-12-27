@@ -24,6 +24,7 @@ from change_plan import (
     FluxObject,
     PullRequest,
     StepTimes,
+    applied_plan,
     apply_answer,
     apply_command,
     change_overview,
@@ -166,7 +167,7 @@ class ChangeFilm:
         comments = self._comments(number)
         answer = apply_answer(comments)
         command = apply_command(comments, answer)
-        cut_seconds(plan_answer(comments).comment.created_at, answer.comment.created_at)
+        applied_plan(comments, answer)
         source = flux_table(self._kubectl(SOURCE), NEW_SYNC_INTERVAL)
 
         def film(studio: Studio) -> list[FilmSegment]:
@@ -207,12 +208,14 @@ class ChangeFilm:
         pull = self._pull_request(number)
         merge = merge_of(pull)
         comments = self._comments(number)
+        answer = apply_answer(comments)
+        cut_seconds(answer.comment.created_at, merge.at)
         kustomization = self._kubectl(KUSTOMIZATION)
         reconciled = reconciled_at(kustomization, merge.commit)
         cut_seconds(merge.at, reconciled)
         times = StepTimes(
-            plan=cut_seconds(pull.created_at, plan_answer(comments).comment.created_at),
-            apply=cut_seconds(pull.created_at, apply_answer(comments).comment.created_at),
+            plan=cut_seconds(pull.created_at, applied_plan(comments, answer).comment.created_at),
+            apply=cut_seconds(pull.created_at, answer.comment.created_at),
             merge=cut_seconds(pull.created_at, merge.at),
             flux=cut_seconds(pull.created_at, reconciled),
         )

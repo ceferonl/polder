@@ -1,5 +1,7 @@
 """Offline tests for the AI label and the finishing of one video in `e2e/film.py`."""
 
+import base64
+import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -133,7 +135,9 @@ def test_finish_film(tmp_path: Path) -> None:
         60,
     )  # fmt: skip
     assert probe.decode().split() == ["webvtt,1"]
-    assert "data:text/vtt;base64," in (tmp_path / "video-test.html").read_text(encoding="utf-8")
+    track = re.search(r'src="data:text/vtt;base64,([^"]+)"', (tmp_path / "video-test.html").read_text(encoding="utf-8"))
+    assert track is not None
+    assert "00:00:02.000 --> 00:00:03.300\nStap twee.\n" in base64.b64decode(track[1]).decode("utf-8")
     report = (tmp_path / "rapport.txt").read_text(encoding="utf-8").splitlines()
     assert report == [
         "omgeving: lokaal",
