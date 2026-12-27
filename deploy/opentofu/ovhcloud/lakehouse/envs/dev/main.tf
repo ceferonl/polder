@@ -179,3 +179,5 @@ module "flux" {
   # The controllers need a node to run on.
   depends_on = [module.cluster]
 }
+
+# Test of the Atlantis plan after the change of the domain (#358). This line is never merged.
