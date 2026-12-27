@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The local kind recipes on rootless Podman: docker shim, kind config and detection."""
 
+import shutil
 import socket
 import subprocess
 from collections.abc import Iterator
@@ -15,6 +16,7 @@ ROOTLESS = REPO_ROOT / "deploy" / "kubernetes" / "rootless-podman"
 DEFAULT_CONFIG = "deploy/kubernetes/kind-config.yaml"
 PODMAN_CONFIG = "deploy/kubernetes/rootless-podman/kind-config.yaml"
 SYSTEM_PATH = "/usr/bin:/bin"
+BASH = shutil.which("bash") or "/bin/bash"
 
 PODMAN = '[{"Name":"Podman Engine"}]'
 DOCKER = '[{"Name":"Engine"}]'
@@ -72,7 +74,7 @@ def source_env(tmp_path: Path, times: int = 1, extra: dict[str, str] | None = No
     }
     source = ". deploy/kubernetes/rootless-podman/env.sh && " * times
     result = subprocess.run(  # noqa: PLW1510, S603
-        ["/usr/bin/bash", "-c", f"set -euo pipefail; {source}env -0"],
+        [BASH, "-c", f"set -euo pipefail; {source}env -0"],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,
