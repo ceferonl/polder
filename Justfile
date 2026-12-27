@@ -885,11 +885,14 @@ demo-host-pentest mode='quick':
 	set +a
 	export SRDP_DOMAIN={{quote(domain)}}
 	if [ -z "${DOCKER_HOST:-}" ] && [ -S "/run/user/$(id -u)/podman/podman.sock" ]; then export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"; fi
+	SRDP_PROJECT_ID="$(docker inspect --format '{{{{range .Config.Env}}{{{{println .}}{{{{end}}' srdp-api | sed -n 's/^OEAPI_PROJECT_ID=//p' | head -n1)"
+	if [ -z "$SRDP_PROJECT_ID" ]; then echo "cannot read OEAPI_PROJECT_ID from the srdp-api container; is the stack up?" >&2; exit 1; fi
+	export SRDP_PROJECT_ID
 	home={{quote(strix_home)}}
 	mkdir -p "$home"
 	chmod 700 "$home"
 	instructions="$home/instructions-{{mode}}.md"
-	(umask 077; envsubst '$SRDP_DOMAIN $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
+	(umask 077; envsubst '$SRDP_DOMAIN $SRDP_PROJECT_ID $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
 	targets=()
 	for h in {{strix_hosts}}; do targets+=(--target "https://${h:+$h.}{{domain}}"); done
 	docker build --quiet --load --tag {{quote(strix_image)}} deploy/pentest
