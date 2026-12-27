@@ -78,16 +78,24 @@ jobs:
             args: tests/projects/hr/etl/test_cdc_chain.py
           - part: hr-etl
             args: tests/projects/hr/etl --ignore=tests/projects/hr/etl/test_cdc_chain.py
-          - part: deploy-a-j
-            args: tests/deploy/test_[a-j]*.py
+          - part: deploy-a-i
+            args: tests/deploy/test_[a-i]*.py
           - part: deploy-k-pad-c
             args: tests/deploy/test_[k-o]*.py tests/deploy/test_pad_c.py
-          - part: deploy-pad-d-z
-            args: tests/deploy --ignore-glob=tests/deploy/test_[a-o]*.py --ignore=tests/deploy/test_pad_c.py
+          - part: deploy-j-pad-d-z
+            args: >-
+              tests/deploy --ignore-glob=tests/deploy/test_[a-i]*.py --ignore-glob=tests/deploy/test_[k-o]*.py
+              --ignore=tests/deploy/test_pad_c.py
           - part: spikes
             args: tests/spikes
+          - part: e2e
+            args: tests/e2e
+          - part: projects-io
+            args: tests/projects tests/io --ignore=tests/projects/hr/etl
           - part: rest
-            args: tests --ignore=tests/projects/hr/etl --ignore=tests/deploy --ignore=tests/spikes
+            args: >-
+              tests --ignore=tests/projects --ignore=tests/io --ignore=tests/e2e --ignore=tests/deploy
+              --ignore=tests/spikes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -135,7 +143,7 @@ jobs:
       # tests/deploy/test_gitops_monitoring.py checks the Prometheus alert rules with `promtool`,
       # of the same version as the Prometheus image.
       - name: Install promtool
-        if: matrix.part == 'deploy-a-j'
+        if: matrix.part == 'deploy-a-i'
         env:
           PROMETHEUS_VERSION: "3.17.0"
           PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
