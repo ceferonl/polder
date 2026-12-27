@@ -112,6 +112,17 @@ echo "$*" > @HUB@/just.args
 exit 3
 """
 
+# The script waits 0.1 s in stop_group, 1 s for the DNS record and 2 s between cleanup attempts.
+# The stub logs each duration and shortens these three, so the grace period takes about 2 s.
+FAKE_SLEEP = """#!/bin/sh
+echo "$1" >> @HUB@/sleeps
+case "$1" in
+  0.1) exec @SLEEP@ 0.02 ;;
+  1 | 2) exec @SLEEP@ 0.01 ;;
+esac
+exec @SLEEP@ "$@"
+"""
+
 # Python keeps an ignored signal ignored, so the wrapper restores the default before the script starts.
 DEFAULT_SIGNALS = (
     "import os, signal, sys\n"
@@ -187,8 +198,19 @@ def session(tmp_path: Path) -> Iterator[Session]:
         "tailscale": FAKE_TAILSCALE,
         "curl": FAKE_CURL,
         "just": FAKE_JUST,
+        "sleep": FAKE_SLEEP,
     }
-    values = {"HUB": str(hub), "KEY": AUTH_KEY, "ADDRESS": HUB_ADDRESS, "DOMAIN": DOMAIN, "PYTHON": sys.executable}
+    # Looked up before PATH holds the stubs, so the sleep stub does not call itself.
+    real_sleep = shutil.which("sleep")
+    assert real_sleep is not None, "needs sleep"
+    values = {
+        "HUB": str(hub),
+        "KEY": AUTH_KEY,
+        "ADDRESS": HUB_ADDRESS,
+        "DOMAIN": DOMAIN,
+        "PYTHON": sys.executable,
+        "SLEEP": real_sleep,
+    }
     for name, text in stubs.items():
         content = text
         for key, value in values.items():
@@ -355,7 +377,7 @@ def test_second_signal_keeps_cleanup(session: Session) -> None:
     """A second signal during the cleanup does not stop it."""
     ready = session.hub / "ready"
     stopping = session.hub / "stopping"
-    script = f'trap "echo x > {stopping}; sleep 1; exit 0" INT; echo x > {ready}; while :; do sleep 0.1; done'
+    script = f'trap "echo x > {stopping}; sleep 0.5; exit 0" INT; echo x > {ready}; while :; do sleep 0.2; done'
     process = start(session, "dev", "sh", "-c", script)
     wait_for(ready)
     process.send_signal(signal.SIGINT)
@@ -370,12 +392,14 @@ def test_second_signal_keeps_cleanup(session: Session) -> None:
 def test_deaf_command_is_killed(session: Session) -> None:
     """A command that ignores the signal is killed after the grace period."""
     ready = session.hub / "ready"
-    process = start(session, "dev", "sh", "-c", f'trap "" TERM; echo $$ > {ready}; while :; do sleep 0.1; done')
+    process = start(session, "dev", "sh", "-c", f'trap "" TERM; echo $$ > {ready}; while :; do sleep 0.2; done')
     wait_for(ready)
     process.send_signal(signal.SIGTERM)
     process.communicate(timeout=WAIT_SECONDS)
     assert process.returncode == 128 + signal.SIGTERM
     assert not alive(int(ready.read_text()))
+    # The grace period of 10 s in steps of 0.1 s.
+    assert (session.hub / "sleeps").read_text().split().count("0.1") >= 100
     session.assert_clean()
 
 
@@ -416,6 +440,7 @@ def test_failed_node_lookup_warns(session: Session) -> None:
     result = run(session, "dev", "sh", "-c", script)
     assert result.returncode == COMMAND_EXIT
     assert "could not list the nodes" in result.stderr
+    assert "2" in (session.hub / "sleeps").read_text().split()
     assert "key" not in session.left_on_hub()
 
 
