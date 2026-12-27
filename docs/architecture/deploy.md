@@ -250,6 +250,8 @@ Een map zonder manifest is geen bruikbare back-up.
 - Flux installeert de platformchart alleen met een geldige handtekening van de releaseworkflow: `tests/deploy/test_gitops.py:test_srdp_chart_verifies_cosign`.
 - Een tweede worktree krijgt exitcode 75 zolang een ander de demostack houdt: `tests/deploy/test_demo_host_stack.py:test_second_worktree_gets_exit_75`.
 - De docs bevatten geen IPv4-adres, home-pad, e-mailadres of accountnummer, op benoemde uitzonderingen en `docs/specs` en `docs/research` na: `tests/docs/test_docs_patterns.py:test_docs_hold_no_sensitive_pattern`.
+- De CI draait elk testbestand in precies één deel van de matrix: `tests/deploy/test_ci_matrix.py:test_every_test_file_runs_in_one_part`.
+  Lighthouse meet dagelijks de duur van de testjobs op `main`, en opent een issue als de mediaan boven 4 minuten komt.
 
 ## Waar je begint met lezen
 
