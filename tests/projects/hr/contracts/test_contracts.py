@@ -2,7 +2,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 from etl.gold import CONTRACT_COLUMNS, EMPLOYEE_COLUMNS, ORGANISATION_COLUMNS
 from srdp.layers import GOLD_SCHEMA
@@ -17,7 +17,7 @@ FRAME_ATTRIBUTES = {"hr_employee": "employees", "hr_contract": "contracts", "hr_
 
 
 def _load(table: str) -> dict:
-    return yaml.safe_load((CONTRACTS_DIR / f"{table}.yaml").read_text())
+    return load_yaml((CONTRACTS_DIR / f"{table}.yaml").read_text())
 
 
 def _expected_logical_type(dtype: pl.DataType) -> str:

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 from tests.deploy.test_kafka_spike import home_env, write_secrets
+from tests.yaml_loader import load_yaml_all
 
 # `tofu init` writes .terraform into a directory of the repo, so the tofu tests share one
 # pytest-xdist worker (`--dist loadgroup` in CI).
@@ -621,7 +622,7 @@ def render_runtime(home: Path, *hosts: str) -> list[dict[str, object]]:
         check=False,
     )
     assert rendered.returncode == 0, rendered.stderr
-    return [doc for doc in yaml.safe_load_all(rendered.stdout) if isinstance(doc, dict)]
+    return [doc for doc in load_yaml_all(rendered.stdout) if isinstance(doc, dict)]
 
 
 def external_listener(docs: list[dict[str, object]]) -> dict[str, object]:

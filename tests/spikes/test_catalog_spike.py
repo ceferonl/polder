@@ -13,8 +13,8 @@ from types import ModuleType
 import dagster as dg
 import httpx
 import pytest
-import yaml
 from pydantic import SecretStr
+from tests.yaml_loader import load_yaml
 
 from seed.source import TABLES
 
@@ -36,7 +36,7 @@ def load(name: str) -> ModuleType:
 
 def compose() -> dict:
     """Load the Compose file of the spike."""
-    return yaml.safe_load(COMPOSE.read_text())
+    return load_yaml(COMPOSE.read_text())
 
 
 def recipe(name: str) -> str:

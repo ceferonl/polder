@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 # `tofu init` writes .terraform into a directory of the repo, so the tofu tests share one
 # pytest-xdist worker (`--dist loadgroup` in CI).
@@ -407,7 +407,7 @@ def test_files_keep_secret_out_of_argv() -> None:
 
 def load_compose() -> dict[str, object]:
     """Parse the spike Compose file."""
-    return yaml.safe_load(COMPOSE.read_text())
+    return load_yaml(COMPOSE.read_text())
 
 
 def test_compose_is_own_project() -> None:

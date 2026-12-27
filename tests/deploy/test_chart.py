@@ -30,6 +30,7 @@ from tests.deploy.chart_schemas import (
 )
 from tests.deploy.hub_env import hub_active
 from tests.deploy.test_compose_monitoring import ALLOY_CONFIG, redact_expressions
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 from srdp.hub.config import HubSettings
 from srdp.resources.k8s import BASE_RUN_K8S_CONFIG
@@ -98,7 +99,7 @@ def render(
     for json_value in set_json:
         args += ["--set-json", json_value]
     args += extra_args
-    return [doc for doc in yaml.safe_load_all(helm_template(*args)) if doc]
+    return [doc for doc in load_yaml_all(helm_template(*args)) if doc]
 
 
 def find(manifests: list[Manifest], kind: str, name: str) -> Manifest:
@@ -187,8 +188,8 @@ def test_dagster_code_location_uses_the_compose_module_path(local: list[Manifest
 
 def test_compose_and_chart_queue_runs_the_same_way(local: list[Manifest]) -> None:
     """At most 3 runs at once, one of them a backfill, on both deployment targets."""
-    instance = yaml.safe_load(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
-    compose = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
+    instance = load_yaml(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    compose = load_yaml((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
     backfills = [{"key": "workload_kind", "value": "backfill", "limit": 1}]
     for coordinator in (instance["run_coordinator"], compose["run_coordinator"]):
         assert coordinator["class"] == "QueuedRunCoordinator"
@@ -273,7 +274,7 @@ def test_compose_and_kind_feed_vars_alike(
 ) -> None:
     """Each Compose container variable with a credential reads the same Secret key in the chart."""
     by_env = {s.env: (s.secret, s.key) for s in load_secrets()}
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
     compose_vars: dict[str, set[tuple[str, str]]] = {}
     for service in (s for name, s in compose.items() if name not in COMPOSE_ONLY_SERVICES):
         env = service.get("environment") or {}
@@ -475,7 +476,7 @@ def test_chart_registry_defaults_match_srdp_toml(values_file: str) -> None:
     # The Justfile puts it inside single-quoted shell args and Helm --set values,
     # so a quote, comma or space would break or split them.
     assert re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*", registry), registry
-    values = yaml.safe_load((CHART_DIR / values_file).read_text())
+    values = load_yaml((CHART_DIR / values_file).read_text())
     if "srdpRegistry" in values.get("global", {}):
         assert values["global"]["srdpRegistry"] == registry
     deployments = values["dagster"]["dagster-user-deployments"]["deployments"]
@@ -484,7 +485,7 @@ def test_chart_registry_defaults_match_srdp_toml(values_file: str) -> None:
 
 def test_default_registry_images_are_published() -> None:
     """With the default registry, a release publishes every image the chart pulls from it."""
-    jobs = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "images.yml").read_text())["jobs"]
+    jobs = load_yaml((REPO_ROOT / ".github" / "workflows" / "images.yml").read_text())["jobs"]
     published = {entry["name"] for entry in jobs["build"]["strategy"]["matrix"]["include"]}
     images = manifest_images(render("values.yaml", "values-prod.example.yaml"))
     pulled = {image_name(i) for i in images if i.startswith((f"{DEFAULT_REGISTRY}/", f"{PLATFORM_REGISTRY}/"))}
@@ -590,7 +591,7 @@ def run_pod_env(manifests: list[Manifest]) -> list[Manifest]:
     """Return the env the Dagster code location hands to every run pod it launches."""
     container = find(manifests, "Deployment", DUCKLAKE_WRITER)["spec"]["template"]["spec"]["containers"][0]
     context = next(e["value"] for e in container["env"] if e["name"] == "DAGSTER_CLI_API_GRPC_CONTAINER_CONTEXT")
-    return yaml.safe_load(context)["k8s"]["env"]
+    return load_yaml(context)["k8s"]["env"]
 
 
 @pytest.mark.parametrize("name", DUCKLAKE_READERS)
@@ -674,7 +675,7 @@ def test_s3_every_consumer_waits_for_the_bucket_with_its_own_key(local_s3: list[
 def test_s3_dagster_run_pods_wait_for_the_bucket_too(local_s3: list[Manifest]) -> None:
     container = find(local_s3, "Deployment", DUCKLAKE_WRITER)["spec"]["template"]["spec"]["containers"][0]
     context = next(e["value"] for e in container["env"] if e["name"] == "DAGSTER_CLI_API_GRPC_CONTAINER_CONTEXT")
-    init = yaml.safe_load(context)["k8s"]["run_k8s_config"]["pod_spec_config"]["init_containers"]
+    init = load_yaml(context)["k8s"]["run_k8s_config"]["pod_spec_config"]["init_containers"]
     [wait] = [c for c in init if c["name"] == "wait-for-ducklake-bucket"]
     assert {ref["name"] for ref in s3_key_refs(wait["env"])} == {WRITER_KEY}
 
@@ -851,7 +852,7 @@ def run_pod_k8s_config(manifests: list[Manifest]) -> Manifest:
     """Return the k8s config the Dagster code location hands to every run pod it launches."""
     container = find(manifests, "Deployment", DUCKLAKE_WRITER)["spec"]["template"]["spec"]["containers"][0]
     context = next(e["value"] for e in container["env"] if e["name"] == "DAGSTER_CLI_API_GRPC_CONTAINER_CONTEXT")
-    return yaml.safe_load(context)["k8s"]
+    return load_yaml(context)["k8s"]
 
 
 def claims(volumes: list[Manifest] | None) -> set[str]:
@@ -950,7 +951,7 @@ LOGIN_APPS = ("marimo", "streamlit", "quarto", "dagster", "api", "duckdbUi", "hu
 
 def scrape_targets(manifests: list[Manifest]) -> dict[str, Manifest]:
     """Return each scrape job of the chart's Prometheus by its first target."""
-    config = yaml.safe_load(find(manifests, "ConfigMap", "monitoring-prometheus-config")["data"]["prometheus.yml"])
+    config = load_yaml(find(manifests, "ConfigMap", "monitoring-prometheus-config")["data"]["prometheus.yml"])
     return {job["static_configs"][0]["targets"][0]: job for job in config["scrape_configs"]}
 
 
@@ -1002,7 +1003,7 @@ def render_alerts(groups: list[Manifest]) -> list[Manifest]:
 def test_monitoring_has_no_alerts_by_default(local_monitoring: list[Manifest]) -> None:
     """Without alertGroups Prometheus reads no rule file and its pod has no checksum."""
     data = find(local_monitoring, "ConfigMap", "monitoring-prometheus-config")["data"]
-    assert "rule_files" not in yaml.safe_load(data["prometheus.yml"])
+    assert "rule_files" not in load_yaml(data["prometheus.yml"])
     assert "alerts.yml" not in data
     template = find(local_monitoring, "Deployment", "monitoring-prometheus")["spec"]["template"]
     assert "checksum/alerts" not in template["metadata"].get("annotations", {})
@@ -1012,8 +1013,8 @@ def test_monitoring_renders_alert_groups() -> None:
     """The rule groups reach Prometheus as they are, also the alert templates."""
     manifests = render_alerts(ALERT_GROUPS)
     data = find(manifests, "ConfigMap", "monitoring-prometheus-config")["data"]
-    assert yaml.safe_load(data["prometheus.yml"])["rule_files"] == ["/etc/prometheus/alerts.yml"]
-    assert yaml.safe_load(data["alerts.yml"]) == {"groups": ALERT_GROUPS}
+    assert load_yaml(data["prometheus.yml"])["rule_files"] == ["/etc/prometheus/alerts.yml"]
+    assert load_yaml(data["alerts.yml"]) == {"groups": ALERT_GROUPS}
 
 
 def test_monitoring_restarts_on_a_new_rule() -> None:
@@ -1041,7 +1042,7 @@ def test_monitoring_dashboard_provider(local_monitoring: list[Manifest]) -> None
     """The provider of the chart equals the one of Compose, and its path holds the dashboards."""
     provider = find(local_monitoring, "ConfigMap", "monitoring-grafana-dashboard-provider")["data"]["dashboards.yml"]
     source = REPO_ROOT / "config/grafana/provisioning/dashboards/dashboards.yml"
-    assert yaml.safe_load(provider) == yaml.safe_load(source.read_text())
+    assert load_yaml(provider) == load_yaml(source.read_text())
     [container] = find(local_monitoring, "Deployment", "monitoring-grafana")["spec"]["template"]["spec"]["containers"]
     mounts = {m["name"]: m["mountPath"] for m in container["volumeMounts"]}
     assert mounts["dashboards"] == "/var/lib/grafana/dashboards"
@@ -1147,7 +1148,7 @@ def test_postgres_exporter_runs_hardened(padc_exporter: list[Manifest]) -> None:
     assert spec["automountServiceAccountToken"] is False
     assert_hardened(spec)
     [container] = spec["containers"]
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
     assert container["image"] == compose["postgres-exporter"]["image"]
     assert [m["mountPath"] for m in container["volumeMounts"]] == ["/etc/srdp/postgres-ca"]
     assert [v["name"] for v in spec["volumes"]] == ["postgres-ca"]
@@ -1156,7 +1157,7 @@ def test_postgres_exporter_runs_hardened(padc_exporter: list[Manifest]) -> None:
 @pytest.mark.parametrize("name", [*MONITORING_WORKLOADS, "monitoring-postgres-exporter"])
 def test_monitoring_memory_equals_compose(padc_exporter: list[Manifest], name: str) -> None:
     """Each part has the memory limit of its service in docker-compose.yml."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
     [container] = find(padc_exporter, "Deployment", name)["spec"]["template"]["spec"]["containers"]
     limit = compose[name.removeprefix("monitoring-")]["mem_limit"]
     assert container["resources"]["limits"]["memory"] == f"{limit.removesuffix('m')}Mi"
@@ -1257,24 +1258,22 @@ def test_monitoring_scrapes_traefik_and_zitadel(local_monitoring: list[Manifest]
 
 def test_monitoring_keeps_compose_retention(local_monitoring: list[Manifest]) -> None:
     """Prometheus gets the retention flags of Compose, and Loki the whole Compose config."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
     flags = [a for a in compose["prometheus"]["command"] if a.startswith("--storage.tsdb.retention.")]
     spec = find(local_monitoring, "Deployment", "monitoring-prometheus")["spec"]["template"]["spec"]
     [container] = spec["containers"]
     assert flags
     assert set(flags) <= set(container["args"])
-    loki = yaml.safe_load(find(local_monitoring, "ConfigMap", "monitoring-loki-config")["data"]["loki.yml"])
-    assert loki == yaml.safe_load((REPO_ROOT / "config" / "loki" / "loki.yml").read_text())
+    loki = load_yaml(find(local_monitoring, "ConfigMap", "monitoring-loki-config")["data"]["loki.yml"])
+    assert loki == load_yaml((REPO_ROOT / "config" / "loki" / "loki.yml").read_text())
 
 
 def test_monitoring_grafana_datasources(local_monitoring: list[Manifest]) -> None:
     """The datasources keep the Compose uids, so the Compose dashboards work, and point at the chart Services."""
     data = find(local_monitoring, "ConfigMap", "monitoring-grafana-datasources")["data"]
-    chart = {d["uid"]: d for text in data.values() for d in yaml.safe_load(text)["datasources"]}
+    chart = {d["uid"]: d for text in data.values() for d in load_yaml(text)["datasources"]}
     compose = {
-        d["uid"]: d
-        for path in GRAFANA_DATASOURCES.glob("*.yml")
-        for d in yaml.safe_load(path.read_text())["datasources"]
+        d["uid"]: d for path in GRAFANA_DATASOURCES.glob("*.yml") for d in load_yaml(path.read_text())["datasources"]
     }
     assert chart.keys() == compose.keys() == {"prometheus", "loki"}
     assert chart["prometheus"]["url"] == "http://monitoring-prometheus:9090"
@@ -1337,7 +1336,7 @@ def manifest_images(node: object) -> list[str]:
 
 def compose_images() -> list[str]:
     """Return the third-party image of every Compose service, with `${VAR:-default}` resolved to its default."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
     # Services with a build are our own images, tagged by SRDP_VERSION instead of pinned.
     images = [s["image"] for s in compose["services"].values() if "image" in s and "build" not in s]
     return [re.sub(r"\$\{\w+:-(.*)\}", r"\1", image) for image in images]
@@ -1345,7 +1344,7 @@ def compose_images() -> list[str]:
 
 def compose_profile_images() -> dict[str, str]:
     """Map the name of each image whose Compose service only starts with a profile to that profile, e.g. Garage to `s3`."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
     return {
         split_image(s["image"])[0]: profile
         for s in compose["services"].values()
@@ -1518,7 +1517,7 @@ def test_compose_and_chart_run_the_same_versions(case: str) -> None:
 
 def chart_app_version() -> str:
     """Return the chart's appVersion, which is the SRDP release."""
-    return yaml.safe_load((CHART_DIR / "Chart.yaml").read_text())["appVersion"]
+    return load_yaml((CHART_DIR / "Chart.yaml").read_text())["appVersion"]
 
 
 @pytest.mark.parametrize(
@@ -1541,7 +1540,7 @@ def test_release_tags_follow_the_chart_app_version(values_file: str) -> None:
 
 
 def test_chart_version_is_the_release_version() -> None:
-    chart = yaml.safe_load((CHART_DIR / "Chart.yaml").read_text())
+    chart = load_yaml((CHART_DIR / "Chart.yaml").read_text())
     project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]
     assert chart["version"] == chart["appVersion"] == project["version"]
 
@@ -1557,10 +1556,10 @@ def test_dagster_runs_srdp_images_only(case: str) -> None:
 
 def test_compose_and_chart_run_the_same_postgres_major() -> None:
     """The chart's Postgres is a Bitnami image pinned by digest, so its major comes from the subchart's appVersion."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())
     compose_major = split_image(compose["services"]["postgres"]["image"])[1].split("-")[0]
     with tarfile.open(next((CHART_DIR / "charts").glob("postgresql-*.tgz"))) as archive:
-        subchart = yaml.safe_load(archive.extractfile("postgresql/Chart.yaml").read())
+        subchart = load_yaml(archive.extractfile("postgresql/Chart.yaml").read())
     assert subchart["appVersion"].split(".")[0] == compose_major
 
 
@@ -1612,7 +1611,7 @@ def test_zitadel_never_gets_the_postgres_superuser(case: str) -> None:
         assert "postgres-cert" not in dump, name  # holds the server's private key
         assert "postgres-ca" in dump, name
     config = find(manifests, "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"]
-    assert "Admin" not in yaml.safe_load(config)["Database"]["Postgres"]
+    assert "Admin" not in load_yaml(config)["Database"]["Postgres"]
 
 
 def test_zitadel_initialises_as_its_own_role() -> None:
@@ -1639,7 +1638,7 @@ def test_zitadel_needs_the_setup_job_to_create_its_role(set_values: tuple[str, .
 
 def test_compose_zitadel_init_matches_the_chart() -> None:
     """Compose runs `init zitadel` as the role srdp-setup creates, never with the superuser."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
     assert compose["zitadel-init"]["command"] == "init zitadel"
     assert compose["zitadel-init"]["depends_on"]["srdp-setup"]["condition"] == "service_completed_successfully"
     password = compose["srdp-setup"]["environment"]["SETUP_PASSWORDS__ZITADEL"]
@@ -1834,7 +1833,7 @@ def test_login_gate_is_mandatory(gate: str, app: str) -> None:
 def test_first_admin_must_change_password(values_files: tuple[str, ...], *, required: bool) -> None:
     """Every install forces the change at first login, except the local dev deploy."""
     config = find(render(*values_files), "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"]
-    assert yaml.safe_load(config)["FirstInstance"]["Org"]["Human"]["PasswordChangeRequired"] is required
+    assert load_yaml(config)["FirstInstance"]["Org"]["Human"]["PasswordChangeRequired"] is required
 
 
 @pytest.mark.parametrize(
@@ -1843,15 +1842,15 @@ def test_first_admin_must_change_password(values_files: tuple[str, ...], *, requ
 def test_self_registration_is_off(values_files: tuple[str, ...]) -> None:
     """Every install creates its Zitadel instance without self-registration."""
     config = find(render(*values_files), "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"]
-    assert yaml.safe_load(config)["DefaultInstance"]["LoginPolicy"]["AllowRegister"] is False
+    assert load_yaml(config)["DefaultInstance"]["LoginPolicy"]["AllowRegister"] is False
 
 
 def test_one_code_location_name_everywhere(local: list[Manifest]) -> None:
     """The chart, the Compose workspace and the API default name the same Dagster code location."""
-    chart_name = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["dagster"]["dagster-user-deployments"][
+    chart_name = load_yaml((CHART_DIR / "values.yaml").read_text())["dagster"]["dagster-user-deployments"][
         "deployments"
     ][0]["name"]
-    workspace = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "workspace.yaml").read_text())
+    workspace = load_yaml((REPO_ROOT / "config" / "dagster" / "workspace.yaml").read_text())
     api_env = pod_env(local, "Deployment", "api")
     assert workspace["load_from"][0]["grpc_server"]["location_name"] == chart_name
     assert api_env["DAGSTER_REPOSITORY_LOCATION"]["value"] == chart_name
@@ -1886,7 +1885,7 @@ def _flags(args: list[str]) -> dict[str, str]:
 
 def test_oauth2_proxy_flags_match_compose(local: list[Manifest]) -> None:
     """oauth2-proxy runs with the same flags on both targets, apart from the listed ones."""
-    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    compose = load_yaml((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
     proxy = find(local, "Deployment", "srdp-oauth2-proxy")["spec"]["template"]["spec"]["containers"][0]
 
     assert _flags(proxy["args"]) == _flags(compose["oauth2-proxy"]["command"])
@@ -1896,7 +1895,7 @@ def test_oauth2_proxy_flags_match_compose(local: list[Manifest]) -> None:
 
 def test_sign_in_returns_to_the_page(local: list[Manifest]) -> None:
     """After sign-in the user lands on the page they asked for, on both targets."""
-    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())
+    routes = load_yaml((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())
 
     assert routes["http"]["middlewares"]["zitadel-errors"]["errors"]["query"] == "/oauth2/sign_in?rd={url}"
     assert find(local, "Middleware", "oauth-errors")["spec"]["errors"]["query"] == "/oauth2/sign_in?rd={url}"
@@ -1907,7 +1906,7 @@ def test_sign_in_returns_to_the_page(local: list[Manifest]) -> None:
 )
 def test_identity_headers_match_compose(local: list[Manifest], compose: str, chart: str) -> None:
     """Traefik passes the same identity headers to the apps on both targets."""
-    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())
+    routes = load_yaml((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())
     compose_headers = routes["http"]["middlewares"][compose]["forwardAuth"]["authResponseHeaders"]
     chart_headers = find(local, "Middleware", chart)["spec"]["forwardAuth"]["authResponseHeaders"]
     assert chart_headers == compose_headers
@@ -1919,7 +1918,7 @@ def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
     A route with a role check takes the token and removes it before the app.
     """
     header = "X-Auth-Request-Access-Token"
-    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    routes = load_yaml((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
     with_token = {
         name
         for name, m in routes["middlewares"].items()
@@ -1956,7 +1955,7 @@ OWN_REGISTRY_IMAGES = {"srdp-oeapi-api", "hr", "srdp-hr-dashboard", "srdp-platfo
 
 def chart_version() -> str:
     """Return the chart's version, which a release replaces with the platform version."""
-    return yaml.safe_load((CHART_DIR / "Chart.yaml").read_text())["version"]
+    return load_yaml((CHART_DIR / "Chart.yaml").read_text())["version"]
 
 
 def test_project_images_come_from_project_registry() -> None:
@@ -2019,7 +2018,7 @@ def test_kind_builds_and_loads_the_hub_image() -> None:
 
 def test_project_registry_matches_srdp_toml() -> None:
     """The chart default global.projectRegistry equals srdp.toml [deploy] project_registry."""
-    values = yaml.safe_load((CHART_DIR / "values.yaml").read_text())
+    values = load_yaml((CHART_DIR / "values.yaml").read_text())
     assert values["global"]["projectRegistry"] == PROJECT_REGISTRY == "ghcr.io/ceferonl"
 
 
@@ -2182,7 +2181,7 @@ def test_hr_source_needs_setup_job() -> None:
 
 def test_hr_target_is_not_doubled() -> None:
     """A leaf that lists hr in setup.databases keeps one hr target (C17)."""
-    base = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["setup"]["databases"]
+    base = load_yaml((CHART_DIR / "values.yaml").read_text())["setup"]["databases"]
     hr = {"name": "hr", "role": "hr", "ducklake_catalog": False}
     manifests = render(*PLATFORM, set_json=(f"setup.databases={json.dumps([*base, hr])}",))
     toml = tomllib.loads(find(manifests, "ConfigMap", "srdp-setup-config")["data"]["srdp.toml"])
@@ -2426,8 +2425,8 @@ def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
     """Both targets ask the API for the same roles with the same headers."""
     dynamic = REPO_ROOT / "config" / "traefik" / "dynamic"
     gates = {
-        **yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"],
-        **yaml.safe_load((dynamic / "hr-dashboard.yml").read_text())["http"]["middlewares"],
+        **load_yaml((dynamic / "srdp.yml").read_text())["http"]["middlewares"],
+        **load_yaml((dynamic / "hr-dashboard.yml").read_text())["http"]["middlewares"],
     }
     compose = gates[name]["forwardAuth"]
     chart = find(local, "Middleware", name)["spec"]["forwardAuth"]
@@ -2437,7 +2436,7 @@ def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
 
 def test_login_errors_and_strip_match_compose(local: list[Manifest]) -> None:
     """A 403 keeps its page and the token is removed, on both targets."""
-    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    routes = load_yaml((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
     errors = find(local, "Middleware", "oauth-login-errors")["spec"]["errors"]
     compose = routes["middlewares"]["zitadel-login-errors"]["errors"]
     for key in ("status", "statusRewrites", "query"):
@@ -2671,9 +2670,9 @@ def test_external_postgres_uses_no_default_port(external: list[Manifest]) -> Non
                 for var in container.get("env", []):
                     if var["name"] in PG_PORT_VARS | {"POSTGRES_PORT"}:
                         assert var["value"] == EXTERNAL_PORT, (manifest["metadata"]["name"], var["name"])
-    zitadel = yaml.safe_load(find(external, "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"])
+    zitadel = load_yaml(find(external, "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"])
     assert zitadel["Database"]["Postgres"]["Port"] == int(EXTERNAL_PORT)
-    config = yaml.safe_load(find(external, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    config = load_yaml(find(external, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
     dbs = [
         s["config"]["postgres_db"]
         for s in config.values()
@@ -2687,7 +2686,7 @@ def test_external_postgres_uses_no_default_port(external: list[Manifest]) -> Non
 
 def test_external_postgres_dagster_storage_verifies(external: list[Manifest]) -> None:
     """Dagster's instance config connects with sslmode verify-full and the mounted CA."""
-    config = yaml.safe_load(find(external, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    config = load_yaml(find(external, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
     dbs = [
         section["config"]["postgres_db"]
         for section in config.values()
@@ -2713,7 +2712,7 @@ def test_external_postgres_run_pods_get_the_ca(external: list[Manifest]) -> None
 
 def test_external_postgres_zitadel_verifies(external: list[Manifest]) -> None:
     """Zitadel's database config asks for verify-full, with its root CA mounted from postgres-ca."""
-    config = yaml.safe_load(find(external, "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"])
+    config = load_yaml(find(external, "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"])
     assert config["Database"]["Postgres"]["User"]["SSL"]["Mode"] == "verify-full"
     spec = find(external, "Deployment", "srdp-zitadel")["spec"]["template"]["spec"]
     zitadel = next(c for c in spec["containers"] if c["name"] == "zitadel")
@@ -3029,12 +3028,12 @@ def test_padc_no_secret_in_layer() -> None:
             for i, item in enumerate(node):
                 walk(item, f"{path}[{i}]")
 
-    walk(yaml.safe_load((CHART_DIR / "values-padc.yaml").read_text()), "")
+    walk(load_yaml((CHART_DIR / "values-padc.yaml").read_text()), "")
     assert not found
 
 
 def _user_deployments(values_file: str) -> list[Manifest]:
-    values = yaml.safe_load((CHART_DIR / values_file).read_text())
+    values = load_yaml((CHART_DIR / values_file).read_text())
     return values["dagster"]["dagster-user-deployments"]["deployments"]
 
 
@@ -3166,7 +3165,7 @@ def _secret_reads(node: object) -> set[tuple[str, bool]]:
         volume = node["secret"]
         reads.add((volume.get("secretName") or volume["name"], volume.get("optional", False)))
     if node.get("name") == "DAGSTER_CLI_API_GRPC_CONTAINER_CONTEXT" and "value" in node:
-        reads |= _secret_reads(yaml.safe_load(node["value"]))
+        reads |= _secret_reads(load_yaml(node["value"]))
     return reads.union(*(_secret_reads(value) for value in node.values()))
 
 
@@ -3179,7 +3178,7 @@ def chart_made_secrets(manifests: list[Manifest]) -> set[str]:
 
 def azure_delivered_secrets() -> set[str]:
     """Return the target Secret names of the Azure ExternalSecrets."""
-    docs = yaml.safe_load_all(AZURE_EXTERNALSECRETS.read_text())
+    docs = load_yaml_all(AZURE_EXTERNALSECRETS.read_text())
     return {d["spec"]["target"]["name"] for d in docs if d and d["kind"] == "ExternalSecret"}
 
 
@@ -3206,7 +3205,7 @@ def _secret_key_reads(node: object) -> set[tuple[str, str]]:
         name = volume.get("secretName") or volume["name"]
         reads |= {(name, item["key"]) for item in volume.get("items", [])}
     if node.get("name") == "DAGSTER_CLI_API_GRPC_CONTAINER_CONTEXT" and "value" in node:
-        reads |= _secret_key_reads(yaml.safe_load(node["value"]))
+        reads |= _secret_key_reads(load_yaml(node["value"]))
     return reads.union(*(_secret_key_reads(value) for value in node.values()))
 
 
@@ -3378,7 +3377,7 @@ def test_every_wait_has_the_same_resources(case: str) -> None:
     """Every wait container, also of a subchart or a values layer, has waitContainers.resources."""
     values_files, set_values = RESOURCE_RENDERS[case]
     specs = workload_pod_specs(render(*values_files, set_values=set_values))
-    expected = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["waitContainers"]["resources"]
+    expected = load_yaml((CHART_DIR / "values.yaml").read_text())["waitContainers"]["resources"]
     waits = {
         f"{name}/{c['name']}": c.get("resources")
         for name, spec in specs
@@ -3473,7 +3472,7 @@ def heap_mib(java_opts: str) -> int:
 
 def test_marquez_gets_its_java_opts() -> None:
     """JAVA_OPTS of marquez is marquez.javaOpts, also when an environment overrides it."""
-    default = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["marquez"]["javaOpts"]
+    default = load_yaml((CHART_DIR / "values.yaml").read_text())["marquez"]["javaOpts"]
     rendered = marquez_container(render("values.yaml"))
     overridden = marquez_container(render("values.yaml", set_values=("marquez.javaOpts=-Xmx256m",)))
     assert env_value(rendered, "JAVA_OPTS") == default
@@ -3541,7 +3540,7 @@ def test_hub_follows_the_enabled_apps(monkeypatch: pytest.MonkeyPatch) -> None:
     environment = hub_environment(manifests)
 
     assert hub_active(environment, monkeypatch) == HUB_BASE
-    assert environment["HUB_DOMAIN"] == yaml.safe_load((CHART_DIR / "values.yaml").read_text())["global"]["domain"]
+    assert environment["HUB_DOMAIN"] == load_yaml((CHART_DIR / "values.yaml").read_text())["global"]["domain"]
 
 
 @pytest.mark.parametrize(
@@ -3580,7 +3579,7 @@ def test_hub_portal_is_off_by_default() -> None:
 
 def test_hub_name_default_matches_the_code() -> None:
     """The chart default of hub.platformName equals the default of the hub."""
-    values = yaml.safe_load((CHART_DIR / "values.yaml").read_text())
+    values = load_yaml((CHART_DIR / "values.yaml").read_text())
 
     assert values["hub"]["platformName"] == HubSettings.model_fields["name"].default
 

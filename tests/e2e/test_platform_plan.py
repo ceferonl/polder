@@ -5,7 +5,6 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-import yaml
 from platform_plan import (
     PLATFORM_JOB,
     PLATFORM_LOCATION,
@@ -20,6 +19,7 @@ from platform_plan import (
 )
 from recording_plan import SEGMENT_TAIL_SECONDS, RecordingMeta
 from subtitles import MAX_CUE_SECONDS, MAX_LINE_CHARS, MAX_LINES, cue_seconds, hold_seconds, wrap_cue
+from tests.yaml_loader import load_yaml
 
 from srdp.orchestration.chain import CHAIN_JOB_NAME
 
@@ -170,7 +170,7 @@ def test_manifest_without_pin_is_refused():
 def test_location_is_in_chart_layer() -> None:
     """The recording opens a code location that the HR values layer of the chart deploys."""
     layer = Path(__file__).parents[2] / "deploy" / "kubernetes" / "srdp-chart" / "values-hr.yaml"
-    deployments = yaml.safe_load(layer.read_text(encoding="utf-8"))["dagster"]["dagster-user-deployments"]
+    deployments = load_yaml(layer.read_text(encoding="utf-8"))["dagster"]["dagster-user-deployments"]
 
     assert PLATFORM_LOCATION in [item["name"] for item in deployments["deployments"]]
 

@@ -3,10 +3,10 @@
 from pathlib import Path
 
 import pytest
-import yaml
 from tests.deploy.hub_env import hub_active, serves
 from tests.deploy.test_compose import COMPOSE_FILE, DOCKER, DOMAIN, REPO_ROOT, render_project
 from tests.deploy.test_compose_demo_host import PLATFORM_REQUIRED_ENV, demo_host_files
+from tests.yaml_loader import load_yaml
 
 from srdp.hub.catalog import ENTRIES
 
@@ -79,7 +79,7 @@ def router_rules() -> list[str]:
     for path in TRAEFIK_DYNAMIC.glob("*.yml"):
         # Template lines such as {{- if }} are not YAML.
         text = "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("{{"))
-        routers = yaml.safe_load(text).get("http", {}).get("routers") or {}
+        routers = load_yaml(text).get("http", {}).get("routers") or {}
         rules += [router["rule"].replace('{{ env "SRDP_DOMAIN" }}', DOMAIN) for router in routers.values()]
     return rules
 

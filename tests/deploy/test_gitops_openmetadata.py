@@ -25,6 +25,7 @@ from tests.deploy.test_gitops import (
     ovhcloud,
     set_path,
 )
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASE = GITOPS / "openmetadata/base"
@@ -42,7 +43,7 @@ SERVER_CONTAINERS = {"run-db-migrations", "openmetadata", "cron-reindex"}
 
 def has_component(env: str) -> bool:
     """Return whether the apps folder of a leaf names the Component."""
-    leaf = yaml.safe_load((ovhcloud(f"{env}/apps") / "kustomization.yaml").read_text())
+    leaf = load_yaml((ovhcloud(f"{env}/apps") / "kustomization.yaml").read_text())
     return any(component.endswith("openmetadata/base") for component in leaf.get("components", []))
 
 
@@ -60,7 +61,7 @@ def _upstream_charts() -> None:
 
 def release(name: str) -> dict:
     """Return the HelmRelease of a release name."""
-    return yaml.safe_load((BASE / RELEASE_FILES[name]).read_text())
+    return load_yaml((BASE / RELEASE_FILES[name]).read_text())
 
 
 def pinned_charts() -> list[tuple[str, str]]:
@@ -91,7 +92,7 @@ def render_release(env: str, name: str) -> list[dict]:
     args = [spec["releaseName"], str(archive), "--namespace", NAMESPACE, "--values", "-"]
     rendered = helm_template(*args, stdin=yaml.safe_dump(values))
     patches = [p for r in spec.get("postRenderers", []) for p in r["kustomize"]["patches"]]
-    return [doc for doc in yaml.safe_load_all(post_render(rendered, patches) if patches else rendered) if doc]
+    return [doc for doc in load_yaml_all(post_render(rendered, patches) if patches else rendered) if doc]
 
 
 def post_render(manifests: str, patches: list[dict]) -> str:
@@ -173,8 +174,7 @@ def test_charts_use_no_external_schema(tmp_path: Path) -> None:
 def test_justfile_pulls_the_pinned_charts() -> None:
     """`just openmetadata-charts` pulls the chart, version and repository that each HelmRelease names."""
     repositories = {
-        doc["metadata"]["name"]: doc["spec"]["url"]
-        for doc in yaml.safe_load_all((BASE / "helmrepository.yaml").read_text())
+        doc["metadata"]["name"]: doc["spec"]["url"] for doc in load_yaml_all((BASE / "helmrepository.yaml").read_text())
     }
     specs = [release(name)["spec"]["chart"]["spec"] for name in RELEASE_FILES]
     wanted = {(s["chart"], repositories[s["sourceRef"]["name"]], s["version"]) for s in specs}
@@ -258,7 +258,7 @@ def test_search_needs_no_privilege(env: str) -> None:
             assert security["runAsUser"] == 1000, container["name"]
         assert pod["securityContext"]["fsGroup"] == 1000
     [config] = [d["data"]["opensearch.yml"] for d in docs if "opensearch.yml" in d.get("data", {})]
-    settings = yaml.safe_load(config)
+    settings = load_yaml(config)
     assert settings["node.store.allow_mmap"] is False
     assert settings["plugins.security.disabled"] is True
 
@@ -345,7 +345,7 @@ def test_releases_wait_in_order() -> None:
 
 def built_docs(leaf: str) -> list[dict]:
     """Return every document of a leaf build."""
-    return [d for d in yaml.safe_load_all(kustomize_build(ovhcloud(leaf))) if d]
+    return [d for d in load_yaml_all(kustomize_build(ovhcloud(leaf))) if d]
 
 
 def releases(leaf: str) -> set[str]:
@@ -377,7 +377,7 @@ def test_only_dev_has_openmetadata() -> None:
 @pytest.mark.parametrize("env", OPENMETADATA_LEAVES)
 def test_setup_adds_only_openmetadata(env: str) -> None:
     """Helm replaces a list, so the leaf repeats every row of values-padc.yaml."""
-    layer = yaml.safe_load(PADC_VALUES.read_text())["setup"]
+    layer = load_yaml(PADC_VALUES.read_text())["setup"]
     setup = built_release(env)["spec"]["values"]["setup"]
     row = {"name": "openmetadata", "role": "openmetadata", "ducklake_catalog": False}
     assert setup["databases"] == [*layer["databases"], row]
@@ -394,7 +394,7 @@ def test_env_patch_hits_code_location(env: str) -> None:
     assert re.fullmatch(patch["target"]["name"], "srdp-dagster-user-deployments-hr")
     assert not re.fullmatch(patch["target"]["name"], "srdp-dagster-user-deployments-hhs-hr")
     assert not re.fullmatch(patch["target"]["name"], "srdp-dagster-user-deployments-cbs-example")
-    added = {op["value"]["name"]: op["value"] for op in yaml.safe_load(patch["patch"])}
+    added = {op["value"]["name"]: op["value"] for op in load_yaml(patch["patch"])}
     assert {k: v["value"] for k, v in added.items() if "value" in v} == {
         "OPENMETADATA_ENABLED": "true",
         "OPENMETADATA_URL": "http://openmetadata:8585",
@@ -404,7 +404,7 @@ def test_env_patch_hits_code_location(env: str) -> None:
         "name": "srdp-openmetadata",
         "key": "admin-password",
     }
-    assert {op["path"] for op in yaml.safe_load(patch["patch"])} == {"/spec/template/spec/containers/0/env/-"}
+    assert {op["path"] for op in load_yaml(patch["patch"])} == {"/spec/template/spec/containers/0/env/-"}
 
 
 @pytest.mark.parametrize("env", OPENMETADATA_LEAVES)

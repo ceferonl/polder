@@ -4,8 +4,8 @@ import os
 import re
 from pathlib import Path
 
-import yaml
 from tests.deploy.test_gitops import REPO_ROOT, kustomize_build
+from tests.yaml_loader import load_yaml_all
 
 BASE = REPO_ROOT / "deploy" / "kubernetes" / "kafka-profile" / "base"
 OVERLAY = REPO_ROOT / "deploy" / "kubernetes" / "kafka-profile" / "overlays" / "ovhcloud"
@@ -16,7 +16,7 @@ RFC1123 = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
 def render(kind: str) -> list[dict]:
     """Return the rendered base documents of one kind."""
-    docs = yaml.safe_load_all(kustomize_build(BASE))
+    docs = load_yaml_all(kustomize_build(BASE))
     return [d for d in docs if isinstance(d, dict) and d.get("kind") == kind]
 
 
@@ -209,7 +209,7 @@ def test_base_cluster_is_kraft_with_three_nodes() -> None:
 
 def test_base_uses_strimzi_v1_api() -> None:
     """Every Strimzi document uses exactly kafka.strimzi.io/v1."""
-    docs = [d for d in yaml.safe_load_all(kustomize_build(BASE)) if isinstance(d, dict)]
+    docs = [d for d in load_yaml_all(kustomize_build(BASE)) if isinstance(d, dict)]
     versions = {d["apiVersion"] for d in docs if "strimzi.io" in d["apiVersion"]}
     assert versions == {"kafka.strimzi.io/v1"}
 
@@ -253,7 +253,7 @@ def render_overlay(tmp_path: Path, *, with_probes: bool = False) -> list[dict]:
     if with_probes:
         lines.append(f"components: [{os.path.relpath(PROBES, tmp_path)}]")
     (tmp_path / "kustomization.yaml").write_text("\n".join(lines) + "\n")
-    return [d for d in yaml.safe_load_all(kustomize_build(tmp_path)) if isinstance(d, dict)]
+    return [d for d in load_yaml_all(kustomize_build(tmp_path)) if isinstance(d, dict)]
 
 
 def overlay_doc(tmp_path: Path, kind: str) -> dict:

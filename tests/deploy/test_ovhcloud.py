@@ -9,8 +9,8 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 from tests.deploy.hcl import SENSITIVE_OUTPUT_NAME, policy_actions, sensitive_outputs
+from tests.yaml_loader import load_yaml
 
 STUB_RUN_TIMEOUT_SECONDS = 60
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -21,7 +21,7 @@ FLUX_LEAF = GITOPS_CLUSTERS / "ovhcloud" / "demo"
 
 def test_flux_leaf_holds_only_platform_base() -> None:
     """The OVHcloud leaf reconciles the shared platform base and nothing else."""
-    kustomization = yaml.safe_load((FLUX_LEAF / "kustomization.yaml").read_text())
+    kustomization = load_yaml((FLUX_LEAF / "kustomization.yaml").read_text())
     assert kustomization["resources"] == ["../../../platform/base"]
 
 
@@ -481,7 +481,7 @@ def test_pre_commit_paths_exist() -> None:
 def test_values_prod_example_uses_ovhcloud_s3() -> None:
     """The example points DuckLake at OVHcloud Object Storage, with a region that matches the endpoint."""
     values_path = REPO_ROOT / "deploy" / "kubernetes" / "srdp-chart" / "values-prod.example.yaml"
-    s3 = yaml.safe_load(values_path.read_text())["ducklakeStorage"]["s3"]
+    s3 = load_yaml(values_path.read_text())["ducklakeStorage"]["s3"]
     host = OVH_S3_HOST.fullmatch(s3["endpoint"])
     assert host, s3["endpoint"]
     assert s3["region"] == host[1]

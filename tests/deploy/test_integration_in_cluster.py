@@ -5,11 +5,11 @@ import re
 import shutil
 
 import pytest
-import yaml
 from tests.deploy.test_chart import REPO_ROOT, find, render
 from tests.deploy.test_gitops import built_documents, chart_secret_keys, gravitee_secret_keys
 from tests.deploy.test_integration_chart import INTEGRATION_CHART, KAFKA_DEPLOYMENTS
 from tests.deploy.test_kafka_profile_clouds import OVERLAY
+from tests.yaml_loader import load_yaml
 
 LAYER = REPO_ROOT / "deploy" / "kubernetes" / "integration-in-cluster"
 VALUES = LAYER / "values.yaml"
@@ -211,7 +211,7 @@ def test_values_turn_every_part_on() -> None:
 
 def test_values_leave_the_domain_to_the_recipe() -> None:
     """values.yaml sets the addresses inside the cluster, and no domain or upstream."""
-    values = yaml.safe_load(VALUES.read_text())
+    values = load_yaml(VALUES.read_text())
     assert "global" not in values
     assert values["uc3"]["oeapiBaseUrl"] == "http://gravitee-apim-gateway:82/v2/oeapi"
     assert values["graviteeSetup"] == {"managementUrl": "http://gravitee-apim-api:83"}

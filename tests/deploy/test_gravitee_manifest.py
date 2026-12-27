@@ -9,6 +9,7 @@ from types import ModuleType
 
 import pytest
 import yaml
+from tests.yaml_loader import load_yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "gravitee_manifest.py"
@@ -27,16 +28,16 @@ def _load() -> ModuleType:
 def test_output_equals_the_helmrelease(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The values file and the printed chart reference come from the HelmRelease."""
     _load().main([str(tmp_path)])
-    release = yaml.safe_load(HELMRELEASE.read_text())["spec"]
-    assert yaml.safe_load((tmp_path / "values.yaml").read_text()) == release["values"]
+    release = load_yaml(HELMRELEASE.read_text())["spec"]
+    assert load_yaml((tmp_path / "values.yaml").read_text()) == release["values"]
     assert capsys.readouterr().out == f"https://helm.gravitee.io apim {release['chart']['spec']['version']}\n"
 
 
 def test_images_keep_their_digest(tmp_path: Path) -> None:
     """The kustomization pins the rendered manifest to the images of the postRenderers."""
     _load().main([str(tmp_path)])
-    kustomization = yaml.safe_load((tmp_path / "kustomization.yaml").read_text())
-    release = yaml.safe_load(HELMRELEASE.read_text())["spec"]
+    kustomization = load_yaml((tmp_path / "kustomization.yaml").read_text())
+    release = load_yaml(HELMRELEASE.read_text())["spec"]
     assert kustomization["resources"] == ["gravitee.yaml"]
     assert kustomization["namespace"] == "integration"
     assert kustomization["images"] == release["postRenderers"][0]["kustomize"]["images"]
@@ -47,7 +48,7 @@ def test_images_keep_their_digest(tmp_path: Path) -> None:
 def test_unknown_post_renderer_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A post renderer that the script cannot copy stops it, so no change is lost without a message."""
     module = _load()
-    release = yaml.safe_load(HELMRELEASE.read_text())
+    release = load_yaml(HELMRELEASE.read_text())
     release["spec"]["postRenderers"][0]["kustomize"]["patches"] = [{"patch": "[]"}]
     changed = tmp_path / "helmrelease.yaml"
     changed.write_text(yaml.safe_dump(release))
@@ -71,6 +72,6 @@ def test_kustomize_pins_a_rendered_image(tmp_path: Path) -> None:
     result = subprocess.run(  # noqa: S603
         [kubectl, "kustomize", str(tmp_path)], capture_output=True, text=True, check=True
     )
-    pod = yaml.safe_load(result.stdout)
+    pod = load_yaml(result.stdout)
     assert pod["metadata"]["namespace"] == "integration"
     assert re.fullmatch(r"graviteeio/apim-gateway:4\.14\.17@sha256:[0-9a-f]{64}", pod["spec"]["containers"][0]["image"])

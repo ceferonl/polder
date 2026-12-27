@@ -11,8 +11,8 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import yaml
 from tests.recipes import JUSTFILE, recipe_body
+from tests.yaml_loader import load_yaml
 
 from srdp.cdc import parse_change
 
@@ -30,12 +30,12 @@ DEBEZIUM_CHECKSUM = re.compile(r"--checksum=sha256:([0-9a-f]{64}) https://repo1\
 
 def test_compose_is_own_project() -> None:
     """The spike compose file runs as project srdp-registry-spike."""
-    assert yaml.safe_load(COMPOSE.read_text())["name"] == "srdp-registry-spike"
+    assert load_yaml(COMPOSE.read_text())["name"] == "srdp-registry-spike"
 
 
 def test_compose_publishes_no_ports() -> None:
     """No spike service publishes a host port, so the demo stack keeps its ports."""
-    services = yaml.safe_load(COMPOSE.read_text())["services"]
+    services = load_yaml(COMPOSE.read_text())["services"]
     assert all("ports" not in service for service in services.values())
 
 

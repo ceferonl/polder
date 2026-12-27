@@ -7,7 +7,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 from tests.deploy.test_chart import PADC_FILES, PADC_SCALARS, find, missing_resources, render
 from tests.deploy.test_pad_c import (
     AMBIENT,
@@ -30,6 +29,7 @@ from tests.deploy.test_pad_d import (
     STUB_PADD,
     padd_calls,
 )
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 pytestmark = pytest.mark.xdist_group("tofu")
 
@@ -386,12 +386,12 @@ def test_kafka_up_runs_in_order(chain_sandbox: Sandbox) -> None:
     comment = next(line for line in chain_sandbox.log if line.startswith("gh "))
     assert PRICE in comment
     assert re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC", comment)
-    manifest = yaml.safe_load((chain_sandbox.root / "log.manifest").read_text())
+    manifest = load_yaml((chain_sandbox.root / "log.manifest").read_text())
     assert (manifest["kind"], manifest["metadata"]) == (
         "ConfigMap",
         {"name": "integration-kafka-replicas", "namespace": "integration"},
     )
-    assert yaml.safe_load(manifest["data"]["values.yaml"]) == {
+    assert load_yaml(manifest["data"]["values.yaml"]) == {
         "kafkaConnect": {"replicas": 1},
         "uc3": {"replicas": 1},
         "camelSoap": {"replicas": 1},
@@ -538,7 +538,7 @@ def test_kafka_down_slot_pod_reads_secrets(chain_sandbox: Sandbox) -> None:
     """The pod connects as hr_cdc over verified TLS, and its password comes from a Secret reference."""
     result = run_chain(chain_sandbox, "padd-kafka-down", "dev", KAFKA_STATE=KAFKA_RESOURCE)
     assert result.returncode == 0, result.stderr
-    pod = yaml.safe_load((chain_sandbox.root / "log.manifest").read_text())
+    pod = load_yaml((chain_sandbox.root / "log.manifest").read_text())
     (container,) = pod["spec"]["containers"]
     env = {e["name"]: e.get("value") or tuple(e["valueFrom"]["secretKeyRef"].values()) for e in container["env"]}
     assert env == {
@@ -577,7 +577,7 @@ def test_kafka_down_slot_pod_has_resources(chain_sandbox: Sandbox) -> None:
     """The bare pod sets requests and limits, so a ResourceQuota accepts it."""
     result = run_chain(chain_sandbox, "padd-kafka-down", "dev", KAFKA_STATE=KAFKA_RESOURCE)
     assert result.returncode == 0, result.stderr
-    pod = yaml.safe_load((chain_sandbox.root / "log.manifest").read_text())
+    pod = load_yaml((chain_sandbox.root / "log.manifest").read_text())
     (container,) = pod["spec"]["containers"]
     assert missing_resources(container) == []
 
@@ -638,7 +638,7 @@ def test_kafka_secret_names_match_manifests(chain_sandbox: Sandbox) -> None:
         ("padd -n integration", gitops / "clusters/ovhcloud/integration-dev/apps/externalsecret-kafka.yaml"),
         ("padc -n srdp", gitops / "srdp/ovhcloud/externalsecrets.yaml"),
     ):
-        names = {doc["metadata"]["name"] for doc in yaml.safe_load_all(path.read_text())}
+        names = {doc["metadata"]["name"] for doc in load_yaml_all(path.read_text())}
         (line,) = [line for line in chain_sandbox.log if f"kubectl {cluster} delete secrets " in line]
         deleted = line.split(" delete secrets ")[1].removesuffix(" --ignore-not-found").split()
         assert set(deleted) == {name for name in names if name.startswith("kafka-")}
@@ -804,7 +804,7 @@ def test_netcheck_reads_kafka_bootstrap(chain_sandbox: Sandbox, secret: str, exp
     (line,) = [line for line in chain_sandbox.log if "srdp.setup.padd_netcheck" in line]
     assert expected in line
     assert ("the Kafka checks are skipped" in result.stdout) is not bool(secret)
-    pod = yaml.safe_load((chain_sandbox.root / "log.manifest").read_text())
+    pod = load_yaml((chain_sandbox.root / "log.manifest").read_text())
     volume = next(v["secret"] for v in pod["spec"]["volumes"] if v["name"] == "kafka")
     assert (volume["secretName"], volume["optional"]) == ("kafka-verify", True)
     mounts = {m["name"]: m["mountPath"] for m in pod["spec"]["containers"][0]["volumeMounts"]}
@@ -815,7 +815,7 @@ def test_netcheck_pod_has_resources(chain_sandbox: Sandbox) -> None:
     """The bare pod sets requests and limits, so a ResourceQuota accepts it."""
     result = run_chain(chain_sandbox, "padd-netcheck", "dev")
     assert result.returncode == 0, result.stderr
-    pod = yaml.safe_load((chain_sandbox.root / "log.manifest").read_text())
+    pod = load_yaml((chain_sandbox.root / "log.manifest").read_text())
     (container,) = pod["spec"]["containers"]
     assert missing_resources(container) == []
 

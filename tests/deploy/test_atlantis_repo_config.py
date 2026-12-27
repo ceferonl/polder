@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 PAD_C = Path(__file__).resolve().parents[2] / "deploy/opentofu/ovhcloud/lakehouse"
 ENVS_DIR = "deploy/opentofu/ovhcloud/lakehouse/envs"
@@ -17,7 +17,7 @@ REPO_FILES = ("atlantis-nonprod.yaml", "atlantis-prod.yaml")
 
 def load_projects(name: str) -> list[dict[str, object]]:
     """Return the projects of one repo file."""
-    return yaml.safe_load((PAD_C / name).read_text())["projects"]
+    return load_yaml((PAD_C / name).read_text())["projects"]
 
 
 def test_nonprod_projects_dev_only() -> None:
@@ -35,7 +35,7 @@ def test_prod_projects_prod_only() -> None:
 @pytest.mark.parametrize("name", REPO_FILES)
 def test_repo_configs_disable_autodiscover(name: str) -> None:
     """Both files use version 3 and turn autodiscover off."""
-    config = yaml.safe_load((PAD_C / name).read_text())
+    config = load_yaml((PAD_C / name).read_text())
     assert config["version"] == 3
     assert config["autodiscover"] == {"mode": "disabled"}
 

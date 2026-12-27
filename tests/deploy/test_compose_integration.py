@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 import yaml
 from tests.deploy.test_compose_login import DOMAIN, JUSTFILE, REPO_ROOT, routing
+from tests.yaml_loader import SafeLoader, load_yaml
 
 INTEGRATION_COMPOSE = REPO_ROOT / "deploy" / "docker" / "docker-compose.integration.yml"
 HR_INTEGRATION_COMPOSE = REPO_ROOT / "deploy" / "docker" / "docker-compose.hr-integration.yml"
@@ -36,7 +37,7 @@ CLIENT_PREFIXES = ("", "producer.", "consumer.", "admin.")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 
-class OverlayLoader(yaml.SafeLoader):
+class OverlayLoader(SafeLoader):
     """Safe YAML loader that reads a Compose merge tag such as !override as its plain value."""
 
 
@@ -109,7 +110,7 @@ def test_management_api_has_no_route() -> None:
 
 def test_traefik_reaches_every_gravitee_service() -> None:
     """Traefik sits on the app network only, so every routed service joins it."""
-    traefik_networks = set(yaml.safe_load(BASE_COMPOSE.read_text())["services"]["traefik"]["networks"])
+    traefik_networks = set(load_yaml(BASE_COMPOSE.read_text())["services"]["traefik"]["networks"])
     services = integration_services()
     for target in gateway_routing()["services"].values():
         (server,) = target["loadBalancer"]["servers"]
@@ -130,7 +131,7 @@ def test_gravitee_secrets_come_from_env() -> None:
 
 def test_management_config_has_admin_only() -> None:
     """The default users with known passwords are gone; admin gets its password from the environment."""
-    providers = yaml.safe_load(MANAGEMENT_CONFIG.read_text())["security"]["providers"]
+    providers = load_yaml(MANAGEMENT_CONFIG.read_text())["security"]["providers"]
     memory = next(provider for provider in providers if provider["type"] == "memory")
     assert [entry["username"] for entry in memory["users"]] == ["admin"]
     env = integration_services()["gravitee-management-api"]["environment"]

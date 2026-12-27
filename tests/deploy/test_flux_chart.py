@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 import yaml
 from tests.deploy.chart_schemas import helm_template
+from tests.yaml_loader import load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHART_DIR = REPO_ROOT / "deploy" / "opentofu" / "ovhcloud" / "lakehouse" / "modules" / "flux" / "chart"
@@ -23,7 +24,7 @@ def render(tmp_path: Path, kustomizations: list[dict[str, Any]]) -> dict[str, Ma
     values = tmp_path / "values.yaml"
     values.write_text(yaml.safe_dump({"source": "flux2-sync", "interval": "2m", "kustomizations": kustomizations}))
     args = ["flux-kustomizations", str(CHART_DIR), "--namespace", "flux-system", "-f", str(values)]
-    docs = [doc for doc in yaml.safe_load_all(helm_template(*args)) if doc]
+    docs = [doc for doc in load_yaml_all(helm_template(*args)) if doc]
     return {doc["metadata"]["name"]: doc for doc in docs}
 
 

@@ -33,6 +33,7 @@ import yaml
 from pydantic import SecretStr
 from tests.conftest import docker
 from tests.deploy.test_kafka_profile_spike import run_tofu
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 from srdp.backup.job import Manifest
 from srdp.orchestration.check import OrchestrationCheckError
@@ -872,7 +873,7 @@ def test_scoped_secrets_are_not_saved() -> None:
 
 def test_manifests_hold_every_secret() -> None:
     """Each saved Secret becomes one Secret manifest with its type and data."""
-    documents = list(yaml.safe_load_all(rt_secrets.manifests(saved_secrets(), frozenset())))
+    documents = list(load_yaml_all(rt_secrets.manifests(saved_secrets(), frozenset())))
     assert [document["metadata"]["name"] for document in documents] == [item.name for item in saved_secrets()]
     assert documents[0] == {
         "apiVersion": "v1",
@@ -952,7 +953,7 @@ def test_values_hold_no_placeholder() -> None:
     """The rendered values hold the run settings and no example value."""
     example = (CHART / "values-prod.example.yaml").read_text(encoding="utf-8")
     text = rt_values.render_values(example, rt_values.ValuesParams(**PARAMS))
-    values = yaml.safe_load(text)
+    values = load_yaml(text)
     assert values["global"]["domain"] == PARAMS["domain"]
     assert values["zitadel"]["zitadel"]["configmapConfig"]["ExternalDomain"] == f"auth.{PARAMS['domain']}"
     s3 = values["ducklakeStorage"]["s3"]
@@ -972,11 +973,11 @@ def test_values_hold_no_placeholder() -> None:
 def test_values_turn_on_offsite_backup() -> None:
     """The CronJob runs each quarter to the backup bucket, with keys that the chart knows."""
     example = (CHART / "values-prod.example.yaml").read_text(encoding="utf-8")
-    values = yaml.safe_load(rt_values.render_values(example, rt_values.ValuesParams(**PARAMS)))
+    values = load_yaml(rt_values.render_values(example, rt_values.ValuesParams(**PARAMS)))
     offsite = values["offsiteBackup"]
     s3 = {"bucket": "rt-backup", "endpoint": "s3.de.example.test", "region": "de"}
     assert offsite == {"enabled": True, "schedule": "*/15 * * * *", "s3": s3}
-    known = yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))["offsiteBackup"]
+    known = load_yaml((CHART / "values.yaml").read_text(encoding="utf-8"))["offsiteBackup"]
     assert offsite.keys() <= known.keys()
     assert s3.keys() <= known["s3"].keys()
 
@@ -1082,9 +1083,9 @@ def test_pg_alias_column_is_refused(database: psycopg2.extensions.connection) ->
 
 def test_rehearsal_uses_postgres_of_chart() -> None:
     """Both PostgreSQL servers of the rehearsal have the repository and the digest of the chart."""
-    values = yaml.safe_load((REPO_ROOT / "deploy/kubernetes/srdp-chart/values.yaml").read_text(encoding="utf-8"))
+    values = load_yaml((REPO_ROOT / "deploy/kubernetes/srdp-chart/values.yaml").read_text(encoding="utf-8"))
     image = values["zitadel-db"]["image"]
-    compose = yaml.safe_load((REPO_ROOT / "spikes/restore-test/compose.yml").read_text(encoding="utf-8"))
+    compose = load_yaml((REPO_ROOT / "spikes/restore-test/compose.yml").read_text(encoding="utf-8"))
     used = {compose["services"][name]["image"] for name in ("db-old", "db-new")}
     assert used == {f"docker.io/{image['repository']}@{image['digest']}"}
 
@@ -2599,7 +2600,7 @@ class FakeShell(rt_shell.Shell):
         world = self._world
         volumes = [{"spec": {"csi": {"volumeHandle": item}}} for item in world.pvs]
         if world.lost and "apply --server-side" in text and text.endswith("-f -"):
-            for item in yaml.safe_load_all(call.stdin):
+            for item in load_yaml_all(call.stdin):
                 if item["kind"] == "Secret":
                     world.events.append(f"secret {item['metadata']['name']}")
                     world.secrets[item["metadata"]["name"]] = item["data"]
@@ -2726,7 +2727,7 @@ class FakeShell(rt_shell.Shell):
             chart.mkdir(parents=True)
             shutil.copy(CHART / "values-prod.example.yaml", chart)
         if text.startswith("helm upgrade"):
-            values = yaml.safe_load(Path(call.argv[call.argv.index("-f") + 1]).read_text())
+            values = load_yaml(Path(call.argv[call.argv.index("-f") + 1]).read_text())
             offsite = values["offsiteBackup"]
             assert offsite["s3"]["bucket"] == "rt-backup"
             self._world.offsite = offsite["enabled"] and "offsiteBackup.enabled=false" not in call.argv
@@ -2878,7 +2879,7 @@ def test_up_refuses_unpublished_chart(ctx: "rt_cluster.Context", world: World) -
 
 def test_up_refuses_chart_without_backup(ctx: "rt_cluster.Context", world: World) -> None:
     """A chart from before #422 stops `up` before the client and the cluster, and is not saved."""
-    values = yaml.safe_load(world.chart_values)
+    values = load_yaml(world.chart_values)
     del values["offsiteBackup"]
     world.chart_values = yaml.safe_dump(values)
     with pytest.raises(rt_cluster.StepError, match=r"chart 0\.1\.0-rc\.8 has no offsiteBackup.*#422"):
@@ -4327,7 +4328,7 @@ def test_backup_saves_values_of_secrets(ready: "rt_cluster.Context", world: Worl
     """secrets.json gives back every Secret of the cluster that the test needs, and masks the values."""
     rt_backup.backup(ready)
     saved = rt_secrets.load_saved((ready.state_dir / "secrets.json").read_text())
-    documents = list(yaml.safe_load_all(rt_secrets.manifests(saved, frozenset())))
+    documents = list(load_yaml_all(rt_secrets.manifests(saved, frozenset())))
     assert {item["metadata"]["name"]: item["data"] for item in documents} == {
         name: data for name, data in world.secrets.items() if name not in rt_secrets.S3_SECRETS
     }
@@ -4807,7 +4808,7 @@ def test_nightly_key_comes_from_tofu(ctx: "rt_cluster.Context", world: World) ->
         item
         for call in world.calls
         if "apply --server-side" in " ".join(call.argv) and call.stdin
-        for item in yaml.safe_load_all(call.stdin)
+        for item in load_yaml_all(call.stdin)
         if item["metadata"]["name"] == "srdp-backup-s3-writer"
     ]
     assert [{key: base64.b64decode(value) for key, value in item["data"].items()} for item in applied] == [expected]

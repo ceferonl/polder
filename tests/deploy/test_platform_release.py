@@ -12,7 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 BASH = shutil.which("bash")
 
@@ -45,7 +45,7 @@ def platform_release() -> ModuleType:
 
 def workflow() -> dict:
     """Load the platform-release workflow. PyYAML reads the key `on` as True."""
-    return yaml.safe_load(WORKFLOW.read_text())
+    return load_yaml(WORKFLOW.read_text())
 
 
 def job_scripts(job: str) -> str:
@@ -152,7 +152,7 @@ def test_release_publishes_integration_chart(platform_release: ModuleType, tmp_p
     values = tmp_path / "values.yaml"
     values.write_text((REPO_ROOT / INTEGRATION_CHART / "values.yaml").read_text())
     assert platform_release.pin_chart_tags(values, "0.1.0") == 1
-    assert yaml.safe_load(values.read_text())["global"]["tag"] == "0.1.0"
+    assert load_yaml(values.read_text())["global"]["tag"] == "0.1.0"
     templates = "".join(p.read_text() for p in (REPO_ROOT / INTEGRATION_CHART / "templates").iterdir())
     images = set(re.findall(r'include "integration\.image" \(list \S+ "([^"{}]+)"\)', templates))
     assert images == set(INTEGRATION_IMAGE_CONTEXTS)

@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE_DIR = REPO_ROOT / "deploy" / "opentofu" / "ovhcloud" / "ducklake-s3-spike"
@@ -68,7 +68,7 @@ def refuse_env(tmp_path: Path, *, demo: bool) -> dict[str, str]:
 
 def compose_file() -> dict[str, object]:
     """Return the parsed compose file of the spike."""
-    return yaml.safe_load(COMPOSE_FILE.read_text())
+    return load_yaml(COMPOSE_FILE.read_text())
 
 
 def test_bucket_name_matches_cases_prefix() -> None:

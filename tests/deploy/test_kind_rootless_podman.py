@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROOTLESS = REPO_ROOT / "deploy" / "kubernetes" / "rootless-podman"
@@ -212,8 +212,8 @@ def test_own_kubeconfig_path_can_be_set(tmp_path: Path) -> None:
 
 
 def test_cluster_uses_its_own_loopback_address() -> None:
-    default = yaml.safe_load((REPO_ROOT / DEFAULT_CONFIG).read_text())
-    podman = yaml.safe_load((REPO_ROOT / PODMAN_CONFIG).read_text())
+    default = load_yaml((REPO_ROOT / DEFAULT_CONFIG).read_text())
+    podman = load_yaml((REPO_ROOT / PODMAN_CONFIG).read_text())
     mappings = podman["nodes"][0]["extraPortMappings"]
 
     assert podman["name"] == default["name"] == "srdp"

@@ -10,7 +10,6 @@ import time
 from pathlib import Path
 
 import pytest
-import yaml
 from tests.conftest import Postgres, docker
 from tests.deploy.test_justfile_azure import (
     DOMAIN,
@@ -31,6 +30,7 @@ from tests.deploy.test_justfile_azure import (
     stubs,
     write_stub,
 )
+from tests.yaml_loader import load_yaml
 
 __all__ = ["stubs"]
 
@@ -242,7 +242,7 @@ def write_state(cluster: Stubs, *addresses: str) -> None:
 
 def role_job() -> dict:
     """Return the manifest of the role Job."""
-    return yaml.safe_load(ROLE_JOB.read_text())
+    return load_yaml(ROLE_JOB.read_text())
 
 
 def test_integration_up_needs_the_lakehouse(cluster: Stubs) -> None:
@@ -880,7 +880,7 @@ def test_role_job_reads_only_secrets() -> None:
     }
     assert env["PGDATABASE"]["value"] == "hr"
     assert env["PGSSLMODE"]["value"] == "verify-full"
-    values = yaml.safe_load(PADC_VALUES.read_text())
+    values = load_yaml(PADC_VALUES.read_text())
     reference = values["zitadel"]["zitadel"]["initContainers"][0]
     assert container["image"] == reference["image"]
     assert container["securityContext"] == reference["securityContext"]

@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import yaml
+from tests.yaml_loader import load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PAGE = REPO_ROOT / "docs" / "demo" / "testrun-scaleway.md"
@@ -41,7 +41,7 @@ def test_runbook_names_every_scaleway_recipe() -> None:
 
 def test_every_kafka_client_has_a_row() -> None:
     """The Scaleway column of the coupling table names the Secret of every Kafka client."""
-    documents = yaml.safe_load_all(EXTERNAL_SECRETS.read_text(encoding="utf-8"))
+    documents = load_yaml_all(EXTERNAL_SECRETS.read_text(encoding="utf-8"))
     clients = {document["metadata"]["name"] for document in documents}
     named = {name for row in _table_rows(PAGE, HEADER) for name in re.findall(r"`(kafka-[a-z0-9-]+)`", row[1])}
     assert clients

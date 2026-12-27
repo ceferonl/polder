@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from tests.deploy.test_chart import (
     CATALOG_APPS,
     CHART_DIR,
@@ -29,6 +28,7 @@ from tests.deploy.test_chart import (
     render,
 )
 from tests.setup.test_lake_locations import OVERLAPPING, SEPARATE
+from tests.yaml_loader import load_yaml
 
 from srdp.backup.__main__ import build_plan
 from srdp.backup.settings import BackupSettings
@@ -365,7 +365,7 @@ def test_run_pods_get_the_code_server_config(name: str) -> None:
     spec = pod(manifests, name)
     [server] = spec["containers"]
     context = next(e["value"] for e in server["env"] if e["name"] == "DAGSTER_CLI_API_GRPC_CONTAINER_CONTEXT")
-    k8s = yaml.safe_load(context)["k8s"]
+    k8s = load_yaml(context)["k8s"]
     lake = [e for e in server["env"] if e["name"].startswith(("ICEBERG_", "AWS_"))]
     assert len(lake) == 5
     assert [e for e in k8s["env"] if e["name"].startswith(("ICEBERG_", "AWS_"))] == lake
@@ -583,7 +583,7 @@ def test_only_dagster_relaxes_the_s3_checksum(iceberg: list[Manifest]) -> None:
 
 def code_location(values_file: str, name: str) -> Manifest:
     """Return one item of the list with code locations in a values file."""
-    values = yaml.safe_load((CHART_DIR / values_file).read_text())
+    values = load_yaml((CHART_DIR / values_file).read_text())
     [item] = [d for d in values["dagster"]["dagster-user-deployments"]["deployments"] if d["name"] == name]
     return item
 

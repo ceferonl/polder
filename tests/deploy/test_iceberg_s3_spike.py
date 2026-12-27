@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE_DIR = REPO_ROOT / "spikes" / "iceberg-s3"
@@ -34,7 +34,7 @@ def read(name: str) -> str:
 
 def compose() -> dict:
     """Return the parsed Compose file of the spike."""
-    return yaml.safe_load(read("compose.yml"))
+    return load_yaml(read("compose.yml"))
 
 
 def test_compose_is_a_separate_project() -> None:

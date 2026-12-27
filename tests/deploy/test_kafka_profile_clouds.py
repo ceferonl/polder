@@ -4,8 +4,8 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 from tests.deploy.test_gitops import REPO_ROOT, kustomize_build
+from tests.yaml_loader import load_yaml_all
 
 OVERLAYS = REPO_ROOT / "deploy" / "kubernetes" / "kafka-profile" / "overlays"
 OVERLAY = OVERLAYS / "azure"
@@ -15,7 +15,7 @@ COMPONENT = REPO_ROOT / "deploy" / "kubernetes" / "kafka-profile" / "components"
 
 def build(overlay: Path) -> list[dict]:
     """Return the documents of an overlay."""
-    return [d for d in yaml.safe_load_all(kustomize_build(overlay)) if isinstance(d, dict)]
+    return [d for d in load_yaml_all(kustomize_build(overlay)) if isinstance(d, dict)]
 
 
 @pytest.fixture(scope="module", params=[OVERLAY, SCALEWAY], ids=lambda path: path.name)

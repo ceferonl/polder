@@ -4,7 +4,7 @@ import re
 import tomllib
 from pathlib import Path
 
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKIPPED_DIRS = {".venv", "node_modules", ".git", ".claude"}
@@ -62,6 +62,6 @@ def test_python_version_file_matches_the_pyproject_minor() -> None:
 
 def test_dagster_chart_matches_the_locked_dagster() -> None:
     """The chart dependency is the release line `uv.lock` resolves, so the UI and the code location agree."""
-    chart = yaml.safe_load((REPO_ROOT / "deploy/kubernetes/srdp-chart/Chart.yaml").read_text())
+    chart = load_yaml((REPO_ROOT / "deploy/kubernetes/srdp-chart/Chart.yaml").read_text())
     version = next(d["version"] for d in chart["dependencies"] if d["name"] == "dagster")
     assert version == locked_version("dagster")

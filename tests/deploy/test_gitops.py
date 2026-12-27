@@ -32,6 +32,7 @@ from tests.deploy.test_integration_chart import (
     container,
     workloads,
 )
+from tests.yaml_loader import SafeLoader, load_yaml, load_yaml_all
 
 from srdp.hub.catalog import ENTRIES, Component
 from srdp.setup.local_secrets import load_secrets
@@ -70,7 +71,7 @@ def manifests(path: Path) -> list[dict]:
     """Load every YAML document under a directory."""
     documents: list[dict] = []
     for file in sorted([*path.rglob("*.yaml"), *path.rglob("*.yml")]):
-        documents.extend(d for d in yaml.safe_load_all(file.read_text()) if isinstance(d, dict))
+        documents.extend(d for d in load_yaml_all(file.read_text()) if isinstance(d, dict))
     return documents
 
 
@@ -89,7 +90,7 @@ def test_public_ingresses_refuse_encoded_slash() -> None:
 
 def test_eso_pin_is_at_least_2_3() -> None:
     """platform/base pins an ESO 2.x chart that has the ovh provider."""
-    release = yaml.safe_load((GITOPS / "platform/base/helmrelease.yaml").read_text())
+    release = load_yaml((GITOPS / "platform/base/helmrelease.yaml").read_text())
     version = tuple(int(p) for p in release["spec"]["chart"]["spec"]["version"].split("."))
     assert (2, 3, 0) <= version < (3, 0, 0)
 
@@ -175,12 +176,12 @@ PADC_VALUES = REPO_ROOT / "deploy/kubernetes/srdp-chart/values-padc.yaml"
 
 def srdp_release() -> dict:
     """Load the SRDP HelmRelease from the base."""
-    return yaml.safe_load((SRDP_BASE / "helmrelease.yaml").read_text())
+    return load_yaml((SRDP_BASE / "helmrelease.yaml").read_text())
 
 
 def srdp_chart() -> dict:
     """Load the SRDP HelmChart from the base."""
-    return yaml.safe_load((SRDP_BASE / "helmchart.yaml").read_text())
+    return load_yaml((SRDP_BASE / "helmchart.yaml").read_text())
 
 
 def has_path(tree: dict, path: str) -> bool:
@@ -237,7 +238,7 @@ def opentofu_chart_values() -> set[str]:
 
 def chart_values_template() -> dict:
     """Return the template of the ExternalSecret srdp-chart-values."""
-    docs = yaml.safe_load_all((GITOPS / "srdp/ovhcloud/externalsecrets.yaml").read_text())
+    docs = load_yaml_all((GITOPS / "srdp/ovhcloud/externalsecrets.yaml").read_text())
     secret = next(d for d in docs if d and d["metadata"]["name"] == "srdp-chart-values")
     return secret["spec"]["target"].get("template", {})
 
@@ -265,14 +266,14 @@ REPLACED_LAYER_LISTS = {"traefik.additionalArguments"}
 
 def test_values_from_paths_not_in_layer() -> None:
     """No valuesFrom targetPath is also set in values-padc.yaml, except a list that the HelmRelease replaces."""
-    layer = yaml.safe_load(PADC_VALUES.read_text())
+    layer = load_yaml(PADC_VALUES.read_text())
     paths = {re.sub(r"\[\d+\]$", "", item["targetPath"]) for item in srdp_release()["spec"]["valuesFrom"]}
     assert {p for p in paths if has_path(layer, p)} == REPLACED_LAYER_LISTS
 
 
 def test_srdp_repo_is_oci() -> None:
     """The HelmRepository platform points at the OCI chart registry."""
-    repo = yaml.safe_load((SRDP_BASE / "helmrepository.yaml").read_text())
+    repo = load_yaml((SRDP_BASE / "helmrepository.yaml").read_text())
     assert repo["metadata"]["name"] == "platform"
     assert srdp_chart()["spec"]["sourceRef"] == {"kind": "HelmRepository", "name": "platform"}
     assert repo["spec"]["type"] == "oci"
@@ -281,7 +282,7 @@ def test_srdp_repo_is_oci() -> None:
 
 def test_srdp_base_builds() -> None:
     """Kustomize build succeeds on the SRDP base."""
-    repos = [d for d in yaml.safe_load_all(kustomize_build(SRDP_BASE)) if d["kind"] == "HelmRepository"]
+    repos = [d for d in load_yaml_all(kustomize_build(SRDP_BASE)) if d["kind"] == "HelmRepository"]
     assert [repo["metadata"]["name"] for repo in repos] == ["platform"]
 
 
@@ -313,7 +314,7 @@ def externalsecrets() -> list[dict]:
 
 def built_srdp(env: str, kind: str) -> dict:
     """Return the SRDP object of a kind as a leaf builds it."""
-    docs = yaml.safe_load_all(kustomize_build(ovhcloud(f"{env}/apps")))
+    docs = load_yaml_all(kustomize_build(ovhcloud(f"{env}/apps")))
     return next(d for d in docs if d and d.get("kind") == kind and d["metadata"]["name"] == "srdp")
 
 
@@ -556,7 +557,7 @@ def test_hub_on_dev_has_only_public_apps(tmp_path: Path, monkeypatch: pytest.Mon
     assert unrouted_links(manifests_, active, domain) == set()
 
 
-class StrictLoader(yaml.SafeLoader):
+class StrictLoader(SafeLoader):
     """A YAML loader that rejects a duplicate mapping key."""
 
 
@@ -593,7 +594,7 @@ def chart_with_layers(tmp_path: Path) -> Path:
     chart = offline_chart(CHART_DIR, tmp_path / "srdp-chart")
     merged: dict = {}
     for name in PADC_FILES:
-        merged = merge_values(merged, yaml.safe_load((CHART_DIR / name).read_text()))
+        merged = merge_values(merged, load_yaml((CHART_DIR / name).read_text()))
     (chart / "values.yaml").write_text(yaml.safe_dump(merged))
     return chart
 
@@ -679,7 +680,7 @@ def render_flux(env: str, tmp_path: Path, node_addresses: tuple[str, ...] = ()) 
     values_file = tmp_path / "flux-values.yaml"
     values_file.write_text(json.dumps(flux_values(env, node_addresses)))
     args = ["srdp", str(chart_with_layers(tmp_path)), "--namespace", "srdp", "-f", str(values_file)]
-    return [doc for doc in yaml.safe_load_all(helm_template(*args)) if doc]
+    return [doc for doc in load_yaml_all(helm_template(*args)) if doc]
 
 
 def traefik_args(manifests_: list[dict]) -> list[str]:
@@ -749,7 +750,7 @@ def test_leaf_traefik_keeps_lb_source(env: str, tmp_path: Path) -> None:
         if p["target"] == {"kind": "Service", "name": "srdp-traefik"}
     ]
     assert len(patches) == 1
-    patched = apply_json_patch(service, yaml.safe_load(patches[0]["patch"]))
+    patched = apply_json_patch(service, load_yaml(patches[0]["patch"]))
     assert patched["spec"]["externalTrafficPolicy"] == "Local"
     assert patched["spec"]["type"] == "NodePort"
 
@@ -764,14 +765,14 @@ def test_leaf_traefik_fixed_node_ports(env: str, tmp_path: Path) -> None:
 
 def test_padc_layer_public_traefik_class() -> None:
     """The layer values-padc.yaml limits the public Traefik to its class, which is not the default."""
-    traefik = yaml.safe_load(PADC_VALUES.read_text())["traefik"]
+    traefik = load_yaml(PADC_VALUES.read_text())["traefik"]
     assert traefik["providers"]["kubernetesIngress"]["ingressClass"] == "srdp-traefik"
     assert traefik["ingressClass"]["isDefaultClass"] is False
 
 
 def test_padc_layer_api_reads_only_dagster() -> None:
     """The layer values-padc.yaml points the API at the read-only webserver, and the dev leaf keeps it."""
-    assert yaml.safe_load(PADC_VALUES.read_text())["api"]["dagsterReadOnlyWebserver"] is True
+    assert load_yaml(PADC_VALUES.read_text())["api"]["dagsterReadOnlyWebserver"] is True
     release = built_release("dev")["spec"]
     assert "api" not in release["values"]
     patches = [p for r in release["postRenderers"] for p in r["kustomize"]["patches"]]
@@ -788,7 +789,7 @@ DNS_RELEASES = ("ingress", "traefik")
 
 def dns_docs(env: str) -> list[dict]:
     """Return every document of a leaf apps build."""
-    return [d for d in yaml.safe_load_all(kustomize_build(ovhcloud(f"{env}/apps"))) if d]
+    return [d for d in load_yaml_all(kustomize_build(ovhcloud(f"{env}/apps"))) if d]
 
 
 def dns_values(env: str) -> dict[str, dict]:
@@ -899,7 +900,7 @@ EDGE_POLICIES = {"default-deny-egress", "allow-dns", "allow-gravitee", "allow-da
 
 def built_documents(path: Path) -> list[dict]:
     """Return every document of a kustomize build."""
-    return [d for d in yaml.safe_load_all(kustomize_build(path)) if isinstance(d, dict)]
+    return [d for d in load_yaml_all(kustomize_build(path)) if isinstance(d, dict)]
 
 
 def egress_policies(leaf: str) -> list[dict]:
@@ -1000,7 +1001,7 @@ def ports_without_port_variables(leaf: str, name: str) -> list[int]:
     """Return the ports of a policy that Flux renders with both CIDRs and no port variable."""
     values = {"DATA_SUBNET_CIDR": "10.0.1.0/24", "INTEGRATION_SUBNET_CIDR": "10.0.2.0/24"}
     text = flux_substitute(kustomize_build(ovhcloud(leaf)), values)
-    policy = next(d for d in yaml.safe_load_all(text) if isinstance(d, dict) and d["metadata"]["name"] == name)
+    policy = next(d for d in load_yaml_all(text) if isinstance(d, dict) and d["metadata"]["name"] == name)
     return [port["port"] for rule in policy["spec"]["egress"] for port in rule["ports"]]
 
 
@@ -1237,7 +1238,7 @@ def test_integration_chart_is_verified() -> None:
     assert release["chartRef"] == {"kind": "HelmChart", "name": "integration-chart"}
     assert "chart" not in release
     chart = integration_object("HelmChart", "integration-chart")["spec"]
-    assert chart["chart"] == yaml.safe_load((INTEGRATION_CHART / "Chart.yaml").read_text())["name"]
+    assert chart["chart"] == load_yaml((INTEGRATION_CHART / "Chart.yaml").read_text())["name"]
     assert chart["sourceRef"] == {"kind": "HelmRepository", "name": "platform"}
     repository = integration_object("HelmRepository", "platform")["spec"]
     assert (repository["type"], repository["url"]) == ("oci", "oci://ghcr.io/ceferonl/charts")
@@ -1317,7 +1318,7 @@ def test_gravitee_admin_password_from_secret() -> None:
     for services in (values["api"]["http"]["services"], values["gateway"]["services"]):
         assert services["core"]["http"]["authentication"]["password"] == "set-by-the-environment"  # noqa: S105
     # Index 0 in the name of the variable is the memory provider. The chart adds its own providers after this list.
-    compose = yaml.safe_load((REPO_ROOT / "config/gravitee/management-api.yml").read_text())
+    compose = load_yaml((REPO_ROOT / "config/gravitee/management-api.yml").read_text())
     assert values["security"]["providers"] == compose["security"]["providers"]
     assert values["inMemoryAuth"]["enabled"] is False
     assert values["graviteeRepoAuth"]["enabled"] is False
@@ -1385,8 +1386,8 @@ def test_gravitee_jdbc_url_in_env(part: str, scopes: tuple[str, ...]) -> None:
     without_env = {k: {i: j for i, j in v.items() if i != "env"} for k, v in values.items() if isinstance(v, dict)}
     assert "$(" not in json.dumps(without_env)
     assert values["jdbc"]["url"].startswith("jdbc:postgresql:")
-    (volume,) = yaml.safe_load(values[part]["extraVolumes"])
-    (volume_mount,) = yaml.safe_load(values[part]["extraVolumeMounts"])
+    (volume,) = load_yaml(values[part]["extraVolumes"])
+    (volume_mount,) = load_yaml(values[part]["extraVolumeMounts"])
     assert volume["secret"] == {"secretName": "integration-db", "items": [{"key": "ca.crt", "path": "ca.crt"}]}
     assert volume_mount == {"name": volume["name"], "mountPath": "/etc/pg", "readOnly": True}
 
@@ -1463,7 +1464,7 @@ def gravitee_secret_keys() -> set[tuple[str, str]]:
         keys |= set(secret_refs(values[part]["env"]).values())
         keys |= {
             (v["secret"]["secretName"], i["key"])
-            for v in yaml.safe_load(values[part]["extraVolumes"])
+            for v in load_yaml(values[part]["extraVolumes"])
             for i in v["secret"]["items"]
         }
     return keys
@@ -1533,7 +1534,7 @@ def render_private_traefik(tmp_path: Path, release: dict | None = None) -> list[
     values_file = tmp_path / "private-traefik-values.yaml"
     values_file.write_text(json.dumps(merge_values(values, release["spec"]["values"])))
     (dependency,) = [
-        d for d in yaml.safe_load((CHART_DIR / "Chart.yaml").read_text())["dependencies"] if d["name"] == "traefik"
+        d for d in load_yaml((CHART_DIR / "Chart.yaml").read_text())["dependencies"] if d["name"] == "traefik"
     ]
     chart = CHART_DIR / f"charts/traefik-{dependency['version']}.tgz"
     release_name = release["spec"].get("releaseName", release["metadata"]["name"])
@@ -1546,7 +1547,7 @@ def render_private_traefik(tmp_path: Path, release: dict | None = None) -> list[
         "-f",
         str(values_file),
     ]
-    return [doc for doc in yaml.safe_load_all(helm_template(*args)) if doc]
+    return [doc for doc in load_yaml_all(helm_template(*args)) if doc]
 
 
 def private_pod_spec(manifests_: list[dict]) -> dict:
@@ -1562,9 +1563,9 @@ def gateway_edge_release() -> dict:
 @pytest.mark.parametrize("release", [private_release, gateway_edge_release])
 def test_traefik_release_pins_subchart(release: Callable[[], dict]) -> None:
     """The private Traefik and the edge use the chart version and image of the SRDP subchart."""
-    chart = yaml.safe_load((CHART_DIR / "Chart.yaml").read_text())
+    chart = load_yaml((CHART_DIR / "Chart.yaml").read_text())
     (dependency,) = [d for d in chart["dependencies"] if d["name"] == "traefik"]
-    subchart_tag = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["traefik"]["image"]["tag"]
+    subchart_tag = load_yaml((CHART_DIR / "values.yaml").read_text())["traefik"]["image"]["tag"]
     spec = release()["spec"]
     assert spec["chart"]["spec"]["version"] == dependency["version"]
     assert spec["values"]["image"]["tag"] == subchart_tag
@@ -1862,7 +1863,7 @@ def test_dev_private_traefik_values_from() -> None:
 
 def test_dev_ops_patch_targets_release() -> None:
     """The NodePort patch of the dev ops folder targets only the HelmRelease srdp-traefik-private."""
-    kustomization = yaml.safe_load((DEV_OPS / "kustomization.yaml").read_text())
+    kustomization = load_yaml((DEV_OPS / "kustomization.yaml").read_text())
     (patch,) = [p for p in kustomization["patches"] if p["path"] == "traefik-private-nodeport.yaml"]
     assert patch["target"] == {"kind": "HelmRelease", "name": "srdp-traefik-private"}
 
@@ -1896,7 +1897,7 @@ def test_only_ovhcloud_skips_the_group_check() -> None:
     assert [(d["kind"], d["metadata"]["namespace"], d["data"]) for d in found] == [
         ("ConfigMap", "srdp", {"skip-foreign-group-check": "true"})
     ]
-    kustomization = yaml.safe_load((SRDP_OVHCLOUD / "kustomization.yaml").read_text())
+    kustomization = load_yaml((SRDP_OVHCLOUD / "kustomization.yaml").read_text())
     assert "kafka-access-check.yaml" in kustomization["resources"]
     deploy = SRDP_OVHCLOUD.parents[2]
     hits = {

@@ -16,6 +16,7 @@ from tests.deploy.hcl import SENSITIVE_OUTPUT_NAME, policy_actions, sensitive_ou
 from tests.deploy.test_chart import PADC_FILES, PADC_SCALARS, S3_WRITER_ALIASES, find, s3_secret_names
 from tests.deploy.test_gitops import StrictLoader, chart_with_layers, kustomize_build
 from tests.deploy.test_ovhcloud import run_just, write_stub
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCALEWAY_DIR = REPO_ROOT / "deploy" / "opentofu" / "scaleway"
@@ -186,7 +187,7 @@ NODEPORT_VALUES_KEYS = {"traefik-ingress-endpoint", "subnet-cidr"}
 @pytest.fixture(scope="module")
 def leaf_build() -> list[dict]:
     """Return every document of the Scaleway leaf, built once per module."""
-    return [d for d in yaml.safe_load_all(kustomize_build(LEAF_APPS)) if d]
+    return [d for d in load_yaml_all(kustomize_build(LEAF_APPS)) if d]
 
 
 def leaf_release(built: list[dict]) -> dict:
@@ -793,7 +794,7 @@ def test_setup_admin_can_assume_new_roles(leaf_build: list[dict]) -> None:
     """The setup Job sets createrole_self_grant, because the admin of the managed Postgres is no superuser."""
     patch = leaf_release(leaf_build)["spec"]["postRenderers"][0]["kustomize"]["patches"][0]
     assert patch["target"] == {"kind": "Job", "name": "srdp-setup"}
-    assert yaml.safe_load(patch["patch"]) == [
+    assert load_yaml(patch["patch"]) == [
         {
             "op": "add",
             "path": "/spec/template/spec/containers/0/env/-",

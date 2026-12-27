@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 JUSTFILE = REPO_ROOT / "Justfile"
@@ -330,7 +330,7 @@ def test_azure_up_installs_eso_with_identity(stubs: Stubs) -> None:
     """ESO runs at the pinned version with the workload identity of eso_client_id."""
     lines = run_ok(stubs, "azure-up")
     eso = lines[first_index(lines, "helm upgrade --install external-secrets")]
-    version = yaml.safe_load(ESO_HELMRELEASE.read_text())["spec"]["chart"]["spec"]["version"]
+    version = load_yaml(ESO_HELMRELEASE.read_text())["spec"]["chart"]["spec"]["version"]
     assert f"--version {version}" in eso
     assert "--namespace external-secrets" in eso
     assert "--wait" in eso
@@ -348,7 +348,7 @@ def test_azure_up_applies_store_after_eso(stubs: Stubs) -> None:
         < first_index(lines, EXTERNALSECRETS_APPLY)
     )
     stdin = "\n".join(line.removeprefix("stdin: ") for line in lines if line.startswith("stdin: "))
-    manifests = [doc for doc in yaml.safe_load_all(stdin) if doc and doc["kind"] == "ClusterSecretStore"]
+    manifests = [doc for doc in load_yaml_all(stdin) if doc and doc["kind"] == "ClusterSecretStore"]
     assert len(manifests) == 1
     assert manifests[0]["metadata"]["name"] == "azure-key-vault"
     provider = manifests[0]["spec"]["provider"]["azurekv"]

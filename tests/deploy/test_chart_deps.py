@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 JUSTFILE = REPO_ROOT / "Justfile"
@@ -94,7 +94,7 @@ def test_openmetadata_charts_stops_after_last_attempt(tmp_path: Path) -> None:
 
 
 def _pytest_steps() -> list[dict]:
-    return yaml.safe_load(CI_WORKFLOW.read_text())["jobs"]["pytest"]["steps"]
+    return load_yaml(CI_WORKFLOW.read_text())["jobs"]["pytest"]["steps"]
 
 
 @pytest.mark.parametrize(

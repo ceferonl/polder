@@ -8,8 +8,8 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
-import yaml
 from pydantic import BaseModel
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ARCHITECTURE_DIR = REPO_ROOT / "docs" / "architecture"
@@ -69,7 +69,7 @@ def area_paths() -> set[str]:
     paths: set[str] = set()
     for area in AREAS:
         text = (ARCHITECTURE_DIR / f"{area}.md").read_text(encoding="utf-8")
-        front_matter = FrontMatter.model_validate(yaml.safe_load(text.split("---\n")[1]))
+        front_matter = FrontMatter.model_validate(load_yaml(text.split("---\n")[1]))
         paths.update(entry.path.rstrip("/") for entry in front_matter.paths if entry.affects)
     return paths
 

@@ -8,8 +8,8 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import yaml
 from tests.recipes import JUSTFILE, recipe_body, script_function
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE = REPO_ROOT / "spikes" / "stackable"
@@ -46,13 +46,13 @@ QUESTIONS = range(1, 8)
 
 def test_kind_config_has_no_host_ports() -> None:
     """The spike kind config maps no host port, so the demo keeps 80 and 443."""
-    config = yaml.safe_load(KIND_CONFIG.read_text())
+    config = load_yaml(KIND_CONFIG.read_text())
     assert all("extraPortMappings" not in node for node in config["nodes"])
 
 
 def test_kind_config_has_three_workers() -> None:
     """The spike cluster has one control plane and three workers."""
-    roles = [node["role"] for node in yaml.safe_load(KIND_CONFIG.read_text())["nodes"]]
+    roles = [node["role"] for node in load_yaml(KIND_CONFIG.read_text())["nodes"]]
     assert sorted(roles) == ["control-plane", "worker", "worker", "worker"]
 
 
@@ -101,13 +101,13 @@ def test_kind_image_pinned_by_digest() -> None:
 
 def kafka_cluster() -> dict:
     """Return the KafkaCluster document of kafka.yaml."""
-    return next(doc for doc in yaml.safe_load_all(KAFKA.read_text()) if doc["kind"] == "KafkaCluster")
+    return next(doc for doc in load_yaml_all(KAFKA.read_text()) if doc["kind"] == "KafkaCluster")
 
 
 def chain_pod_specs() -> list[dict]:
     """Return the pod spec of the Deployment in source.yaml and in connect.yaml."""
     return [
-        next(d for d in yaml.safe_load_all(path.read_text()) if d["kind"] == "Deployment")["spec"]["template"]["spec"]
+        next(d for d in load_yaml_all(path.read_text()) if d["kind"] == "Deployment")["spec"]["template"]["spec"]
         for path in (SOURCE, CONNECT)
     ]
 
@@ -247,7 +247,7 @@ def test_trino_catalog_uses_rest() -> None:
 
 def test_lakekeeper_runs_on_control_plane() -> None:
     """Every Deployment and Job of lakekeeper.yaml has the control-plane selector and toleration."""
-    for doc in yaml.safe_load_all(LAKEKEEPER.read_text()):
+    for doc in load_yaml_all(LAKEKEEPER.read_text()):
         if doc["kind"] not in ("Deployment", "Job"):
             continue
         spec = doc["spec"]["template"]["spec"]
@@ -261,19 +261,19 @@ def test_trino_falls_back_to_generic() -> None:
     body = script_function(SCRIPT, "cmd_trino")
     assert body.index("manifests/trino.yaml") < body.index("manifests/trino-generic.yaml")
     assert "result trino-catalog-kind" in body
-    generic = next(yaml.safe_load_all((MANIFESTS / "trino-generic.yaml").read_text()))["spec"]["connector"]["generic"]
+    generic = next(load_yaml_all((MANIFESTS / "trino-generic.yaml").read_text()))["spec"]["connector"]["generic"]
     assert generic["connectorName"] == "iceberg"
     assert generic["properties"]["iceberg.catalog.type"]["value"] == "rest"
 
 
 def trino_catalog() -> dict:
     """Return the iceberg TrinoCatalog document of trino.yaml."""
-    return next(doc for doc in yaml.safe_load_all(TRINO.read_text()) if doc["kind"] == "TrinoCatalog")
+    return next(doc for doc in load_yaml_all(TRINO.read_text()) if doc["kind"] == "TrinoCatalog")
 
 
 def test_trino_version_is_supported() -> None:
     """The TrinoCluster pins a productVersion that Stackable 26.11 supports."""
-    cluster = next(d for d in yaml.safe_load_all(TRINO.read_text()) if d["kind"] == "TrinoCluster")
+    cluster = next(d for d in load_yaml_all(TRINO.read_text()) if d["kind"] == "TrinoCluster")
     assert cluster["spec"]["image"]["productVersion"] in {"483", "481", "477"}
 
 

@@ -12,6 +12,7 @@ import yaml
 from tests.deploy.test_compose import COMPOSE_FILE, DEV_OVERRIDE_FILE, render_project
 from tests.deploy.test_compose_monitoring import MONITORING_SERVICES
 from tests.deploy.test_pinning import ComposeLoader
+from tests.yaml_loader import SafeLoader
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCKER_DIR = REPO_ROOT / "deploy" / "docker"
@@ -100,7 +101,7 @@ def mapping_value(node: yaml.Node, key: str) -> yaml.Node:
 
 def traefik_ports() -> yaml.Node:
     """Return the YAML node of the Traefik ports in the demo-host override, with its tag."""
-    services = mapping_value(yaml.compose(DEMO_HOST_FILE.read_text()), "services")
+    services = mapping_value(yaml.compose(DEMO_HOST_FILE.read_text(), Loader=SafeLoader), "services")
     return mapping_value(mapping_value(services, "traefik"), "ports")
 
 

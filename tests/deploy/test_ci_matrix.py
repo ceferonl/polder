@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
@@ -11,7 +11,7 @@ IGNORE_OPTIONS = ("--ignore=", "--ignore-glob=")
 
 
 def _jobs() -> dict:
-    return yaml.safe_load(CI_WORKFLOW.read_text())["jobs"]
+    return load_yaml(CI_WORKFLOW.read_text())["jobs"]
 
 
 def _test_job() -> dict:

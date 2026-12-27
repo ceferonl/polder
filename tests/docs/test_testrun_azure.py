@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-import yaml
+from tests.yaml_loader import load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PAGE = REPO_ROOT / "docs" / "demo" / "testrun-azure.md"
@@ -28,7 +28,7 @@ def _table_rows() -> list[list[str]]:
 
 def _kafka_clients() -> set[str]:
     """Return the names of the Kafka Secrets of the integration layer."""
-    documents = yaml.safe_load_all(EXTERNAL_SECRETS.read_text(encoding="utf-8"))
+    documents = load_yaml_all(EXTERNAL_SECRETS.read_text(encoding="utf-8"))
     return {document["metadata"]["name"] for document in documents}
 
 

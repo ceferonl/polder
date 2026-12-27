@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from tests.deploy.test_compose import COMPOSE_FILE, DEV_OVERRIDE_FILE, DOCKER, MONITORING_TEST_ENV, render_project
 from tests.deploy.test_compose_login import DOMAIN, REPO_ROOT, routing
+from tests.yaml_loader import load_yaml
 
 from srdp.setup.local_secrets import TRAEFIK_ROUTES, compose_gated_hosts
 
@@ -43,7 +43,7 @@ needs_docker = pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 
 def base_services() -> dict[str, Any]:
     """Load the services of the base Compose file without interpolating it."""
-    return yaml.safe_load(COMPOSE_FILE.read_text())["services"]
+    return load_yaml(COMPOSE_FILE.read_text())["services"]
 
 
 def clear_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -85,7 +85,7 @@ def bind_mounts(service: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def test_prometheus_reads_alert_files() -> None:
     """Prometheus reads every rule file of alerts.d, and a pattern without a file is valid."""
-    assert yaml.safe_load(PROMETHEUS_CONFIG.read_text())["rule_files"] == ["/etc/prometheus/alerts.d/*.yml"]
+    assert load_yaml(PROMETHEUS_CONFIG.read_text())["rule_files"] == ["/etc/prometheus/alerts.d/*.yml"]
 
 
 @needs_docker
@@ -125,7 +125,7 @@ def test_monitoring_images_are_dhi() -> None:
 
 def test_monitoring_keeps_seven_days() -> None:
     """Prometheus and Loki keep seven days of data."""
-    loki = yaml.safe_load(LOKI_CONFIG.read_text())
+    loki = load_yaml(LOKI_CONFIG.read_text())
     assert "--storage.tsdb.retention.time=7d" in base_services()["prometheus"]["command"]
     assert loki["limits_config"]["retention_period"] == "168h"
     assert loki["compactor"]["retention_enabled"] is True
@@ -152,7 +152,7 @@ def test_prometheus_go_heap_below_limit() -> None:
 
 def test_prometheus_scrapes_platform() -> None:
     """Prometheus scrapes Traefik, Postgres, the host and itself, and reads scrape.d."""
-    config = yaml.safe_load(PROMETHEUS_CONFIG.read_text())
+    config = load_yaml(PROMETHEUS_CONFIG.read_text())
     targets = {name: job["static_configs"] for name, job in scrape_jobs(config).items()}
     assert targets["traefik"] == [{"targets": ["traefik:8082"]}]
     assert targets["postgres"] == [{"targets": ["postgres-exporter:9187"]}]
@@ -164,7 +164,7 @@ def test_prometheus_scrapes_platform() -> None:
 @needs_docker
 def test_prometheus_scrapes_zitadel_over_tls(services: dict[str, Any]) -> None:
     """The Zitadel job checks the mkcert certificate, docker-tls renders it, Prometheus mounts it read-only."""
-    (job,) = yaml.safe_load(ZITADEL_SCRAPE_TEMPLATE.read_text())["scrape_configs"]
+    (job,) = load_yaml(ZITADEL_SCRAPE_TEMPLATE.read_text())["scrape_configs"]
     assert (job["job_name"], job["static_configs"]) == ("zitadel", [{"targets": ["zitadel:8080"]}])
     assert (job["metrics_path"], job["scheme"]) == ("/debug/metrics", "https")
     assert job["tls_config"] == {"ca_file": MKCERT_CA, "server_name": "auth.@SRDP_DOMAIN@"}
@@ -181,7 +181,7 @@ def test_prometheus_scrapes_zitadel_over_tls(services: dict[str, Any]) -> None:
 
 def test_traefik_has_metrics_entrypoint() -> None:
     """Traefik serves metrics on its own entrypoint, and routers default to web and websecure."""
-    static = yaml.safe_load(TRAEFIK_STATIC.read_text())
+    static = load_yaml(TRAEFIK_STATIC.read_text())
     assert "entryPoints" not in static
     entrypoints = static["entrypoints"]
     assert entrypoints["metrics"]["address"] == ":8082"
@@ -292,7 +292,7 @@ def test_alloy_is_hardened(services: dict[str, Any]) -> None:
 
 def test_grafana_has_loki_datasource() -> None:
     """Grafana gets Loki as an extra datasource next to Prometheus."""
-    (source,) = yaml.safe_load(LOKI_DATASOURCE.read_text())["datasources"]
+    (source,) = load_yaml(LOKI_DATASOURCE.read_text())["datasources"]
     assert (source["uid"], source["url"], source["isDefault"]) == ("loki", "http://loki:3100", False)
 
 
@@ -350,7 +350,7 @@ def test_grafana_host_has_oidc_callback() -> None:
 
 def test_grafana_provisions_the_dashboard() -> None:
     """The provider reads the dashboard folder that the base Grafana mounts."""
-    provider = yaml.safe_load(DASHBOARD_PROVIDER.read_text())["providers"][0]
+    provider = load_yaml(DASHBOARD_PROVIDER.read_text())["providers"][0]
     assert provider["options"]["path"] == "/var/lib/grafana/dashboards"
     assert DASHBOARD_MOUNT in base_services()["grafana"]["volumes"]
 
@@ -405,7 +405,7 @@ def dashboard_panels(name: str) -> dict[str, str]:
 
 def test_dashboard_provider_is_srdp() -> None:
     """The dashboard provider is named srdp, because the folder holds more than Pad D."""
-    assert yaml.safe_load(DASHBOARD_PROVIDER.read_text())["providers"][0]["name"] == "srdp"
+    assert load_yaml(DASHBOARD_PROVIDER.read_text())["providers"][0]["name"] == "srdp"
 
 
 def test_platform_dashboard_panels() -> None:

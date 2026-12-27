@@ -12,6 +12,7 @@ from tests.deploy.test_compose_demo_host import DEMO_HOST_INTEGRATION_FILE, PLAT
 from tests.deploy.test_compose_integration import integration_config, integration_services
 from tests.deploy.test_compose_integration_uc3 import INTEGRATION_FILES
 from tests.deploy.test_compose_login import REPO_ROOT
+from tests.yaml_loader import SafeLoader, load_yaml
 
 SCRAPE_FILE = REPO_ROOT / "config" / "prometheus" / "scrape.d" / "integration.yml"
 GRAFANA_DIR = REPO_ROOT / "config" / "grafana"
@@ -50,7 +51,7 @@ def test_gateway_metrics_labels_are_bounded() -> None:
 
 def test_prometheus_scrapes_gateway() -> None:
     """The scrape job targets the node API with basic auth from a secret file."""
-    config = yaml.safe_load(SCRAPE_FILE.read_text())
+    config = load_yaml(SCRAPE_FILE.read_text())
     (job,) = [job for job in config["scrape_configs"] if job["job_name"] == "gravitee-gateway"]
     assert job["metrics_path"] == "/_node/metrics/prometheus"
     assert job["static_configs"] == [{"targets": ["gravitee-gateway:18082"]}]
@@ -59,7 +60,7 @@ def test_prometheus_scrapes_gateway() -> None:
 
 def test_prometheus_scrapes_uc3_camel() -> None:
     """The UC3 job scrapes the Camel management port without auth."""
-    config = yaml.safe_load(SCRAPE_FILE.read_text())
+    config = load_yaml(SCRAPE_FILE.read_text())
     (job,) = [job for job in config["scrape_configs"] if job["job_name"] == "uc3-camel"]
     assert job["metrics_path"] == "/observe/metrics"
     assert job["static_configs"] == [{"targets": [UC3_TARGET]}]
@@ -94,7 +95,7 @@ def test_copied_secret_avoids_run_secrets() -> None:
 
 def test_gateway_publishes_no_port() -> None:
     """The gateway publishes no port in the pad D overlay or its demo-host override."""
-    demo_host = mapping_value(yaml.compose(DEMO_HOST_INTEGRATION_FILE.read_text()), "services")
+    demo_host = mapping_value(yaml.compose(DEMO_HOST_INTEGRATION_FILE.read_text(), Loader=SafeLoader), "services")
     gateway = mapping_value(demo_host, "gravitee-gateway")
     assert "ports" not in integration_services()["gravitee-gateway"]
     assert "ports" not in {key.value for key, _ in gateway.value}
@@ -167,7 +168,7 @@ def test_dashboard_shows_uc3_dead_letters() -> None:
 
 def test_grafana_datasource_is_prometheus() -> None:
     """The default datasource is the internal Prometheus."""
-    (source,) = yaml.safe_load(DATASOURCE.read_text())["datasources"]
+    (source,) = load_yaml(DATASOURCE.read_text())["datasources"]
     assert (source["uid"], source["url"], source["isDefault"]) == ("prometheus", "http://prometheus:9090", True)
 
 

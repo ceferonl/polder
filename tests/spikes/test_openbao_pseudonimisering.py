@@ -27,11 +27,11 @@ import duckdb
 import httpx
 import polars as pl
 import pytest
-import yaml
 from dlt.extract.utils import digest_dedup_value
 from dlt.pipeline.exceptions import PipelineStepFailed
 from faker.providers.person.nl_NL import Provider as DutchPerson
 from fastapi import FastAPI
+from tests.yaml_loader import load_yaml
 
 from hr_model.rules import PERSON_ID_NAMESPACE
 from seed.bad_rows import BAD_CONTRACTS
@@ -1300,7 +1300,7 @@ def test_api_refuses_other_pages(params: dict[str, int]) -> None:
 
 def compose() -> dict[str, dict]:
     """Load the Compose file of the spike."""
-    return yaml.safe_load((SPIKE / "compose.yml").read_text())
+    return load_yaml((SPIKE / "compose.yml").read_text())
 
 
 def vault_config(name: str) -> str:

@@ -8,11 +8,11 @@ from urllib.parse import unquote, urlparse
 import jsonschema
 import jwt
 import pytest
-import yaml
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
+from tests.yaml_loader import load_yaml
 
 from srdp.oeapi.auth import OeapiAuthSettings
 
@@ -22,7 +22,7 @@ SOURCE_DIR = Path(__file__).parents[2] / "docs" / "reference" / "oeapi-v6" / "so
 def _retrieve(uri: str) -> Resource:
     """Read a referenced YAML schema from the pinned OEAPI source."""
     path = Path(unquote(urlparse(uri).path))
-    return Resource.from_contents(yaml.safe_load(path.read_text()), default_specification=DRAFT202012)
+    return Resource.from_contents(load_yaml(path.read_text()), default_specification=DRAFT202012)
 
 
 @pytest.fixture

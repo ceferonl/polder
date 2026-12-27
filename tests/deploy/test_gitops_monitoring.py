@@ -27,6 +27,7 @@ from tests.deploy.test_gitops import (
     selects,
 )
 from tests.deploy.test_gitops_openmetadata import post_render
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 MONITORING_BASE = GITOPS / "monitoring/base"
 WORKLOADS = [("Deployment", "monitoring-agent"), ("DaemonSet", "node-exporter")]
@@ -59,14 +60,14 @@ def base_text() -> str:
 
 def base() -> list[Manifest]:
     """Return every document of the base."""
-    return list(yaml.safe_load_all(base_text()))
+    return list(load_yaml_all(base_text()))
 
 
 def scrape_jobs() -> list[Manifest]:
     """Return the scrape jobs in cluster.yml of the ConfigMap that the agent mounts."""
     [config_map] = [d for d in base() if d["kind"] == "ConfigMap"]
     assert config_map["metadata"]["name"].startswith("monitoring-agent-scrape")
-    return yaml.safe_load(config_map["data"]["cluster.yml"])["scrape_configs"]
+    return load_yaml(config_map["data"]["cluster.yml"])["scrape_configs"]
 
 
 def pod_spec(kind: str, name: str) -> Manifest:
@@ -82,7 +83,7 @@ def images(docs: list[Manifest]) -> set[str]:
 
 def compose_image(service: str) -> str:
     """Return the image of a service in docker-compose.yml."""
-    return yaml.safe_load(COMPOSE_FILE.read_text())["services"][service]["image"]
+    return load_yaml(COMPOSE_FILE.read_text())["services"][service]["image"]
 
 
 def config_sources(spec: Manifest) -> dict[str, str]:
@@ -175,7 +176,7 @@ def test_agent_config_comes_from_the_leaf(tmp_path: Path) -> None:
         ],
     }
     write_kustomization(tmp_path, leaf)
-    docs = list(yaml.safe_load_all(kustomize_build(tmp_path)))
+    docs = list(load_yaml_all(kustomize_build(tmp_path)))
     spec = find(docs, "Deployment", "monitoring-agent")["spec"]["template"]["spec"]
     generated = {k: d["metadata"]["name"] for d in docs if d["kind"] == "ConfigMap" for k in d["data"]}
     assert generated["prometheus.yml"].startswith("monitoring-agent-config-")
@@ -226,7 +227,7 @@ def test_monitoring_base_runs_hardened(kind: str, name: str) -> None:
 
 def dev_apps() -> list[Manifest]:
     """Return every document of the dev apps."""
-    return list(yaml.safe_load_all(kustomize_build(DEV_APPS)))
+    return list(load_yaml_all(kustomize_build(DEV_APPS)))
 
 
 def clients(policy: Manifest) -> set[tuple[str, str]]:
@@ -246,7 +247,7 @@ def agent_config(docs: list[Manifest]) -> Manifest:
         d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].startswith("monitoring-agent-config-")
     ]
     assert config_map["metadata"]["namespace"] == "monitoring"
-    return yaml.safe_load(config_map["data"]["prometheus.yml"])
+    return load_yaml(config_map["data"]["prometheus.yml"])
 
 
 def external_secret(docs: list[Manifest], namespace: str, name: str) -> Manifest:
@@ -266,7 +267,7 @@ def render_template(template: str, properties: dict[str, str], folder: Path) -> 
     (folder / "Chart.yaml").write_text(yaml.safe_dump({"apiVersion": "v2", "name": "secret", "version": "0.0.0"}))
     (folder / "values.yaml").write_text(yaml.safe_dump(properties))
     (folder / "templates/secret.yaml").write_text("{{ with .Values }}" + template + "{{ end }}")
-    return yaml.safe_load(helm_template(str(folder)))
+    return load_yaml(helm_template(str(folder)))
 
 
 def assert_dhi_login(template: Manifest, folder: Path) -> None:
@@ -284,7 +285,7 @@ def assert_dhi_login(template: Manifest, folder: Path) -> None:
 
 def test_dev_leaf_lists_monitoring() -> None:
     """The built dev leaf has the namespace monitoring."""
-    docs = yaml.safe_load_all(kustomize_build(DEV_APPS))
+    docs = load_yaml_all(kustomize_build(DEV_APPS))
     assert "monitoring" in {d["metadata"]["name"] for d in docs if d and d["kind"] == "Namespace"}
 
 
@@ -342,7 +343,7 @@ def test_dev_monitoring_prefers_another_node(tmp_path: Path) -> None:
     patches = [p for r in release["spec"]["postRenderers"] for p in r["kustomize"]["patches"]]
     assert {"srdp-traefik", "srdp-dagster-user-deployments-hr"} <= {p["target"]["name"] for p in patches}
     rendered = yaml.safe_dump_all(render_release(release, tmp_path))
-    specs = dict(pod_specs([d for d in yaml.safe_load_all(post_render(rendered, patches)) if d]))
+    specs = dict(pod_specs([d for d in load_yaml_all(post_render(rendered, patches)) if d]))
     rule = {
         "weight": 100,
         "podAffinityTerm": {
@@ -370,7 +371,7 @@ def test_dev_monitoring_memory_limits(tmp_path: Path) -> None:
 def test_dev_removes_finished_runs_after_an_hour(tmp_path: Path) -> None:
     """Dagster on dev gives its run Jobs a TTL of one hour and keeps the hardening of the chart."""
     chart = render_release(find(dev_apps(), "HelmRelease", "srdp"), tmp_path)
-    instance = yaml.safe_load(find(chart, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    instance = load_yaml(find(chart, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
     run_config = instance["run_launcher"]["config"]["run_k8s_config"]
     assert run_config["job_spec_config"] == {"ttlSecondsAfterFinished": 3600}
     assert run_config["pod_spec_config"]["securityContext"]["runAsNonRoot"] is True
@@ -556,7 +557,7 @@ def test_integration_monitoring_secrets(tmp_path: Path) -> None:
 
 def test_integration_scrape_jobs_match_compose() -> None:
     """Both jobs have the name, path and user of Compose, and find their pods through DNS."""
-    compose = {j["job_name"]: j for j in yaml.safe_load(COMPOSE_SCRAPE.read_text())["scrape_configs"]}
+    compose = {j["job_name"]: j for j in load_yaml(COMPOSE_SCRAPE.read_text())["scrape_configs"]}
     config = agent_config(built_documents(INTEGRATION_MONITORING))
     jobs = {j["job_name"]: j for j in config["scrape_configs"]}
     # Compose has no edge proxy.
@@ -611,7 +612,7 @@ def test_integration_monitoring_one_variable() -> None:
 def test_integration_monitoring_fails_closed() -> None:
     """An empty OPS_LB_IP gives the invalid CIDR /32 and a host alias without an address."""
     assert [c for rule in integration_egress() for c in rule.get("toCIDR", [])] == ["${OPS_LB_IP}/32"]
-    docs = list(yaml.safe_load_all(flux_substitute(kustomize_build(INTEGRATION_MONITORING), {})))
+    docs = list(load_yaml_all(flux_substitute(kustomize_build(INTEGRATION_MONITORING), {})))
     policy = find(docs, "CiliumNetworkPolicy", "monitoring-agent")
     [cidr] = [c for rule in policy["spec"]["egress"] for c in rule.get("toCIDR", [])]
     with pytest.raises(ValueError, match="does not appear to be an IPv4 or IPv6 network"):
@@ -666,5 +667,5 @@ def test_integration_monitoring_denies_egress() -> None:
 
 def test_integration_leaf_without_monitoring() -> None:
     """The build of the whole leaf leaves monitoring out, because its own Flux Kustomization substitutes OPS_LB_IP."""
-    leaf = yaml.safe_load((INTEGRATION_LEAF / "kustomization.yaml").read_text())
+    leaf = load_yaml((INTEGRATION_LEAF / "kustomization.yaml").read_text())
     assert leaf["resources"] == ["infra", "config", "network", "apps"]

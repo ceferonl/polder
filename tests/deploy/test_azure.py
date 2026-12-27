@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml_all
 
 from srdp.setup.local_secrets import load_secrets
 
@@ -321,7 +321,7 @@ WRITER_ALIASES = {"srdp-ducklake-s3-cbs-example", "srdp-ducklake-s3-hr"}
 
 def externalsecrets() -> list[dict[str, Any]]:
     """Return the ExternalSecrets of the Azure test run."""
-    return [d for d in yaml.safe_load_all(EXTERNALSECRETS.read_text()) if d and d["kind"] == "ExternalSecret"]
+    return [d for d in load_yaml_all(EXTERNALSECRETS.read_text()) if d and d["kind"] == "ExternalSecret"]
 
 
 def test_externalsecrets_match_keyvault_secrets() -> None:

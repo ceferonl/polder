@@ -10,7 +10,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCANNED_PATHS = ("docs", "AGENTS.md", "CLAUDE.md", "README.md", "DEMO-CHANGES.md")
@@ -294,7 +294,7 @@ def test_docs_hold_no_sensitive_pattern(check):
 
 def pre_commit_config() -> dict:
     """Return the parsed pre-commit configuration."""
-    return yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text())
+    return load_yaml((REPO_ROOT / ".pre-commit-config.yaml").read_text())
 
 
 def docs_hook() -> dict:
@@ -312,7 +312,7 @@ def docs_hook() -> dict:
 
 def ci_workflow() -> dict:
     """Return the parsed CI workflow."""
-    return yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())
+    return load_yaml((REPO_ROOT / ".github/workflows/ci.yml").read_text())
 
 
 def test_hook_covers_scanned_paths(check):

@@ -12,7 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = REPO_ROOT / "spikes" / "lakekeeper-authz" / "compose.yml"
@@ -49,7 +49,7 @@ def load_spike() -> ModuleType:
 
 def compose() -> dict:
     """Load the Compose file of the spike."""
-    return yaml.safe_load(COMPOSE.read_text())
+    return load_yaml(COMPOSE.read_text())
 
 
 def recipe(name: str) -> str:

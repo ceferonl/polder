@@ -21,9 +21,9 @@ from types import ModuleType, SimpleNamespace
 
 import duckdb
 import pytest
-import yaml
 from pyiceberg.exceptions import NoSuchTableError
 from tests.recipes import JUSTFILE, recipe_body, script_function
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE = REPO_ROOT / "spikes" / "openlakeforge"
@@ -101,7 +101,7 @@ def test_source_is_pinned_to_a_commit() -> None:
 
 
 def test_compose_project_is_separate() -> None:
-    compose = yaml.safe_load(COMPOSE.read_text())
+    compose = load_yaml(COMPOSE.read_text())
     assert compose["name"] == PROJECT
     assert all("ports" not in service for service in compose["services"].values())
 
@@ -333,7 +333,7 @@ def test_plugin_hides_its_key_from_pyiceberg(killing_plugin: ModuleType) -> None
 
 def plugins(profiles: Path) -> list[dict[str, str]]:
     """Return the plugins of every output in the profiles file."""
-    outputs = yaml.safe_load(profiles.read_text())["gold"]["outputs"].values()
+    outputs = load_yaml(profiles.read_text())["gold"]["outputs"].values()
     return [plugin for output in outputs for plugin in output["plugins"]]
 
 
@@ -420,7 +420,7 @@ def test_failed_build_is_never_ok(returncode: int, error: str, outcome: str) -> 
 
 
 def test_kind_uses_free_loopback_ports() -> None:
-    config = yaml.safe_load(KIND_CONFIG.read_text())
+    config = load_yaml(KIND_CONFIG.read_text())
     mappings = [m for node in config["nodes"] for m in node.get("extraPortMappings", [])]
     assert {(m["containerPort"], m["hostPort"]) for m in mappings} == {(80, 18480), (443, 18481)}
     assert all(m["listenAddress"] == "127.0.0.1" for m in mappings)
@@ -428,7 +428,7 @@ def test_kind_uses_free_loopback_ports() -> None:
 
 def test_pods_make_no_kernel_keyring() -> None:
     """All rootless containers of the host share one quota of keyrings."""
-    (patch,) = yaml.safe_load(KIND_CONFIG.read_text())["containerdConfigPatches"]
+    (patch,) = load_yaml(KIND_CONFIG.read_text())["containerdConfigPatches"]
     runtime = tomllib.loads(patch)["plugins"]["io.containerd.grpc.v1.cri"]["containerd"]["runtimes"]["runc"]
     assert runtime["options"]["NoNewKeyring"] is True
 
@@ -820,8 +820,8 @@ def test_engine_changes_only_the_engine(sandbox: Sandbox) -> None:
     result = run_script(sandbox, "engine", "polars")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    before = yaml.safe_load((SPIKE / "openlakeforge.yaml").read_text())
-    after = yaml.safe_load(profile.read_text())
+    before = load_yaml((SPIKE / "openlakeforge.yaml").read_text())
+    after = load_yaml(profile.read_text())
     assert after["spec"].pop("compute") == {"engine": "polars"}
     assert after == before
     assert [call for call in sandbox.calls() if "--phase artifacts" in call]
@@ -835,7 +835,7 @@ def test_engine_with_a_query_size_deploys_trino_again(sandbox: Sandbox, monkeypa
     result = run_script(sandbox, "engine", "trino")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = yaml.safe_load(profile.read_text())["spec"]
+    spec = load_yaml(profile.read_text())["spec"]
     assert (spec["compute"], spec["query"]) == ({"engine": "trino"}, {"size": "medium"})
     phases = [match[1] for call in sandbox.calls() if (match := re.search(r"--phase (\w+)", call))]
     assert phases == ["platform", "artifacts"]
@@ -1408,7 +1408,7 @@ def test_load_data_sets_the_dbt_limit(sandbox: Sandbox) -> None:
 
     assert result.returncode == 0, result.stdout + result.stderr
     source = sandbox.data / "openlakeforge-spike" / "src" / "lakehouse_code"
-    profiles = yaml.safe_load((source / "jobs.yml").read_text())
+    profiles = load_yaml((source / "jobs.yml").read_text())
     assert profiles["kind"] == "JobProfiles"
     assert profiles["pipelines"] == {"order_revenue_pipeline": {"dbt": {"memory_limit_mb": 6144}}}
     assert any(f"--lines 3000 --out {source}/bronze/crm/examples" in call for call in sandbox.calls())

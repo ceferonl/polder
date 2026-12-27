@@ -6,7 +6,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DYNAMIC_DIR = REPO_ROOT / "config" / "traefik" / "dynamic"
@@ -22,17 +22,17 @@ WEBAUTHN_PATHS = ("/ui/v2/login/passkey", "/ui/v2/login/u2f")
 def routing(name: str) -> dict[str, Any]:
     """Load a routing file from config/traefik/dynamic with SRDP_DOMAIN rendered."""
     text = (DYNAMIC_DIR / name).read_text().replace('{{ env "SRDP_DOMAIN" }}', DOMAIN)
-    return yaml.safe_load(text)["http"]
+    return load_yaml(text)["http"]
 
 
 def platform_services() -> dict[str, Any]:
     """Load the services of the platform overlay without interpolating it."""
-    return yaml.safe_load(PLATFORM_COMPOSE.read_text())["services"]
+    return load_yaml(PLATFORM_COMPOSE.read_text())["services"]
 
 
 def hr_services() -> dict[str, Any]:
     """Load the services of the HR overlay without interpolating it."""
-    return yaml.safe_load(HR_COMPOSE.read_text())["services"]
+    return load_yaml(HR_COMPOSE.read_text())["services"]
 
 
 def test_public_host_has_no_lowercase_localhost() -> None:

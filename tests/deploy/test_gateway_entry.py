@@ -16,6 +16,7 @@ from tests.deploy.test_gitops import (
     selects,
     unrouted_links,
 )
+from tests.yaml_loader import load_yaml, load_yaml_all
 
 from srdp.hub.catalog import Component
 
@@ -38,13 +39,13 @@ def render_edge(tmp_path: Path) -> list[dict]:
     (tmp_path / "rendered.yaml").write_text(yaml.safe_dump_all(rendered))
     patches = [p for r in spec.get("postRenderers", []) for p in r["kustomize"]["patches"]]
     (tmp_path / "kustomization.yaml").write_text(yaml.safe_dump({"resources": ["rendered.yaml"], "patches": patches}))
-    return [d for d in yaml.safe_load_all(kustomize_build(tmp_path)) if d]
+    return [d for d in load_yaml_all(kustomize_build(tmp_path)) if d]
 
 
 def load_edge_file(text: str) -> dict:
     """Parse the file of the edge as Traefik does, with d.test as the domain."""
     # helm can fold a long line inside the template action.
-    return yaml.safe_load(re.sub(r'\{\{\s*env\s+"SRDP_DOMAIN"\s*\}\}', "d.test", text))
+    return load_yaml(re.sub(r'\{\{\s*env\s+"SRDP_DOMAIN"\s*\}\}', "d.test", text))
 
 
 def edge_config() -> dict:
@@ -202,7 +203,7 @@ def test_gravitee_shows_public_urls() -> None:
     assert values["ui"]["ingress"]["hosts"] == ["portal.dev.hhs.demo-platform.eu"]
     patches = [p for r in release["spec"]["postRenderers"] for p in r["kustomize"].get("patches", [])]
     (patch,) = [p for p in patches if p["target"] == {"kind": "Deployment", "name": "gravitee-apim-portal"}]
-    env = yaml.safe_load(patch["patch"])["spec"]["template"]["spec"]["containers"][0]
+    env = load_yaml(patch["patch"])["spec"]["template"]["spec"]["containers"][0]
     assert env["env"] == [{"name": "PORTAL_API_URL", "value": f"{portal}/portal/"}]
 
 

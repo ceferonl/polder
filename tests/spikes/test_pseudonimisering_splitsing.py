@@ -29,9 +29,9 @@ import httpx
 import polars as pl
 import psycopg2
 import pytest
-import yaml
 from polars.testing import assert_frame_equal
 from pydantic import ValidationError
+from tests.yaml_loader import load_yaml
 
 from etl.platinum import build_fte_per_ou
 from seed.generate import REFERENCE_DATE
@@ -505,7 +505,7 @@ def test_absence_ends_at_the_first_deletion() -> None:
 
 def compose() -> dict[str, dict]:
     """Load the Compose file of the spike."""
-    return yaml.safe_load((SPIKE / "compose.yml").read_text())
+    return load_yaml((SPIKE / "compose.yml").read_text())
 
 
 def test_every_catalog_has_its_own_storage() -> None:

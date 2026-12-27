@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 import yaml
 from tests.deploy.test_pinning import ComposeLoader
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCKER_DIR = REPO_ROOT / "deploy" / "docker"
@@ -32,7 +33,7 @@ def compose(name: str) -> dict[str, Any]:
 def static_configs() -> dict[str, dict[str, Any]]:
     """Return the static configuration of local development and of production."""
     prod = compose("docker-compose.prod.yml")["configs"]["traefik-prod"]["content"]
-    return {"local": yaml.safe_load((TRAEFIK_DIR / "traefik.yml").read_text()), "prod": yaml.safe_load(prod)}
+    return {"local": load_yaml((TRAEFIK_DIR / "traefik.yml").read_text()), "prod": load_yaml(prod)}
 
 
 def test_compose_requires_srdp_domain() -> None:
@@ -54,7 +55,7 @@ def test_routing_takes_every_hostname_from_srdp_domain() -> None:
 
 def test_no_router_replaces_the_entrypoint_tls() -> None:
     """A router-level tls block would drop the production certificate resolver set on the entrypoint."""
-    routers = yaml.safe_load((TRAEFIK_DIR / "dynamic" / "srdp.yml").read_text())["http"]["routers"]
+    routers = load_yaml((TRAEFIK_DIR / "dynamic" / "srdp.yml").read_text())["http"]["routers"]
     assert [name for name, router in routers.items() if "tls" in router] == []
 
 
@@ -75,8 +76,8 @@ def test_dashboard_port_is_published_only_for_local_development() -> None:
 
 def test_local_certificate_is_loaded_only_for_local_development() -> None:
     """Production has no mkcert certificate, and a missing default certificate breaks every TLS handshake."""
-    assert "tls" not in yaml.safe_load((TRAEFIK_DIR / "dynamic" / "srdp.yml").read_text())
-    assert "tls" not in yaml.safe_load((TRAEFIK_DIR / "traefik.yml").read_text())
+    assert "tls" not in load_yaml((TRAEFIK_DIR / "dynamic" / "srdp.yml").read_text())
+    assert "tls" not in load_yaml((TRAEFIK_DIR / "traefik.yml").read_text())
     override = compose("docker-compose.override.yml")["services"]["traefik"]["volumes"]
     assert any(volume.endswith("/etc/traefik/dynamic/local-tls.yml:ro") for volume in override)
 
@@ -89,13 +90,13 @@ def test_production_traefik_uses_its_own_static_config() -> None:
     assert traefik["command"] == [f"--configFile={mount['target']}"]
     assert f"--configFile={mount['target']}" in traefik["healthcheck"]["test"]
 
-    static = yaml.safe_load(prod["configs"][mount["source"]]["content"])
+    static = load_yaml(prod["configs"][mount["source"]]["content"])
     assert "api" not in static
     resolver = static["entrypoints"]["websecure"]["http"]["tls"]["certResolver"]
     assert resolver in static["certificatesResolvers"]
     assert static["certificatesResolvers"][resolver]["acme"]["httpChallenge"]["entryPoint"] == "web"
     # Production loads the same routing files as local development.
-    assert static["providers"] == yaml.safe_load((TRAEFIK_DIR / "traefik.yml").read_text())["providers"]
+    assert static["providers"] == load_yaml((TRAEFIK_DIR / "traefik.yml").read_text())["providers"]
 
 
 @pytest.mark.parametrize("name", ["local", "prod"])
@@ -110,12 +111,12 @@ def test_routers_refuse_encoded_slash() -> None:
     """Every router in every routing file refuses %2F first, except Marquez."""
     routers = {}
     for path in (TRAEFIK_DIR / "dynamic").glob("*.yml"):
-        routers |= yaml.safe_load(path.read_text()).get("http", {}).get("routers", {})
+        routers |= load_yaml(path.read_text()).get("http", {}).get("routers", {})
     first = {name: (router.get("middlewares") or [None])[0] for name, router in routers.items()}
     assert {name for name, middleware in first.items() if middleware != "no-encoded-slash"} == SLASH_ALLOWED
 
 
 def test_encoded_slash_middleware() -> None:
     """The middleware refuses the encoded slash explicitly."""
-    http = yaml.safe_load((TRAEFIK_DIR / "dynamic" / "srdp.yml").read_text())["http"]
+    http = load_yaml((TRAEFIK_DIR / "dynamic" / "srdp.yml").read_text())["http"]
     assert http["middlewares"]["no-encoded-slash"] == {"encodedCharacters": {"allowEncodedSlash": False}}

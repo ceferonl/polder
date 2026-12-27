@@ -35,6 +35,8 @@ from tests.deploy.test_pinning import ComposeLoader
 if TYPE_CHECKING:
     from confluent_kafka import KafkaError
 
+from tests.yaml_loader import load_yaml_all
+
 from srdp.events import access_check
 from srdp.events.access_check import check_subscriber_cannot_publish, forged_client_certificate
 from srdp.events.model import TOPIC, GoldEventSettings, kafka_client_config
@@ -177,7 +179,7 @@ def _broker_env(kafka: MtlsKafka) -> dict[str, str]:
 
 def _subscriber_bindings() -> list[AclBinding]:
     """Read the ACLs of ``subscriber`` from the Kafka profile."""
-    users = yaml.safe_load_all(USERS_FILE.read_text())
+    users = load_yaml_all(USERS_FILE.read_text())
     subscriber = next(user for user in users if user["metadata"]["name"] == "subscriber")
     return [
         AclBinding(

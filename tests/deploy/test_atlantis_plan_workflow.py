@@ -8,7 +8,7 @@ import subprocess
 import time
 from pathlib import Path
 
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "atlantis-plan.yml"
@@ -37,7 +37,7 @@ esac
 
 def workflow() -> dict:
     """Load the workflow file."""
-    return yaml.safe_load(WORKFLOW.read_text())
+    return load_yaml(WORKFLOW.read_text())
 
 
 def on_block() -> dict:

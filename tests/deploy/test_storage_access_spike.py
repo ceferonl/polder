@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from tests.yaml_loader import load_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE_DIR = REPO_ROOT / "deploy" / "opentofu" / "ovhcloud" / "storage-access-spike"
@@ -265,7 +265,7 @@ SECRET_FILE_MODE = 0o600
 
 def compose_file() -> dict[str, object]:
     """Return the parsed compose file of the access spike."""
-    return yaml.safe_load(COMPOSE_FILE.read_text())
+    return load_yaml(COMPOSE_FILE.read_text())
 
 
 def test_access_compose_is_isolated() -> None:

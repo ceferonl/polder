@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.yaml_loader import SafeLoader, load_yaml, load_yaml_all
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKIPPED_DIRS = {".venv", "node_modules", ".git", ".claude", "site", "charts"}
@@ -27,11 +28,11 @@ OWN_CHART_IMAGE = re.compile(rf"^ghcr\.io/srdp-hub/|/cbs-example:|^{re.escape(PR
 YAML_NULL_FORMS = {"", "~", "null", "Null", "NULL"}
 
 
-class ComposeLoader(yaml.SafeLoader):
+class ComposeLoader(SafeLoader):
     """A safe YAML loader that also reads the Compose merge tags !override and !reset."""
 
 
-def construct_merge_tag(loader: yaml.SafeLoader, node: yaml.Node) -> object:
+def construct_merge_tag(loader: SafeLoader, node: yaml.Node) -> object:
     """Return the plain value of a node that carries a Compose merge tag."""
     if isinstance(node, yaml.SequenceNode):
         return loader.construct_sequence(node, deep=True)
@@ -173,7 +174,7 @@ def test_every_chart_image_has_a_digest() -> None:
     unpinned = [
         f"{path.relative_to(REPO_ROOT)} {image}"
         for path in repo_files("deploy/kubernetes/*-chart/values*.yaml")
-        for image in unpinned_images(yaml.safe_load(path.read_text()))
+        for image in unpinned_images(load_yaml(path.read_text()))
     ]
     assert not unpinned, unpinned
 
@@ -183,7 +184,7 @@ def test_every_gitops_release_image_has_a_digest() -> None:
     releases = [
         (path, document)
         for path in repo_files("deploy/gitops/**/*.yaml")
-        for document in yaml.safe_load_all(path.read_text())
+        for document in load_yaml_all(path.read_text())
         if isinstance(document, dict) and document.get("kind") == "HelmRelease"
     ]
     values = [(path, release.get("spec", {}).get("values")) for path, release in releases]
@@ -197,7 +198,7 @@ def helm_releases(folder: Path) -> list[dict]:
     documents = [
         document
         for path in sorted([*folder.rglob("*.yaml"), *folder.rglob("*.yml")])
-        for document in yaml.safe_load_all(path.read_text())
+        for document in load_yaml_all(path.read_text())
     ]
     return [document for document in documents if isinstance(document, dict) and document.get("kind") == "HelmRelease"]
 
@@ -231,7 +232,7 @@ def test_every_workflow_action_is_pinned_to_a_commit() -> None:
 
 def test_every_pre_commit_hook_is_pinned_to_a_commit() -> None:
     """The hooks run on every developer machine and in CI, so a movable tag would change that code."""
-    config = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text())
+    config = load_yaml((REPO_ROOT / ".pre-commit-config.yaml").read_text())
     unpinned = [
         repo["repo"]
         for repo in config["repos"]
@@ -242,7 +243,7 @@ def test_every_pre_commit_hook_is_pinned_to_a_commit() -> None:
 
 def test_every_published_image_is_also_built_and_scanned_on_pull_requests() -> None:
     """A release publishes only images that the check job builds and scans first."""
-    jobs = yaml.safe_load((REPO_ROOT / ".github/workflows/images.yml").read_text())["jobs"]
+    jobs = load_yaml((REPO_ROOT / ".github/workflows/images.yml").read_text())["jobs"]
     checked = {tuple(sorted(entry.items())) for entry in jobs["check"]["strategy"]["matrix"]["include"]}
     published = {tuple(sorted(entry.items())) for entry in jobs["build"]["strategy"]["matrix"]["include"]}
     assert published, "the build job publishes nothing"
