@@ -236,6 +236,14 @@ Strix ruled out these three suspicions, because they are no real weakness:
 | Reflected XSS on `/token` in `src/srdp/api/main.py` | `escape()` runs on the header values before they enter the HTML. |
 | SQL injection in the OEAPI routes | The queries use bound parameters, and the routes accept only valid UUIDs and bounded paging. |
 
+Two investigations were still open when the scan reached the turn limit.
+The maintainer assessed both on 2026-12-27, and neither is a real vulnerability in this demo:
+
+| Suspicion | Reason |
+|---|---|
+| `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. The notebook calls the route inside the network without a token. Add a role check, or remove the route, before a deployment holds real data. |
+| Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). |
+
 **Live runs (steps 1b and 2).**
 The trial run and the deep run against the live stack did not run, so they have no duration and no cost.
 Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
