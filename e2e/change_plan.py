@@ -417,19 +417,61 @@ def _answers(comment: Comment, command: str) -> bool:
     return command == (found[1] or found[2]).lower()
 
 
-def _newest_answer(comments: Sequence[Comment], command: str, lines: Sequence[str]) -> Answer:
-    """Return the newest answer to a command and the first of the lines that it holds."""
+def newest_attempt(comments: Sequence[Comment], command: str) -> Comment:
+    """Return the newest answer of Atlantis to a command, also when it is an error.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        command: `PLAN` or `APPLY`.
+
+    Returns:
+        The comment.
+
+    Raises:
+        PlatformCheckError: There is no answer.
+    """
     answers = [comment for comment in comments if _answers(comment, command)]
     if not answers:
         msg = f"the pull request has no {command} answer of Atlantis"
         raise PlatformCheckError(msg)
-    comment = answers[-1]
-    if any(failure in comment.body for failure in FAILURES):
-        msg = f"the newest {command} answer of Atlantis is an error"
-        raise PlatformCheckError(msg)
+    return answers[-1]
+
+
+def check_directory(comment: Comment, command: str) -> None:
+    """Check that an answer of Atlantis is for the directory of dev only.
+
+    Raises:
+        PlatformCheckError: The answer is for another directory or for more than one.
+    """
     if not comment.body.startswith(f"Ran {command.capitalize()} for dir: `{PROJECT_DIR}` "):
         msg = f"the newest {command} answer of Atlantis is not for {PROJECT_DIR} only"
         raise PlatformCheckError(msg)
+
+
+def newest_answer(comments: Sequence[Comment], command: str) -> Comment:
+    """Return the newest answer of Atlantis to a command, if it is no error.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        command: `PLAN` or `APPLY`.
+
+    Returns:
+        The comment.
+
+    Raises:
+        PlatformCheckError: There is no answer, or the newest one failed or is for another directory.
+    """
+    comment = newest_attempt(comments, command)
+    if any(failure in comment.body for failure in FAILURES):
+        msg = f"the newest {command} answer of Atlantis is an error"
+        raise PlatformCheckError(msg)
+    check_directory(comment, command)
+    return comment
+
+
+def _newest_with_line(comments: Sequence[Comment], command: str, lines: Sequence[str]) -> Answer:
+    """Return the newest answer to a command and the first of the lines that it holds."""
+    comment = newest_answer(comments, command)
     for line in lines:
         if line in comment.body:
             return Answer(comment, line)
@@ -449,7 +491,7 @@ def plan_answer(comments: Sequence[Comment]) -> Answer:
     Raises:
         PlatformCheckError: There is no plan, or the newest one failed, is for another directory or has other counts.
     """
-    return _newest_answer(comments, PLAN, [PLAN_LINE])
+    return _newest_with_line(comments, PLAN, [PLAN_LINE])
 
 
 def apply_answer(comments: Sequence[Comment]) -> Answer:
@@ -464,7 +506,7 @@ def apply_answer(comments: Sequence[Comment]) -> Answer:
     Raises:
         PlatformCheckError: There is no apply, or the newest one failed, is for another directory or reports no success.
     """
-    return _newest_answer(comments, APPLY, APPLY_LINES)
+    return _newest_with_line(comments, APPLY, APPLY_LINES)
 
 
 def applied_plan(comments: Sequence[Comment], applied: Answer) -> Answer:
