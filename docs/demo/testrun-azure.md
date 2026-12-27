@@ -6,10 +6,8 @@ Dit draaiboek beschrijft de testrun van het platform op Azure, met het lakehouse
 De integratielaag bestaat uit Kafka met Strimzi, Kafka Connect met Debezium, UC3, de SOAP-koppeling en Gravitee.
 Alles draait in één AKS-cluster.
 
-Het lakehouse draaide op 24 december 2026 live op Azure, zie [Uitkomst van de testrun](#uitkomst-van-de-testrun-van-24-december-2026).
-De integratielaag op Azure is alleen offline getest, met renders en stubs (#346).
-De live run staat in issue #523.
-Lees de stappen voor de integratielaag dus als nog niet bewezen op een echte omgeving.
+Het lakehouse draaide op 24 december 2026 live op Azure, zie [de uitkomst van die testrun](#uitkomst-van-de-testrun-van-24-december-2026).
+De integratielaag draaide op 27 december 2026 live op Azure, zie [de uitkomst van die testrun](#uitkomst-van-de-testrun-van-27-december-2026).
 
 De omgeving kost geld zolang zij bestaat.
 Breek de omgeving daarom dezelfde dag af.
@@ -28,9 +26,7 @@ Zorg dat deze programma's op de machine staan.
 
 Het profiel `integratie` vraagt in `azure_platform_version` een release met #516.
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
-De huidige waarde `0.1.0-rc.9` heeft de controle met mTLS nog niet.
-Met `0.1.0-rc.9` wordt de testset rood bij `test_kafka_access_rules` en stopt ze daar.
-De controles daarna draaien dan niet, en het SOAP-bericht gaat niet uit.
+De huidige waarde `0.1.0-rc.14` voldoet daaraan.
 
 ### Instellingen
 
@@ -169,6 +165,7 @@ Het recept doet deze stappen.
 10. Het installeert de `integration-chart`.
 11. Het wacht tot de connector van Debezium draait.
 12. Het wist de oude CDC-tabellen in het lakehouse en herstart `hr`.
+13. Het herstart de twee webservers van Dagster, zodat die de CDC-assets kennen.
 
 Faalt een controle in stap 1, dan stopt het recept voordat er iets verandert.
 De wijziging van `wal_level` herstart de Postgres-server.
@@ -217,7 +214,29 @@ Draai daarna `just azure-testset integratie` opnieuw.
 ## Demo-video maken
 
 Maak de video na de testset en vóór de afbraak.
-Volg [Demo-video van de run](testset-cloudrun.md#demo-video-van-de-run).
+Lees eerst [Demo-video van de run](testset-cloudrun.md#demo-video-van-de-run).
+
+1. Film de titel en de programma's van de integratielaag.
+
+    ```bash
+    just demo-record-azure platform
+    ```
+
+2. Film een wijziging in de HR-bron en het antwoord van de gateway.
+   Deze stap laadt de demodata opnieuw als de testset de medewerker heeft verwijderd.
+
+    ```bash
+    just demo-record-azure change
+    ```
+
+3. Maak de video en de ondertitels.
+
+    ```bash
+    just demo-record-azure finish
+    ```
+
+De bestanden staan daarna in een nieuwe map in `~/.local/share/platform/opname/`.
+Geef `retake` als tweede argument om een stap opnieuw te filmen.
 Zonder video is de testrun niet af.
 
 ## Omgeving afbreken
@@ -314,11 +333,53 @@ De twee instellingen voor Postgres zijn niet specifiek voor Azure.
 Elke beheerde Postgres zonder superuser kan dezelfde fouten geven, en dan zijn `setup.pgOptions` en `setup.templateSql` de plek om ze op te lossen.
 Buiten Postgres en de verpakking van de chart was voor Azure geen wijziging aan het platform nodig.
 
+## Uitkomst van de testrun van 27 december 2026
+
+Op 27 december 2026 draaide de integratielaag voor het eerst op Azure (#523), samen met het lakehouse.
+De run was een verse installatie op AKS met Kubernetes 1.35.10, in de regio `swedencentral`, met Kafka 4.4.0 en Camel 4.22.3.
+De charts kwamen uit de branch van #523 en de projectimages uit platformversie `0.1.0-rc.14`.
+De omgeving is gebouwd met commit `9a942760`, en de testset draaide met commit `ad9faba3`.
+De rolcontrole van #643 zat niet in deze run.
+
+Het profiel `integratie` van de testset gaf 20 groene controles en 3 overgeslagen controles.
+Overgeslagen zijn de certificaten van `gateway` en `portal`, omdat de gateway geen publieke route heeft (#444), en `test_gateway_metrics_in_prometheus`, omdat die Prometheus alleen in Compose draait.
+Daarna kwam het SOAP-bericht aan op `srdp.hr.contract.changed`.
+Een eerste testset stopte bij `test_step_1_init`, zie de tabel hieronder.
+Inloggen via Entra ID is niet getest.
+
+Na de demo-video is de omgeving in tien minuten afgebroken.
+Alle onderdelen van OpenTofu zijn weg, de resourcegroep is leeg en er draait geen node meer.
+De Key Vault blijft als verwijderd item bewaard tot zijn einddatum.
+De demo-video `integratielaag-azure.webm` duurt 38 seconden en staat buiten git.
+
+![Beelden uit het begin, het midden en het einde van de video over de integratielaag](images/testrun-azure-integratie.jpg)
+
+### Wat de run bewees
+
+| Punt | Uitkomst |
+|:---|:---|
+| Sleutels van de Kafka-clients | Strimzi levert ze als PKCS#8. Kafka Connect en Camel lezen ze. |
+| `SecretStore` met alleen `get` | De drie stores zijn `Ready` en alle Secrets zijn gekopieerd. |
+| `ALTER ROLE CURRENT_USER WITH REPLICATION` | Dit lukt als beheerder van de Flexible Server met PostgreSQL 18. |
+| Rol `hr_cdc` | De Job `hr-cdc-role` maakt de rol en verbindt met `verify-full`. |
+| CDC na `seed reset` en `seed init` | De events komen aan, ook met tabellen die de rol `hr` maakt. |
+| Toegangsregels van Kafka | De controle draait in een Job, en die is na afloop weg. |
+| Capaciteit | Alles past op vijf nodes `Standard_D4s_v6`. |
+| Afbraak | `azure-down` eindigde in één keer met code 0. Het replicatieslot `hr_cdc`, het disruption budget van Kafka en de finalizers hielden niets tegen. |
+
+### Wat alleen de live run van de integratielaag liet zien
+
+| Bevinding | Oplossing |
+|:---|:---|
+| De webserver van Dagster kende na de herstart van `hr` de CDC-assets niet. De testset koos daardoor het pad zonder CDC, en `seed init` liep met een lege publicatie. De API gaf daarna geen personen. | `azure-integration-up` herstart nu ook de twee webservers. Het recept voor Scaleway gebruikt dezelfde stap. |
+| De port-forward naar de gateway stopte tijdens de opname, terwijl de keten ruim vijf minuten draaide. | `demo-record-azure` start een gestopte port-forward opnieuw. |
+| De tenant weigert `az login --use-device-code`. | Meld je aan met `az login` in een browser. |
+
 ## Koppelingen per omgeving
 
 De tabel vergelijkt Compose, dev bij OVHcloud en Azure.
 Elke cel noemt het adres, de login en de bron van het certificaat.
-De kolom Azure beschrijft de code en is alleen offline getest.
+De kolom Azure beschrijft de code van de testrun van 27 december 2026.
 
 Deze afkortingen staan in de tabel.
 
