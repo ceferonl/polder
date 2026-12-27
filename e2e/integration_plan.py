@@ -199,10 +199,7 @@ def workload_table(deployments_json: str) -> str:
     }
     for name in WORKLOADS:
         if not ready.get(name):
-            msg = (
-                f"{name} has no ready pod, so turn on Kafka with just padd-kafka-up dev --yes on dev, "
-                "or run just scaleway-integration-up on Scaleway"
-            )
+            msg = f"{name} has no ready pod. On dev, turn on Kafka with just padd-kafka-up dev --yes"
             raise PlatformCheckError(msg)
     return text_table([("PROGRAMMA", "PODS KLAAR"), *((name, str(ready[name])) for name in WORKLOADS)])
 

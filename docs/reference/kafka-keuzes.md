@@ -435,7 +435,7 @@ Broker:
 - Strimzi op het privénetwerk, en een client in een ander cluster.
 - Het profiel op Azure.
   Die uitrol is alleen offline getest, en de live run staat in #523.
-  Op Scaleway draaide een verse installatie met Kafka 4.4.0 op 27 december 2026 live, met de Python-client en Camel 4.22.3 (#541).
+  Op een andere cloud draaide een verse installatie met Kafka 4.4.0 op 27 december 2026 live, met de Python-client en Camel 4.22.3 (#541).
 - Of een verbinding met de externe listener vanaf een ander adres echt geweigerd wordt.
 
 Debezium en Kafka Connect:
