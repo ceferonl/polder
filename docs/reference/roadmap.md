@@ -61,7 +61,6 @@ Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan ee
 | Flink van Kafka tot en met Silver, zodra Gold binnen seconden actueel moet zijn en het lake op Iceberg staat | De wachttijd van de batch verdwijnt | [wanneer Flink wel past](kafka-keuzes.md#wanneer-wel) |
 | APISIX als gateway, zodra de portal uit een ander product komt | Een lichtere gateway met de configuratie als bestand in git | [de afgewezen aanpakken van integratie](../architecture/integration.md#afgewezen-aanpakken) |
 | Apicurio Registry met JSON Schema en de regel `BACKWARD` | Een brekende wijziging valt op voordat een afnemer stukgaat | [het advies voor productie](kafka-keuzes.md#advies-voor-productie) |
-| Events volgens het NL GOV-profiel voor CloudEvents, en topics beschreven met AsyncAPI | Een afnemer kent de vorm van een event zonder uitleg van ons. Dit advies is alleen op papier getoetst | [events en mislukte berichten](kafka-keuzes.md#events-en-mislukte-berichten) (#446) |
 | Een subdomein van de instelling, met een delegatie naar de DNS van het platform | Gebruikers herkennen de naam, en de instelling houdt hem bij een andere leverancier | #171 en [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
 | Een regio met drie zones, zoals Parijs | De dienst overleeft de uitval van een datacenter | [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
 | De nachtelijke kopie buiten het cluster aan, de geheimen apart bewaard en elk jaar een hersteltest | Het platform komt ook terug na het verlies van het hele cluster | [het advies van de hersteltest](hersteltest.md#advies) |
@@ -72,7 +71,9 @@ Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan ee
 | Monitoring op stage en prod, met een ontvanger voor Alertmanager en met tracing | Een storing is zichtbaar voordat een afnemer belt | [de alerts bij deployment](../06-deployment.md#alerts) |
 | Metrics van de beheerde Postgres via het endpoint van OVHcloud op poort 9273, en kubelet-certificaten van een CA | De metrics zijn volledig zonder rol in de database, en de agent controleert met welke node hij praat. Het endpoint is alleen uit de [gids](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) bekend | [Postgres-metrics op OVHcloud](../06-deployment.md#postgres-metrics-on-ovhcloud) |
 | Metrics en logs op S3, met een langere bewaartijd en dashboards voor servicebus en platform samen | Een beheerder kan een storing ook na een week nog onderzoeken | [startpagina en monitoring](../architecture/deploy.md#startpagina-en-monitoring) |
-| Een lijst met mislukte berichten die een beheerder opnieuw kan afspelen, met metrics uit Kafka zelf | Een mislukte levering vraagt geen commando op de host. Dit advies is alleen op papier getoetst | [events en mislukte berichten](kafka-keuzes.md#events-en-mislukte-berichten) (#446) |
+| Een koppelstap met directe test voor een echte bron, en een kolom voor herkomst zodra echte en synthetische rijen samenkomen | Een fout in de koppeling blijkt voor de eerste run, en testdata is te herkennen | [les 13 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
+| De validator van SURF op de OEAPI, zodra een instelling aansluit op SURFeduhub | Een afwijking van de OEAPI blijkt voor de aansluiting. Of de validator OEAPI v6 kent, is niet nagegaan | [les 16 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
+| Kaoto als kijkvenster op de Camel-routes, zodra een beheerder ze wil volgen zonder YAML te lezen | Een route is als plaat te zien. Of Kaoto onze Java-beans toont, is niet nagegaan | [les 16 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 
 ## 4. Een tweede instelling of een extern team komt op hetzelfde platform
 
@@ -89,16 +90,17 @@ De uitwerking van deze drie onderwerpen staat in [de vergelijking met een gedeel
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | `hr-seed reset` verwijdert alleen de tabellen en de dlt-state van HR | Een reset van HR laat de tabellen van het andere domein staan | #460 |
+| Een commando dat een nieuw project aanmaakt, met een versietag en een lockbestand | Een nieuw domein begint niet als kopie van een voorbeeld | [ADR-0011](../adr/0011-project-onboarding-and-extension.md) en [les 11 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 
 ## 6. Er komt een nieuwe manier om het lake te lezen of te beheren
 
-Elk onderwerp heeft een eigen moment, en Quack on Demand en het beheerde Lakehouse zijn kandidaten uit #446.
+Elk onderwerp heeft een eigen moment, en Quack on Demand en de MCP-server zijn kandidaten uit #446.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | [Quack on Demand](https://github.com/starlake-ai/qod), zodra SQL-clients direct op het lake moeten lezen en de catalogus tijdelijke toegang tot de opslag uitgeeft | Rechten per tabel, rij en kolom boven het lake, zonder eigen bouw | De reden dat het nu afvalt staat in #630 |
-| Spike met het [beheerde Lakehouse van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-getting-started) op Iceberg, zodra het uit de alpha is | Duidelijkheid of een beheerde dienst past bij de keuze voor Iceberg uit #382. DuckDB kan op Iceberg geen `CREATE OR REPLACE`, dus neem dat mee in de test | Nog geen issue |
 | Cube als semantische laag, zodra een tweede afnemer dezelfde definities nodig heeft | Elke BI-tool gebruikt dezelfde definitie. Cube leest de ODS voor de actuele stand, en Trino op Iceberg als ook historie nodig is | [de spikes met een semantische laag](semantische-laag.md) |
+| Een MCP-server die alleen leest, zodra rechten per rol werken en een team data met een agent wil bevragen | Een agent ziet alleen wat de gebruiker mag zien | [les 15 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 
 ## 7. Een voorwaarde uit de spike met OpenLakeForge treedt in
 
