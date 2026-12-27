@@ -307,3 +307,117 @@ def test_ovh_schemas_need_the_names(tmp_path: Path, answer: str) -> None:
     result = run_just("spike-lakehouse-run", "ovh", "schemas", env=env)
     assert result.returncode != 0
     assert not log.exists()
+
+
+DUMPS = "ovhcloud-lakehouse-spike"
+
+
+def run_chain(
+    home: Path, target: str, part: str, *, container: str = "", code: int = 0, dump_fails: bool = False
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run a chain part with a stub docker, and return the result and the calls of docker.
+
+    Args:
+        home: A temporary home.
+        target: local or ovh.
+        part: chain1 or chain2.
+        container: The ID of an existing chain container, or nothing when there is none.
+        code: The exit code of the chain container.
+        dump_fails: Whether ``pg_dump`` fails.
+    """
+    env, log = stub_env(home)
+    (home / "stub-bin" / "docker").write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{log}"\n'
+        'case "$*" in\n'
+        f'ps\\ *) echo "{container}" ;;\n'
+        f"wait\\ *) echo {code} ;;\n"
+        f'*pg_dump*) echo "-- a dump"; exit {int(dump_fails)} ;;\n'
+        f'*" psql "*) cat > "{home / "loaded.sql"}" ;;\n'
+        "esac\n"
+    )
+    uv = home / "stub-bin" / "uv"
+    uv.write_text("#!/bin/sh\n")
+    uv.chmod(0o755)
+    if target == "ovh":
+        write_cloud_file(home, cloud_values())
+        cfg = home / ".config" / "platform"
+        (cfg / "ovhcloud-dev.secrets").write_text(
+            "TF_VAR_service_name=dev\nOVH_APPLY_CLIENT_ID=i\nOVH_APPLY_CLIENT_SECRET=s\n"
+        )
+        (cfg / "ovhcloud.secrets").write_text("TF_VAR_service_name=demo\n")
+    result = run_just("spike-lakehouse-run", target, part, env=env)
+    return result, log.read_text().splitlines() if log.exists() else []
+
+
+def position(calls: list[str], text: str) -> int:
+    """Return the index of the one call that holds ``text``."""
+    [index] = [index for index, call in enumerate(calls) if text in call]
+    return index
+
+
+def write_dump(home: Path, number: int) -> None:
+    """Write a source dump as the local run leaves it."""
+    directory = home / ".config" / "platform" / DUMPS
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"source-{number}.sql").write_text(f"-- dump {number}\n")
+
+
+@pytest.mark.parametrize("code", [0, 3])
+@pytest.mark.parametrize(("target", "part"), [("local", "chain2"), ("ovh", "chain1")])
+def test_chain_resumes_running_container(tmp_path: Path, target: str, part: str, code: int) -> None:
+    """An existing chain container, running or ended, is only waited for, and gives the exit code."""
+    write_dump(tmp_path, 1)
+    result, calls = run_chain(tmp_path, target, part, container="abc123", code=code)
+    assert (result.returncode == 0) is (code == 0), result.stderr
+    name = f"{PROJECT}-{target}-{part}"
+    assert [call for call in calls if not call.startswith("ps ")] == [f"wait {name}", f"logs {name}", f"rm {name}"]
+
+
+def test_new_local_chain_two(tmp_path: Path) -> None:
+    """Without a container, run 2 changes the source, dumps it privately and starts the chain."""
+    result, calls = run_chain(tmp_path, "local", "chain2")
+    assert result.returncode == 0, result.stderr
+    name = f"{PROJECT}-local-chain2"
+    start = position(calls, f"run -d --name {name} runner /spike/lh_chain.py 2")
+    assert position(calls, "seed mutate-fte") < position(calls, "pg_dump --clean --if-exists") < start
+    assert start < position(calls, f"wait {name}")
+    directory = tmp_path / ".config" / "platform" / DUMPS
+    assert (directory / "source-2.sql").read_text() == "-- a dump\n"
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert [(path.name, stat.S_IMODE(path.stat().st_mode)) for path in directory.iterdir()] == [("source-2.sql", 0o600)]
+
+
+def test_new_local_chain_one_keeps_the_source(tmp_path: Path) -> None:
+    """Run 1 dumps the source as it is."""
+    result, calls = run_chain(tmp_path, "local", "chain1")
+    assert result.returncode == 0, result.stderr
+    assert not [call for call in calls if "mutate-fte" in call]
+    assert (tmp_path / ".config" / "platform" / DUMPS / "source-1.sql").exists()
+
+
+def test_failed_dump_leaves_no_file(tmp_path: Path) -> None:
+    """A failed pg_dump leaves no half dump and starts no chain."""
+    result, calls = run_chain(tmp_path, "local", "chain1", dump_fails=True)
+    assert result.returncode != 0
+    assert list((tmp_path / ".config" / "platform" / DUMPS).iterdir()) == []
+    assert not [call for call in calls if "lh_chain.py" in call]
+
+
+def test_ovh_chain_needs_the_dump(tmp_path: Path) -> None:
+    """Without the dump of the local run, ovh stops before it touches the source or the lake."""
+    write_dump(tmp_path, 1)
+    result, calls = run_chain(tmp_path, "ovh", "chain2")
+    assert result.returncode == 1, result.stderr
+    assert "source-2.sql is missing" in result.stderr
+    assert [call for call in calls if not call.startswith("ps ")] == []
+
+
+def test_ovh_chain_loads_the_dump_first(tmp_path: Path) -> None:
+    """On ovh the source gets the dump of the same run, and no change of its own."""
+    write_dump(tmp_path, 2)
+    result, calls = run_chain(tmp_path, "ovh", "chain2")
+    assert result.returncode == 0, result.stderr
+    assert position(calls, "psql -v ON_ERROR_STOP=1") < position(calls, "lh_chain.py 2")
+    assert (tmp_path / "loaded.sql").read_text() == "-- dump 2\n"
+    assert not [call for call in calls if "mutate-fte" in call or "pg_dump" in call]

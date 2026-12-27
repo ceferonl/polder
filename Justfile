@@ -1960,6 +1960,8 @@ spike-iceberg-s3-down:
 # Secret files of the lakehouse spike (#631). They hold the same key names, and the cloud file loads after the local one.
 spike_lakehouse_local_secrets := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike-local.secrets"
 spike_lakehouse_secrets := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike.secrets"
+# The dumps of the source before each local run of the chain, which ovh loads again.
+spike_lakehouse_dumps := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike"
 
 # Command prefix like `_limit` that stops the whole process group and exits 75, so no child of docker stays behind.
 _spike_lakehouse_limit := '''perl -e '$s = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV; die "exec: $!" } $SIG{ALRM} = sub { kill "TERM", -$p; waitpid $p, 0; warn "time limit reached, run the step again\n"; exit 75 }; $SIG{INT} = $SIG{TERM} = sub { kill "TERM", -$p; exit 130 }; alarm $s; waitpid $p, 0; exit($? ? ($? >> 8 || 1) : 0)' '''
@@ -2015,11 +2017,12 @@ _spike-lakehouse-compose target *args:
 	exec docker compose -p srdp-ovhcloud-lakehouse -f spikes/ovhcloud-lakehouse/compose.yml "${files[@]}" "$@"
 
 # Spike #631: rehearse the lakehouse spike on a local Polaris. Step start empties the environment, sets it up and fills the source; all runs every step.
+# The chain changes the source and the lake, so repeat it from step start: start, catalog, tables, chain1, chain2.
 spike-lakehouse-local step='all':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	# The steps in order. Each name has a function step_<name>.
-	steps=(start catalog tables)
+	steps=(start catalog tables chain1 chain2)
 	step={{quote(step)}}
 	if [ "$step" != all ]; then
 	  [[ " ${steps[*]} " == *" $step "* ]] || { echo "step must be all or one of: ${steps[*]}" >&2; exit 2; }
@@ -2046,6 +2049,8 @@ spike-lakehouse-local step='all':
 	}
 	step_catalog() { just spike-lakehouse-run local catalog; }
 	step_tables() { just spike-lakehouse-run local tables; }
+	step_chain1() { just spike-lakehouse-run local chain1; }
+	step_chain2() { just spike-lakehouse-run local chain2; }
 	SECONDS=0
 	for i in "${!steps[@]}"; do
 	  if [ "$i" -gt 0 ] && [ "$SECONDS" -ge 300 ]; then
@@ -2057,12 +2062,14 @@ spike-lakehouse-local step='all':
 	done
 
 # Spike #631: run one part of the lakehouse spike against a target (local or ovh).
+# chain1 and chain2 exit 75 while the chain runs; run the same part again to wait for it.
+# Without a chain container, local chain2 changes the source, so repeat the local chain from `spike-lakehouse-local start`.
 spike-lakehouse-run target part:
 	#!/usr/bin/env bash
 	set -euo pipefail
 	target={{quote(target)}}
 	part={{quote(part)}}
-	parts=(catalog schemas tables sql report)
+	parts=(catalog schemas tables sql chain1 chain2 report)
 	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
 	[[ " ${parts[*]} " == *" $part "* ]] || { echo "part must be one of: ${parts[*]}" >&2; exit 2; }
 	# The local catalog creates its own schemas.
@@ -2075,6 +2082,40 @@ spike-lakehouse-run target part:
 	case "$part" in
 	  catalog|tables|sql) runner /spike/lh_probes.py "$part" ;;
 	  report) runner /spike/lh_report.py ;;
+	  chain1|chain2)
+	    umask 077
+	    {{_spike_cube_docker}}
+	    n="${part#chain}"
+	    name="srdp-ovhcloud-lakehouse-$target-$part"
+	    dumps={{quote(spike_lakehouse_dumps)}}
+	    dump="$dumps/source-$n.sql"
+	    compose() { just _spike-lakehouse-compose "$target" --profile run "$@"; }
+	    # A container of an earlier call holds the run, so only wait for it. Assigned first: a failing docker must stop here.
+	    container=$(docker ps -a -q -f "name=^$name\$")
+	    if [ -z "$container" ]; then
+	      if [ "$target" = ovh ]; then
+	        [ -f "$dump" ] || { echo "$dump is missing, run just spike-lakehouse-local first" >&2; exit 1; }
+	        compose up -d --wait --wait-timeout 90 source
+	        compose exec -T source psql -v ON_ERROR_STOP=1 -q -U hr -d hr < "$dump" > /dev/null
+	      else
+	        if [ "$n" = 2 ]; then runner -m seed mutate-fte; fi
+	        mkdir -p "$dumps"
+	        chmod 700 "$dumps"
+	        # A temporary name, so a failed dump leaves no half file.
+	        trap 'rm -f "$dump.tmp"' EXIT
+	        compose exec -T source pg_dump --clean --if-exists -U hr -d hr > "$dump.tmp"
+	        mv "$dump.tmp" "$dump"
+	      fi
+	      # A container that did not start would answer docker wait with 0.
+	      {{_spike_lakehouse_limit}} 200 just _spike-lakehouse-compose "$target" --profile run run -d --name "$name" runner /spike/lh_chain.py "$n" > /dev/null \
+	        || { code=$?; docker rm -f "$name" > /dev/null 2>&1 || true; exit "$code"; }
+	    fi
+	    left=$((540 - SECONDS))
+	    code=$({{_spike_lakehouse_limit}} "$((left > 1 ? left : 1))" docker wait "$name")
+	    docker logs "$name"
+	    docker rm "$name" > /dev/null
+	    exit "$code"
+	    ;;
 	  schemas)
 	    # A build of the image writes to stdout first, so only the last line counts.
 	    through=$(runner /spike/lh_workaround.py show schemas_through | tail -n 1)
