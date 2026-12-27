@@ -1239,7 +1239,12 @@ De scène met het commando toont de openbare GitHub-naam van wie het commando ge
 
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
-| OVHcloud dev | nog niet opgenomen | | | `video-8-destroy-via-atlantis.webm` en `.srt` |
+| OVHcloud dev, chart `0.1.0-rc.14` | `dd38446a`, laatste vier scènes `6edf6516` | 2026-12-27 | 116,9 s | `video-8-destroy-via-atlantis.webm` en `.srt` |
+
+![Begin, midden en einde van video 8](images/video-8.jpg)
+
+In deze opname stopte de apply van Atlantis met een fout nadat 47 van de 50 onderdelen weg waren.
+De laatste drie zijn met de hand verwijderd, en de video zegt dat.
 
 ## De video van de hersteltest
 
