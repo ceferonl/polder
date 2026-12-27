@@ -184,13 +184,35 @@ def test_realm_header_reaches_both_clients():
     assert lake_dlt.iceberg_catalog_config(_target())["header.Polaris-Realm"] == "my'realm"
 
 
-def test_reader_needs_no_dlt(monkeypatch):
-    for name in ("dlt", "seed", "seed.lakehouse", "srdp.io.lake_dlt"):
-        monkeypatch.setitem(sys.modules, name, None)
-    monkeypatch.delitem(sys.modules, "lh_workaround")
-    findings = lh_workaround.Findings(schemas_through="api", realm_header=True, technical_schema="srdp_lake")
-    load("lh_workaround").apply(findings, "reader")
-    assert "Polaris-Realm" in iceberg._login_sql(_settings())
+READER_WITHOUT_DLT = """
+import sys
+
+sys.modules["dlt"] = sys.modules["seed"] = None
+sys.path.append(sys.argv[1])
+
+import lh_workaround
+from srdp.io import iceberg
+
+findings = lh_workaround.Findings(schemas_through="api", realm_header=True, technical_schema="srdp_lake")
+lh_workaround.apply(findings, "reader")
+settings = iceberg.IcebergSettings(catalog_url="https://catalog.example.com", warehouse="w", authorization=False)
+print(iceberg._login_sql(settings))
+"""
+
+
+def test_reader_needs_no_dlt(tmp_path):
+    """A new process, because this one has ``dlt`` loaded."""
+    env = {f"LAKEHOUSE_SPIKE_READER_{field}": "x" for field in ACCOUNT_FIELDS}
+    run = subprocess.run(  # noqa: S603  # our own script
+        [sys.executable, "-c", READER_WITHOUT_DLT, str(SPIKE)],
+        env={**env, "LAKEHOUSE_SPIKE_REALM": "realm", "HOME": str(tmp_path)},
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "'Polaris-Realm': 'realm'" in run.stdout
 
 
 def test_defaults_change_nothing():

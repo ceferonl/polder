@@ -72,6 +72,13 @@ def test_mask_hides_secrets(monkeypatch):
     assert lh_report.mask(text) == "Bearer *** *** url?X-Amz-Signature=***&x=1 key:***;"
 
 
+def test_mask_hides_address_and_hex_ids():
+    """An IPv4 address and a 32-digit hex id disappear, a version number stays."""
+    project = "0123456789abcdef" * 2
+    text = f"from 192.0.2.10:443 to /project/{project}/ with dlt 1.9.1"
+    assert lh_report.mask(text) == "from ***:443 to /project/***/ with dlt 1.9.1"
+
+
 def test_recorder_writes_masked_text(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("ICEBERG_CLIENT_SECRET", 'hidden"value')
     path = tmp_path / "steps.jsonl"

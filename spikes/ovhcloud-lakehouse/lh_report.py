@@ -21,6 +21,8 @@ _PATTERNS = (
     re.compile(r"(?<=Bearer )[^\s'\",;]+"),
     re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+"),
     re.compile(r"(?<=X-Amz-Signature=)[^&\s'\"]+"),
+    re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),  # an IPv4 address
+    re.compile(r"\b[0-9a-f]{32}\b"),  # a project number or an S3 key id
 )
 
 
@@ -85,7 +87,7 @@ class Recorder:
 
 
 def mask(text: str) -> str:
-    """Replace tokens, signatures and the value of each ``*_SECRET`` variable in ``text`` by ``***``."""
+    """Replace tokens, signatures, IPv4 addresses, 32-digit hex ids and ``*_SECRET`` values in ``text`` by ``***``."""
     secrets = [value for name, value in os.environ.items() if name.endswith("_SECRET") and value]
     # The longest first, so a secret that contains another one disappears whole.
     for secret in sorted(secrets, key=len, reverse=True):
