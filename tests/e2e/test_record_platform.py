@@ -4,13 +4,18 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import create_autospec
 
+import httpx
 import pytest
 from film import FilmSegment, finish_film
 from film_screen import FilmScreen
-from platform_plan import PLATFORM_SCENES, PlatformScene
+from overview import overview_page
+from platform_plan import PLATFORM_OVERVIEW, PLATFORM_SCENES, PlatformScene
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page
+from pydantic import SecretStr
 from record_platform import (
+    Access,
+    PlatformFilm,
     PlatformSettings,
     SceneFailedError,
     Stage,
@@ -92,6 +97,20 @@ def test_each_shot_carries_one_text(stage: Stage) -> None:
         ("run-1.webm", ("Eerst dit.",)),
         ("run-2.webm", ("Dan dat.",)),
     ]
+
+
+@pytest.mark.parametrize("scene", [scene for scene in PLATFORM_SCENES if scene.moment], ids=lambda scene: scene.key)
+def test_diagram_is_filmed_as_guest(stage: Stage, scene: PlatformScene) -> None:
+    """A scene with a moment shows the diagram at that moment on the guest page."""
+    member = Stage(create_autospec(Page, instance=True), create_autospec(FilmScreen, instance=True))
+    access = Access(stage, member, SecretStr("token"), lambda: pytest.fail("the mesh was opened"))
+    meta = RecordingMeta(environment="OVHcloud dev", commit="abc1234", recorded_on=date(2027, 1, 14))
+
+    segments = PlatformFilm(access, "dev.example.test", create_autospec(httpx.Client), meta).film(scene)
+
+    assert [segment.texts for segment in segments] == [scene.texts]
+    assert stage.page.set_content.call_args.args == (overview_page(PLATFORM_OVERVIEW, scene.moment),)
+    assert member.camera.film.call_count == 0
 
 
 def test_playwright_error_is_masked(stage: Stage) -> None:

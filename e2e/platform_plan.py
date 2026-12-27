@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
 import yaml
-from overview import Moment
+from overview import Lane, Moment, Overview, Part
 from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
 from recording_plan import RecordingMeta, employee_summary, local_page, title_page
 
@@ -40,6 +40,35 @@ class PlatformScene(BaseModel, frozen=True):
     moment: Moment | None = None
 
 
+PLATFORM_OVERVIEW = Overview(
+    lanes=(
+        Lane(
+            title="In het platform: de HR-keten",
+            parts=(
+                Part(key="source", title="HR-bron", detail="fictieve gegevens"),
+                Part(key="dagster", title="Dagster", detail="verwerkt elke 10 minuten"),
+                Part(key="lake", title="Opslag", detail="brons, zilver, goud"),
+                Part(key="api", title="API", detail="gegevens voor programma's"),
+            ),
+        ),
+        Lane(
+            title="Gebruiker",
+            parts=(
+                Part(key="login", title="Inloggen", detail="Microsoft-account"),
+                Part(key="hub", title="Startpagina", detail="één ingang"),
+                Part(key="view", title="Dagster", detail="alleen bekijken"),
+            ),
+        ),
+        Lane(
+            title="Beheerder",
+            parts=(
+                Part(key="mesh", title="Mesh", detail="besloten netwerk"),
+                Part(key="ops", title="Dagster", detail="ook wijzigen"),
+            ),
+        ),
+    )
+)
+
 PLATFORM_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
         key="title",
@@ -48,6 +77,20 @@ PLATFORM_SCENES: tuple[PlatformScene, ...] = (
             "Dit is de ontwikkelomgeving, kort dev.",
             "Alle gegevens in deze video zijn fictief.",
         ),
+    ),
+    PlatformScene(
+        key="overview",
+        texts=(
+            "Boven staat de weg van de gegevens door het platform.",
+            "Een gebruiker logt in en komt via de startpagina bij Dagster.",
+            "Een beheerder gaat via een besloten netwerk, de mesh.",
+        ),
+        moment=Moment(heading="Hoe de onderdelen samenhangen"),
+    ),
+    PlatformScene(
+        key="part-login",
+        texts=("De video begint bij de gebruiker, die inlogt.",),
+        moment=Moment(heading="Deel 1: inloggen", active=frozenset({"login", "hub"})),
     ),
     PlatformScene(
         key="login",
@@ -65,11 +108,21 @@ PLATFORM_SCENES: tuple[PlatformScene, ...] = (
         texts=("Na het inloggen opent één startpagina voor alle onderdelen.",),
     ),
     PlatformScene(
+        key="part-run",
+        texts=("Nu de verwerking. De gebruiker kan die bekijken in Dagster.",),
+        moment=Moment(heading="Deel 2: de HR-keten", active=frozenset({"dagster", "view"})),
+    ),
+    PlatformScene(
         key="run",
         texts=(
             "Het programma Dagster start de HR-keten op dev elke tien minuten.",
             "In het kader staat de laatste keer dat dit lukte.",
         ),
+    ),
+    PlatformScene(
+        key="part-api",
+        texts=("Aan het einde van de keten staat de API, voor andere programma's.",),
+        moment=Moment(heading="Deel 3: gegevens opvragen", active=frozenset({"api"})),
     ),
     PlatformScene(
         key="api",
@@ -79,11 +132,29 @@ PLATFORM_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-blocked",
+        texts=(
+            "Als laatste het beheer. De video probeert dat eerst zonder mesh.",
+            "Dat hoort te mislukken: het volgende beeld is een foutmelding.",
+        ),
+        moment=Moment(
+            heading="Deel 4: beheren via de mesh",
+            active=frozenset({"mesh", "ops"}),
+            fault="ops",
+            warning="Let op: eerst een foutmelding, met opzet. Zo ziet het eruit zonder mesh.",
+        ),
+    ),
+    PlatformScene(
         key="blocked",
         texts=(
             "Dagster beheren gaat via een apart adres.",
             "Zonder de mesh, een besloten netwerk, bestaat dat adres niet.",
         ),
+    ),
+    PlatformScene(
+        key="part-mesh",
+        texts=("Nu dezelfde stap, met de mesh.",),
+        moment=Moment(heading="Deel 4: nu mét de mesh", active=frozenset({"mesh", "ops"})),
     ),
     PlatformScene(
         key="mesh",
@@ -95,6 +166,10 @@ PLATFORM_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
         key="closing",
         texts=("Inloggen gaat met het eigen account, en Dagster beheren kan alleen via de mesh.",),
+        moment=Moment(
+            heading="Eén login voor gebruikers, Dagster beheren via een besloten netwerk",
+            active=frozenset(part.key for lane in PLATFORM_OVERVIEW.lanes for part in lane.parts),
+        ),
     ),
 )
 
@@ -143,11 +218,6 @@ def platform_title_page(meta: RecordingMeta) -> str:
 def cut_page() -> str:
     """Build the page that stands in for the typing of the login."""
     return local_page("<h1>Inloggen geknipt</h1>\n<p>Het e-mailadres en het wachtwoord komen niet in beeld.</p>")
-
-
-def platform_closing_page() -> str:
-    """Build the closing page of the platform video."""
-    return local_page("<h1>Eén login voor gebruikers, Dagster beheren via een besloten netwerk</h1>")
 
 
 def latest_run_query(job: str) -> str:
