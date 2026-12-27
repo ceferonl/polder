@@ -41,9 +41,9 @@ def studio(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Studio]
         pytest.skip("Chromium is not installed")
 
 
-def _context(browser: Browser) -> BrowserContext:
+def _context(browser: Browser, body: str = PAGE) -> BrowserContext:
     def serve(route: Route) -> None:
-        route.fulfill(status=200, content_type="text/html", body=PAGE)
+        route.fulfill(status=200, content_type="text/html", body=body)
 
     context = browser_context(browser)
     context.route("**/*", serve)
@@ -62,6 +62,18 @@ def test_only_the_summary_line_shows(studio: Studio) -> None:
     assert UUID not in page.content()
     assert page.locator(".comment-body pre").evaluate("(line) => line.style.outlineStyle") == "solid"
     assert segment.path.stat().st_size > 0
+
+
+def test_only_the_error_line_shows(studio: Studio) -> None:
+    """The paths and the command around the error of a failed apply are gone."""
+    error = "padc-run: apply of dev failed (rc 1)"
+    body = PAGE.replace(LINE, f"running padc-run dev apply in /var/lib/atlantis: exit status 1:\n{error}")
+    stage = open_stage(studio, _context(studio.browser, body))
+
+    show_line(stage, PART._replace(line=f".comment-body :text('{error}')"), error)
+    stage.camera.film("stopped-1", ("Atlantis stopte met een fout.",), "stopped")
+
+    assert stage.page.locator("body").inner_text().splitlines() == ["platform-atlantis", error]
 
 
 def test_whole_comment_is_refused(studio: Studio) -> None:

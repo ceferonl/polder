@@ -1185,6 +1185,18 @@ In de voorbeelden is `<pr>` het nummer van de destroy-PR.
    just demo-record-destroy finish
    ```
 
+Stopte Atlantis met een fout, en heb je de resterende onderdelen met de hand verwijderd?
+Geef de stappen `apply` en `gone` dan het aantal van die onderdelen als vierde argument.
+Zonder dat aantal weigeren beide stappen een mislukte apply, en met dat aantal weigeren ze een geslaagde.
+
+```bash
+just demo-record-destroy apply <pr> "" <aantal>
+just demo-record-destroy gone <pr> "" <aantal>
+```
+
+Zet `retake` op de plaats van het lege argument om zo'n stap opnieuw te filmen.
+Draai `gone` pas als de laatste onderdelen weg zijn.
+
 Film een stap opnieuw met `retake` als derde argument, zoals `just demo-record-destroy plan <pr> retake`.
 De stappen `before` en `cluster` hebben geen nummer, dus geef daar een leeg tweede argument.
 
@@ -1193,6 +1205,7 @@ just demo-record-destroy before "" retake
 ```
 
 Een `retake` van `before` of `cluster` kan niet meer nadat dev is afgebroken.
+Een `retake` van `plan` kan niet meer als er na de apply een mislukt plan in de pull request staat.
 
 ### Controles per scène
 
@@ -1202,8 +1215,9 @@ Een `retake` van `before` of `cluster` kan niet meer nadat dev is afgebroken.
 | Servers | Het cluster heeft minstens één node, en elke node is `Ready`. De tabel toont een nummer in plaats van de naam. |
 | Bestand | De pull request voegt alleen `DESTROY` van dev toe, en is geopend na de start van de opname. |
 | Plan | Het nieuwste antwoord op een plan gaat alleen over dev, bevat geen fout en noemt 0 toevoegingen, 0 wijzigingen en minstens 1 verwijdering. Het aantal in de ondertitel komt uit dat antwoord. |
-| Apply | Hetzelfde als bij video 3, en het plan ervoor is het destroy-plan. |
-| Adres weg | Atlantis meldt een geslaagde apply, en de browser meldt `ERR_NAME_NOT_RESOLVED`. |
+| Geslaagde apply | Hetzelfde als bij video 3, en het laatste plan vóór dat antwoord is het destroy-plan. |
+| Gestopte apply | Het nieuwste antwoord op een apply gaat alleen over dev en bevat `Apply Error` en `padc-run: apply of dev failed`. Het totaal in de ondertitel komt uit het destroy-plan ervoor, en dat is groter dan het opgegeven aantal. |
+| Adres weg | De controle van de apply slaagt, en de browser meldt `ERR_NAME_NOT_RESOLVED`. |
 
 Van de twee antwoorden van Atlantis blijft alleen de gecontroleerde regel op de pagina staan.
 De opname haalt de rest van de comment weg, want daar kunnen project-ID's, IP-adressen of URN's in staan.
@@ -1213,7 +1227,9 @@ Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 - Alle gegevens zijn verzonnen.
 - Het platform draait op de getoonde servers.
 - De ontwikkelomgeving is afgebroken, zoals de slotpagina zegt.
-  Dat volgt uit het antwoord van Atlantis.
+  Na een geslaagde apply volgt dat uit het antwoord van Atlantis.
+- Na een gestopte apply bleef het opgegeven aantal onderdelen over, en dat is met de hand verwijderd.
+  Atlantis noemt alleen de fout, dus controleer dat aantal zelf in de state.
 - Het adres verdwijnt door de destroy.
   `just padc-down dev` verwijdert de DNS-records al vóór de destroy.
 

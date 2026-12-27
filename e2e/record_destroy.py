@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from change_plan import APPLY_COMMAND, apply_answer, apply_command, cut_seconds, scene_after_cut
+from change_plan import APPLY_COMMAND, apply_command, cut_seconds, scene_after_cut
 from destroy_plan import (
     ACCESS_SCENES,
     DESTROY_LIMIT_SECONDS,
@@ -17,9 +17,11 @@ from destroy_plan import (
     STAGES,
     check_marker_only,
     destroy_closing_page,
+    destroy_outcome,
     destroy_plan_answer,
     destroy_title_page,
     planned_scene,
+    stopped_scene,
 )
 from entra_check import login_with_entra
 from entra_session import EntraUser, load_entra_user
@@ -75,12 +77,14 @@ class DestroySettings(StageSettings):
 
     Attributes:
         pr: Number of the destroy pull request. The stages `before` and `cluster` and `finish` do not need it.
+        left: Number of objects that a failed apply left and that were deleted by hand, or 0 when the apply finished.
         domain: Base domain of dev. Only the stages `before` and `gone` need it.
         kubeconfig: Kubeconfig of dev, for the stage `cluster`.
         entra_user_file: File with the Entra account of the demo user, for the stage `before`.
     """
 
     pr: str = Field(default="", pattern=NUMBER_PATTERN)
+    left: int = Field(default=0, ge=0)
     domain: str = ""
     kubeconfig: Path = Field(default_factory=lambda: Path.home() / ".config/platform/kubeconfig-padc-dev.yaml")
     entra_user_file: Path = Field(default_factory=lambda: Path.home() / ".config/platform/entra-user.secrets")
@@ -147,13 +151,17 @@ class DestroyFilm:
         return film
 
     def apply(self) -> StageFilm:
-        """Check the apply of the destroy plan, and return the film of the command and the answer."""
+        """Check the apply of the destroy plan, and return the film of the command and the answer.
+
+        After a failed apply, the scene of the answer also names the objects that went by hand.
+        """
         number = self._number("apply")
         pull = fetch_pull_request(self._command, number)
         comments = fetch_comments(self._command, number)
-        plan = destroy_plan_answer(comments).answer
-        answer = apply_answer(comments)
-        seconds = cut_seconds(plan.comment.created_at, answer.comment.created_at)
+        left = self._settings.left
+        plan, answer = destroy_outcome(comments, left)
+        ended = stopped_scene(plan.count, left) if left else SCENES["applied"]
+        seconds = cut_seconds(plan.answer.comment.created_at, answer.comment.created_at)
         asked = comment_part(pull, apply_command(comments, answer), APPLY_COMMAND)
         answered = comment_part(pull, answer.comment, answer.line)
 
@@ -163,27 +171,29 @@ class DestroyFilm:
                 *film_scene(stage, SCENES["command"], [lambda: show_part(stage, asked)], f"command: {APPLY_COMMAND}"),
                 *film_scene(
                     stage,
-                    scene_after_cut(SCENES["applied"], seconds),
+                    scene_after_cut(ended, seconds),
                     [lambda: show_line(stage, answered, answer.line)],
-                    f"applied: {answer.line}",
+                    f"{ended.key}: {answer.line}",
                 ),
             ]
 
         return film
 
     def gone(self) -> StageFilm:
-        """Check that the destroy is applied, and return the film of the missing address and the closing page."""
+        """Check the outcome of the destroy, and return the film of the missing address and the closing page."""
         number = self._number("gone")
         url = f"https://{self._domain()}"
-        applied = apply_answer(fetch_comments(self._command, number)).comment.created_at
-        scene = scene_after_cut(SCENES["gone"], cut_seconds(applied, datetime.now(tz=UTC)))
+        left = self._settings.left
+        ended = destroy_outcome(fetch_comments(self._command, number), left).answer.comment.created_at
+        scene = scene_after_cut(SCENES["gone"], cut_seconds(ended, datetime.now(tz=UTC)))
+        closing = SCENES["closing_stopped" if left else "closing"]
 
         def film(studio: Studio) -> list[FilmSegment]:
             stage = guest_stage(studio)
             shots = [lambda: show_unknown_host(stage, url, "the start page of dev")]
             return [
                 *film_scene(stage, scene, shots, f"gone: {DNS_ERROR} for the start page"),
-                *film_page(stage, SCENES["closing"], destroy_closing_page()),
+                *film_page(stage, closing, destroy_closing_page(left)),
             ]
 
         return film

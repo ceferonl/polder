@@ -13,9 +13,12 @@ from destroy_plan import (
     MARKER_FILE,
     MARKER_TEXT,
     check_marker_only,
+    destroy_closing_page,
+    destroy_outcome,
     destroy_plan_answer,
     destroy_title_page,
     planned_scene,
+    stopped_scene,
 )
 from platform_plan import PlatformCheckError
 from recording_plan import SEGMENT_TAIL_SECONDS, RecordingMeta
@@ -27,7 +30,7 @@ from srdp.setup.padc_destroy_pr import GitHub, open_destroy_pr
 BOT = "platform-atlantis-nonprod[bot]"
 DIR = "deploy/opentofu/ovhcloud/lakehouse/envs/dev"
 LINE = "Plan: 0 to add, 0 to change, 57 to destroy."
-CUT_SCENES = ("marker", "planned", "applied", "gone")
+CUT_SCENES = ("marker", "planned", "applied", "stopped", "gone")
 THREE_DAYS = 3 * 24 * 3600
 
 
@@ -38,8 +41,9 @@ def _comments(summary: str) -> list[Comment]:
 
 
 def _filmed() -> list[tuple[str, ...]]:
-    """Return the texts of every scene with the longest cut and a large count."""
-    scenes = [planned_scene(9999) if scene.key == "planned" else scene for scene in DESTROY_SCENES]
+    """Return the texts of every scene with the longest cut and large counts, also those after a failed apply."""
+    counted = {"planned": planned_scene(9999), "stopped": stopped_scene(9999, 8888)}
+    scenes = [counted.get(scene.key, scene) for scene in DESTROY_SCENES]
     return [(scene_after_cut(scene, THREE_DAYS) if scene.key in CUT_SCENES else scene).texts for scene in scenes]
 
 
@@ -145,3 +149,91 @@ def test_marker_text_matches_padc_down() -> None:
     [put] = [call.args for call in github.send.call_args_list if call.args[0] == "PUT"]
     assert put[1] == f"/contents/{MARKER_FILE}"
     assert base64.b64decode(put[2]["content"]).decode().startswith(MARKER_TEXT)
+
+
+STOPPED = (
+    f"Ran Apply for dir: `{DIR}` workspace: `default`\n\n**Apply Error**\n```\nrunning 'sh -c' "
+    "'/usr/local/bin/padc-run dev apply' in '/var/lib/atlantis/repos': exit status 1: \n"
+    "padc-run: apply of dev failed (rc 1)\n\n```"
+)
+APPLIED = f"Ran Apply for dir: `{DIR}` workspace: `default`\n\n```diff\napply of dev finished\n```"
+PLANNED = f"Ran Plan for dir: `{DIR}` workspace: `default`\n\n```diff\n{LINE}\n```"
+PLAN_ERROR = f"Ran Plan for dir: `{DIR}` workspace: `default`\n\n**Plan Error**\n```\nplan of dev failed (rc 1)\n```"
+
+
+def _thread(*bodies: str) -> list[Comment]:
+    """Return one comment of Atlantis per body, a minute apart."""
+    return [
+        Comment.model_validate(
+            {
+                "id": number,
+                "user": {"login": BOT},
+                "created_at": datetime(2027, 1, 15, 8, number, tzinfo=UTC),
+                "body": body,
+            }
+        )
+        for number, body in enumerate(bodies)
+    ]
+
+
+@pytest.mark.parametrize("later", [(), (PLAN_ERROR,)], ids=["last", "later-plan"])
+@pytest.mark.parametrize(
+    ("body", "left", "line"),
+    [(APPLIED, 0, "apply of dev finished"), (STOPPED, 3, "padc-run: apply of dev failed (rc 1)")],
+    ids=["finished", "stopped"],
+)
+def test_outcome_has_the_plan_before_it(body: str, left: int, line: str, later: tuple[str, ...]) -> None:
+    """A plan after the apply, which fails without a cluster, does not count."""
+    outcome = destroy_outcome(_thread(PLAN_ERROR, PLANNED, body, *later), left)
+
+    assert (outcome.plan.answer.comment.id, outcome.plan.count) == (1, 57)
+    assert (outcome.answer.comment.id, outcome.answer.line) == (2, line)
+
+
+@pytest.mark.parametrize(
+    ("body", "left", "message"),
+    [
+        (STOPPED, 0, "is an error"),
+        (APPLIED, 3, "is not a failed apply of dev"),
+        (STOPPED.replace("envs/dev`", "envs/stage`"), 3, "is not for"),
+        (STOPPED.replace("apply of dev failed (rc 1)", "the plan guard of dev cannot run"), 3, "is not a failed apply"),
+        (STOPPED, 57, "57 of 57 objects cannot be left"),
+    ],
+    ids=["no-option", "finished", "stage", "guard", "all-left"],
+)
+def test_wrong_outcome_is_refused(body: str, left: int, message: str) -> None:
+    """A failed apply needs the number of objects that were left, and a finished one refuses it."""
+    with pytest.raises(PlatformCheckError, match=message):
+        destroy_outcome(_thread(PLANNED, body), left)
+
+
+@pytest.mark.parametrize(
+    ("total", "left", "texts"),
+    [
+        (
+            50,
+            3,
+            (
+                "Atlantis stopte met een fout: 47 van de 50 onderdelen waren weg.",
+                "De laatste 3 onderdelen zijn daarna met de hand verwijderd.",
+            ),
+        ),
+        (
+            2,
+            1,
+            (
+                "Atlantis stopte met een fout: 1 van de 2 onderdelen was weg.",
+                "Het laatste onderdeel is daarna met de hand verwijderd.",
+            ),
+        ),
+    ],
+)
+def test_stopped_scene_names_the_counts(total: int, left: int, texts: tuple[str, str]) -> None:
+    assert stopped_scene(total, left).texts == texts
+
+
+def test_closing_page_tells_what_happened() -> None:
+    """Only a finished apply did the whole destroy through the pull request."""
+    assert "via een pull request" in destroy_closing_page(0)
+    assert "via een pull request" not in destroy_closing_page(3)
+    assert "deels met de hand" in destroy_closing_page(3)

@@ -38,6 +38,17 @@ def _comment(number: int, login: str, moment: str, body: str) -> dict[str, objec
 PLANNED = _comment(1, BOT, "08:05:00", PLAN)
 COMMANDED = _comment(2, "somebody", "08:09:00", f"atlantis apply -d {DIR}")
 APPLIED = _comment(3, BOT, "08:25:00", APPLY)
+STOPPED_LINE = "padc-run: apply of dev failed (rc 1)"
+STOPPED = _comment(
+    3,
+    BOT,
+    "08:37:00",
+    f"Ran Apply for dir: `{DIR}` workspace: `default`\n\n**Apply Error**\n```\nexit status 1: \n{STOPPED_LINE}\n\n```",
+)
+LATE_PLAN = _comment(
+    4, BOT, "08:40:00", f"Ran Plan for dir: `{DIR}` workspace: `default`\n\n**Plan Error**\n```\nexit status 1\n```"
+)
+AFTER_STOP = [PLANNED, COMMANDED, STOPPED, LATE_PLAN]
 
 
 class FakeCamera(FilmScreen):
@@ -269,3 +280,39 @@ def test_gone_needs_the_apply() -> None:
     """The drain removes the address before the destroy, so the stage first looks for the answer of the apply."""
     with pytest.raises(PlatformCheckError, match="no apply answer"):
         _film(FakePrograms(comments=[PLANNED, COMMANDED])).gone()
+
+
+def test_apply_films_a_stopped_destroy(camera: FakeCamera, studio: Studio) -> None:
+    """The scene shows the error line and tells which part went by hand, also with a failed plan after it."""
+    segments = _film(FakePrograms(comments=AFTER_STOP), left="3").apply()(studio)
+
+    _, answered = camera.shown
+    selector = f".comment-body :text('{STOPPED_LINE}')"
+    assert answered == (WebPart(URL, "#issuecomment-3 .timeline-comment", selector), STOPPED_LINE)
+    assert _texts(segments)["stopped-1"] == (
+        "Hier is ongeveer 32 minuten geknipt.",
+        "Atlantis stopte met een fout: 54 van de 57 onderdelen waren weg.",
+        "De laatste 3 onderdelen zijn daarna met de hand verwijderd.",
+    )
+
+
+@pytest.mark.parametrize("stage", ["apply", "gone"])
+def test_stopped_destroy_needs_the_option(stage: str) -> None:
+    with pytest.raises(PlatformCheckError, match="apply answer of Atlantis is an error"):
+        getattr(_film(FakePrograms(comments=AFTER_STOP)), stage)()
+
+
+def test_gone_after_a_stopped_destroy(camera: FakeCamera, studio: Studio) -> None:
+    """The closing subtitle does not say that the pull request holds the whole execution."""
+    segments = _film(FakePrograms(comments=AFTER_STOP), left="3").gone()(studio)
+
+    assert camera.shown == [f"https://{DOMAIN}"]
+    texts = _texts(segments)
+    assert texts["gone-1"][1:] == ("Het adres van de startpagina bestaat niet meer.",)
+    assert texts["closing_stopped-1"] == ("Het voorstel, het plan en de foutmelding blijven op GitHub te lezen.",)
+
+
+def test_number_left_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SRDP_LEFT", "3")
+
+    assert DestroySettings().left == 3

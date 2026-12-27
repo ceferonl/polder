@@ -15,6 +15,7 @@ RECORDER_STUB = """#!/bin/sh
 all="$*"
 case "$all" in *"--group recording"*) ;; *) exit 0 ;; esac
 echo "${SRDP_DOMAIN-unset}" > "$HOME/domain"
+echo "${SRDP_LEFT-unset}" > "$HOME/left"
 echo "pr=$SRDP_PR ${SSL_CERT_FILE-unset} $PYTHONPATH ${all##*openlineage }" >> "$HOME/seen"
 """
 
@@ -125,4 +126,32 @@ def test_destroy_with_wrong_number_stops(home: Path, args: tuple[str, ...]) -> N
 
     assert result.returncode == 2
     assert "just demo-record-destroy <stage> <pr>" in result.stderr
+    assert not (home / "seen").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "left", "passed"),
+    [
+        (("apply", "42"), "0", "apply"),
+        (("apply", "42", "", "3"), "3", "apply"),
+        (("gone", "42", "retake", "3"), "3", "gone retake"),
+    ],
+    ids=["finished", "stopped", "stopped-retake"],
+)
+def test_destroy_passes_the_number_left(home: Path, args: tuple[str, ...], left: str, passed: str) -> None:
+    """The fourth argument is the number of objects that a failed apply left."""
+    result = run_recipe(home, *args, recipe="demo-record-destroy")
+
+    assert result.returncode == 0, result.stderr
+    assert (home / "left").read_text().strip() == left
+    assert (home / "seen").read_text().splitlines()[-1].endswith(f"python e2e/record_destroy.py {passed}")
+
+
+@pytest.mark.parametrize("args", [("apply", "42", "", "drie"), ("apply", "42", "", "0"), ("plan", "42", "", "3")])
+def test_destroy_refuses_a_wrong_number_left(home: Path, args: tuple[str, ...]) -> None:
+    """Only apply and gone take a number above zero."""
+    result = run_recipe(home, *args, recipe="demo-record-destroy")
+
+    assert result.returncode == 2
+    assert "number of objects" in result.stderr
     assert not (home / "seen").exists()
