@@ -853,11 +853,11 @@ demo-host-release:
 demo-host-status:
 	{{demo_host_stack}} status
 
-# Settings of the Strix pentest. The image is pinned by digest and the sandbox joins the host network to reach the loopback ports of Traefik.
+# Settings of the Strix pentest. The sandbox joins the Compose network of Traefik. deploy/pentest/Dockerfile pins the base image by digest.
 strix_secrets := home_directory() / ".config" / "platform" / "strix.secrets"
 strix_home := home_directory() / ".local" / "state" / "platform" / "strix"
-strix_image := "ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759"
-strix_network := "host"
+strix_image := "localhost/platform-strix-sandbox:1.4.2"
+strix_network := "srdp-app"
 strix_quick_turns := "30"
 strix_deep_turns := "300"
 strix_deep_budget := "25"
@@ -892,6 +892,7 @@ demo-host-pentest mode='quick':
 	(umask 077; envsubst '$SRDP_DOMAIN $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
 	targets=()
 	for h in {{strix_hosts}}; do targets+=(--target "https://${h:+$h.}{{domain}}"); done
+	docker build --quiet --load --tag {{quote(strix_image)}} deploy/pentest
 	log="$home/run-{{mode}}-$(date -u +%Y%m%dT%H%M%SZ).log"
 	export STRIX_IMAGE={{quote(strix_image)}} STRIX_DOCKER_SANDBOX_NETWORK={{quote(strix_network)}} STRIX_TELEMETRY=false
 	cd "$home"
