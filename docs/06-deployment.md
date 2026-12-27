@@ -1135,7 +1135,8 @@ The start page of dev shows the portal when dev pins a chart release that has th
 The [design](reference/integratielaag-op-dev.md#publieke-ingang-van-de-gateway) gives the reasons.
 
 On 2026-12-25, an upgrade of dev with this entry was tested through the public hosts.
-That test used the previous host names, and nobody has tested the entry on the present host names.
+That test used the previous host names.
+On 2026-12-27, a fresh install of dev with the present host names gave the same status codes for the API paths and the management paths.
 The [test note](reference/integratielaag-op-dev.md#test-van-de-publieke-ingang-op-25-december-2026) gives the results.
 The section [Niet getest](reference/integratielaag-op-dev.md#niet-getest) lists the parts that are not tested.
 
@@ -2246,7 +2247,8 @@ Only dev exists, so the steps cover dev and the hub.
 Flux applies `main` directly, so a merge changes a running dev immediately.
 
 On 2026-12-27 dev was removed with the old names ([#387](https://github.com/ceferonl/polder/issues/387)).
-Nobody has tested the change of the hub, the rebuild or the way back live.
+On the same day, the change of the hub and the rebuild ran live on OVHcloud dev as a fresh install, with Kubernetes `v1.35` and chart `0.1.0-rc.15`.
+Nobody has tested the way back live.
 If dev must keep running, follow [Change a dev that keeps running](#change-a-dev-that-keeps-running) instead.
 
 Open this page at the commit of the pull request of #358, and keep that copy open until the end.
@@ -2390,6 +2392,8 @@ Do not open the pull request before the destroy of dev is complete.
     dig +short atlantis.<domain>
     ```
 
+    Then remove the [default records of a new zone](#default-records-of-a-new-zone).
+
 11. Log in to the Atlantis VM as in step 4, and show the issuer of its certificate.
     Port 443 is open only to GitHub, so run the command on the VM.
 
@@ -2415,6 +2419,29 @@ Do not open the pull request before the destroy of dev is complete.
 13. Set the webhook URL of the GitHub App `platform-atlantis-nonprod` to `https://atlantis.<domain>/events`.
     The App for prod follows in [#279](https://github.com/ceferonl/polder/issues/279).
 14. Run `just padc-atlantis-probe nonprod`.
+
+### Default records of a new zone
+
+OVHcloud fills a new zone with an `A` record for the zone name and one for `www`.
+Both point to a parking page of OVHcloud.
+external-dns does not own these records, so it does not replace them.
+`https://<domain>` then does not open the platform, and Let's Encrypt cannot make a certificate for that name.
+
+1. Open the zone `<domain>` in the OVHcloud console.
+2. Check that the `A` record of the zone name points to the parking page.
+   A reverse lookup of its address gives `redirect.ovh.net.`.
+
+   ```bash
+   dig +short -x "$(dig +short <domain>)"
+   ```
+
+3. Delete that `A` record.
+   external-dns makes the correct record within two minutes, when the Ingress of `<domain>` exists.
+4. If Traefik already asked for the certificate, wait until public resolvers show the new address.
+   Then follow [the steps for the default certificate](#if-the-certificate-is-traefik-default-cert).
+
+A resolver can keep the old address for one hour.
+On 2026-12-27 the zones of stage and prod still had their parking record.
 
 ### Build dev with the new names
 
@@ -2447,6 +2474,9 @@ The Entra user `demo-user` gets only `hr-reader`, so that user has no access to 
    Do steps 2 and 3 of "After a new mesh router" there, before step 5.
 5. Run `just padc-use-kubeconfig dev`.
 6. Run `just padc-secrets dev`.
+   Then immediately do the first command of step 13.
+   External Secrets can hold the values of the removed dev, such as its Postgres host.
+   The first install of `srdp` then fails, because `srdp-setup` cannot reach that host.
 7. Run `just padd-apply dev`, and then `just padd-use-kubeconfig dev`.
    The leaf `integration-dev` already has the ID of its Secret Manager domain.
 8. Set `TF_VAR_integration_api=true` in `~/.config/platform/ovhcloud-dev.secrets`.
@@ -2459,6 +2489,8 @@ The Entra user `demo-user` gets only `hr-reader`, so that user has no access to 
 11. Run `just padc-hub-apply`.
 12. Delete each old, offline node `router-dev`, as step 8 of [Make a new router key](11-operator-mesh.md#make-a-new-router-key) describes.
     The mesh probe reads the first node with the tag `tag:router-dev`, which can be an old node.
+    Step 9 replaces the router of step 4, and Headscale can show that first router as online for a while.
+    Its log then repeats `HA probe: node did not respond` for that node, so you can delete it.
 13. Let External Secrets read each path again.
 
     ```bash
@@ -2512,6 +2544,8 @@ Compare the results with the measurements of the old dev.
    Steps 5 and 10 need the mesh, and the old login server no longer exists.
 2. Sign in one time as `demo-user` with Microsoft, and then run `just padc-oidc dev` again.
    The new Zitadel does not know this user before the first login, so the first run cannot give the role `hr-reader`.
+   At this first login, fill in *Complete your data* as [Inloggen met Entra](reference/zitadel-entra.md#inloggen-met-entra) describes.
+   `just entra-check dev` does not fill in that form, so it cannot do the first login.
    Sign in again after that run, and then run the Entra check with the project ID of the new Zitadel.
 
    ```bash
@@ -2521,7 +2555,7 @@ Compare the results with the measurements of the old dev.
 
 3. Call `https://api.<domain>/persons`.
    It must answer 401 without a token and 200 with a valid token.
-4. Check that `gateway.<domain>` and `portal.<domain>` have a valid certificate.
+4. Check that `<domain>`, `gateway.<domain>` and `portal.<domain>` have a valid certificate.
    If not, follow [the steps for the default certificate](#if-the-certificate-is-traefik-default-cert).
 5. Do the steps of [Check each target](#check-each-target).
    With a separate `tailscaled`, add `--socks5 localhost:<port>` to each `curl` command.
@@ -2529,7 +2563,9 @@ Compare the results with the measurements of the old dev.
    Open `https://dagster.ops.<domain>` over the mesh as a user with `platform-admin`, and then as `demo-user`.
    The first user must see Dagster, and the role check must refuse the second user.
 6. Wait for two runs of `chain_schedule`, and compare the number of rows of each table.
+   A new dev has no `hr_cdc_*` tables, no `silver.hr_employment_linked` and no `silver.hr_employment_unlinked` before [Kafka](#kafka-on-dev) is on.
 7. Run `just padc-check-openmetadata dev`.
+   On 2026-12-27 the new dev gave 6 upstream edges, and the old dev gave 7 after it had used Kafka.
 8. Open a test pull request that changes a `.tf` file in `envs/dev`.
    Check that Atlantis posts a plan, and close the pull request without an apply.
 9. Do steps 5 to 12 of [Close break-glass](11-operator-mesh.md#close-break-glass).

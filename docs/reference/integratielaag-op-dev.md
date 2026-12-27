@@ -169,7 +169,6 @@ Een tweede node kost € 37,38 per maand.
 Het doel was toegang van buiten tot de gateway en de portal, zonder toegang tot het beheer van Gravitee.
 De test liep op beide clusters van dev, in regio RBX.
 Het was een upgrade van een bestaande installatie, vanaf de branch van #444 op commit `cc0d8012`.
-Een verse installatie met de publieke ingang is niet getest.
 Na de test ging dev terug naar `main`, en was de ingang weer weg.
 
 | Onderdeel | Versie |
@@ -240,6 +239,20 @@ Bij de eerste uitrol vroeg Traefik de certificaten aan voordat de DNS-namen best
 Let's Encrypt weigerde daarna nieuwe aanvragen, en na het verlopen van die limiet was één herstart genoeg.
 [Het runbook](../06-deployment.md#if-the-certificate-is-traefik-default-cert) beschrijft de stappen.
 
+## Verse installatie met de publieke ingang op 27 december 2026
+
+Dev is op 27 december 2026 opnieuw gebouwd met de hostnamen van #358, als verse installatie.
+Kubernetes was `v1.35.11` op beide clusters, en `srdp-chart` was `0.1.0-rc.15`.
+
+| Aanroep via het publieke adres | Gemeten |
+|---|---|
+| `/oeapi/persons` en `/v2/oeapi/persons` op de gateway, zonder token | 401 |
+| Dezelfde adressen met een token van `uc3-camel` | 200, met 10 personen op de eerste pagina |
+| `/management` en `/_node` op beide hosts | 404 |
+| Certificaat op beide hosts | Van Let's Encrypt |
+
+De paden met `..`, de login op de portal en de lege EndpointSlice zijn bij deze installatie niet herhaald.
+
 ## Niet getest
 
 Uit de test van de keten:
@@ -253,7 +266,6 @@ Uit de test van de keten:
 
 Uit de test van de publieke ingang:
 
-- Een verse installatie met de publieke ingang.
 - Een registratie met geldige gegevens op de portal.
 - Een nodewissel op het integratiecluster, en een tweede node.
 - Het vernieuwen van het certificaat van Let's Encrypt en van de eigen certificaten tussen de clusters.
