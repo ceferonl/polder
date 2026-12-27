@@ -81,5 +81,6 @@ def test_browser_keeps_its_notebooks(console: Console) -> None:
     """The page attaches its own database at start, and saves the notebooks in it."""
     console.run("ATTACH IF NOT EXISTS '~/.duckdb/extension_data/ui/ui.db' AS _duckdb_ui")
     console.run("CREATE TABLE _duckdb_ui.main.notebooks AS SELECT 'my notebook' AS name")
-    console.run("CHECKPOINT _duckdb_ui")
+    # FORCE waits for a write transaction that is still open, where a plain CHECKPOINT fails.
+    console.run("FORCE CHECKPOINT _duckdb_ui")
     assert b"my notebook" in console.run("SELECT name FROM _duckdb_ui.main.notebooks")
