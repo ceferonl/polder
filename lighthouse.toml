@@ -56,3 +56,9 @@ max_judgments = 25
 [components]
 "skill:review-spec" = "on"
 "skill:review-plan" = "on"
+
+# Opens an issue when the median of a test job on main is above ci.test_duration_warn_minutes (default 4).
+[[schedule]]
+name = "ci-test-duration"
+job = "ci-test-duration"
+cron = "0 6 * * *"
