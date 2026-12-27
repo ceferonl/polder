@@ -40,6 +40,7 @@ De andere SRDP-workflows staan uit in de GitHub-instellingen.
 - Geen job die de compose start: de volledige stack en de rooktests draaien alleen lokaal.
 - Geen contracttests voor `projects/hr/`.
 - Op 2026-12-20 naar level `standard` (`lighthouse init --upgrade --level standard`): `commit-test-gate`, `ruff-format-check`, `ty-gate` en de skills `write-issue` en `fix-pr` staan nu aan. `review-spec` en `review-plan` staan nog uit. Het pack is van `v0.29.0-dev.6`; de binary is `v0.29.0-dev.152`.
+- Op 2026-12-27 naar `v0.29.0-dev.251`. De ty-versie staat sindsdien in `.ty-version`, en geen pack-bestand is nog met de hand gewijzigd. De workflow `lighthouse-architecture-check.yml` keurt een gebiedsdocument boven 300 regels af.
 - `language` stond op `"en"`; op `"nl"` gezet, omdat spec, plan, issues en commits Nederlands zijn.
 
 ## Besluit
