@@ -207,7 +207,8 @@ On 2026-12-26 an authorized penetration test of the SRDP demo ran with [Strix](h
 The sandbox image was `ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759`, pinned by digest.
 The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STRIX_LLM` in `~/.config/platform/strix.secrets`.
 The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
-Only a white-box scan of a clone at that commit ran, and no attack reached the running stack.
+On that date only a white-box scan of a clone at that commit ran.
+The first live run followed on 2026-12-27.
 The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
 
@@ -244,26 +245,35 @@ The maintainer assessed both on 2026-12-27, and neither is a real vulnerability 
 | `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. The notebook calls the route inside the network without a token. Add a role check, or remove the route, before a deployment holds real data. |
 | Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). |
 
-**Live runs (steps 1b and 2).**
-The trial run and the deep run against the live stack did not run, so they have no duration and no cost.
-Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
-Every tool in the sandbox resolves `*.srdp.localhost` to loopback under glibc (RFC 6761), where Traefik does not listen inside the sandbox.
-Strix offers no way to override that resolution for its proxy and browser, and host networking fails the Caido port.
-The recipe `just demo-host-pentest` uses host networking, so it starts Strix but cannot complete a live run yet.
-No deep budget was derived, because the deep run did not run, so `strix_deep_budget` stays at its default of 25.
-A live path needs a change beyond the scope of this test and is tracked in [issue #618](https://github.com/ceferonl/polder/issues/618).
+**Trial run on the demo-host (step 1b).**
+On 2026-12-27 `just demo-host-pentest quick` ran against the live stack at commit `344621c5`.
+The run took 4 minutes and 59 seconds, with the same version of Strix, base image and model as the white-box scan.
+Strix reported a cost of $0.00, because the subscription has no per-call cost.
+It reviewed 25 surfaces on 11 hosts and filed no finding.
+It found no issue on 22 surfaces, ruled out 2 and left 1 for a follow-up.
+
+The result covers mainly the outside of the stack.
+Strix got no stable browser session for the viewer account.
+The tokens that it requested for the service accounts held no roles.
+The run therefore says nothing about the separation between roles.
+
+In the sandbox every `*.srdp.localhost` name resolves to loopback (RFC 6761), where Traefik does not listen.
+The recipe builds a sandbox from `deploy/pentest/Dockerfile` that relays `127.0.0.1:443` to Traefik on the network `srdp-app`.
+The stack does not change for a run.
+
+**Deep run (step 2).**
+The deep run did not run yet, and `strix_deep_budget` stays at its default of 25.
+It first needs instructions that give a working login and tokens with roles.
+[Issue #618](https://github.com/ceferonl/polder/issues/618) tracks this work.
 
 **Coverage per goal.**
 
 | Goal | Tested live | Result |
 |---|---|---|
-| Traefik and oauth2-proxy entry | No | Blocked, see issue #618 |
-| Zitadel login, self-registration and tokens | No | Blocked, see issue #618 |
-| OEAPI API JWT check, roles and cross-role access | No | Blocked, see issue #618 |
-| Web interfaces behind the login | No | Blocked, see issue #618 |
-
-The white-box scan read code of the OEAPI API and of the Traefik and oauth2-proxy configuration, and filed no finding there.
-A code scan does not replace the live test of these goals.
+| Traefik and oauth2-proxy entry | Yes, without a session | No finding |
+| Zitadel login, self-registration and tokens | Partly | No finding; no complete browser login |
+| OEAPI API JWT check, roles and cross-role access | Only without a session | No finding; roles not tested |
+| Web interfaces behind the login | Only without a session | No finding; the pages behind the login not tested |
 
 ## Reporting and Standards
 
