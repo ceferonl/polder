@@ -5,7 +5,7 @@ from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from change_plan import APPLY_COMMAND, apply_command, cut_seconds, scene_after_cut
+from change_plan import APPLY_COMMAND, apply_command, cut_seconds
 from destroy_plan import (
     ACCESS_SCENES,
     DESTROY_LIMIT_SECONDS,
@@ -21,6 +21,7 @@ from destroy_plan import (
     destroy_plan_answer,
     destroy_title_page,
     planned_scene,
+    scene_after_cut,
     stopped_scene,
 )
 from entra_check import login_with_entra

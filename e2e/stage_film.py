@@ -159,6 +159,22 @@ def find_manifest(root: Path, name: str) -> Manifest:
     raise FileNotFoundError(msg)
 
 
+def elapsed_text(seconds: float) -> str:
+    """Return a duration in Dutch.
+
+    Args:
+        seconds: The duration.
+
+    Returns:
+        Whole seconds below one minute and rounded minutes from then on.
+    """
+    whole = round(seconds)
+    if whole < SECONDS_PER_MINUTE:
+        return f"{whole} {'seconde' if whole == 1 else 'seconden'}"
+    minutes = round(seconds / SECONDS_PER_MINUTE)
+    return f"{minutes} {'minuut' if minutes == 1 else 'minuten'}"
+
+
 def cut_text(seconds: float) -> str:
     """Return the Dutch subtitle for a cut.
 
@@ -168,8 +184,5 @@ def cut_text(seconds: float) -> str:
     Returns:
         A sentence with whole seconds below one minute and rounded minutes from then on.
     """
-    whole = round(seconds)
-    if whole < SECONDS_PER_MINUTE:
-        return f"Hier is {whole} {'seconde' if whole == 1 else 'seconden'} geknipt."
-    minutes = round(seconds / SECONDS_PER_MINUTE)
-    return f"Hier is ongeveer {minutes} {'minuut' if minutes == 1 else 'minuten'} geknipt."
+    about = "" if round(seconds) < SECONDS_PER_MINUTE else "ongeveer "
+    return f"Hier is {about}{elapsed_text(seconds)} geknipt."

@@ -10,6 +10,7 @@ from subtitles import (
     hold_seconds,
     place_cues,
     render_srt,
+    render_vtt,
     wrap_cue,
 )
 
@@ -87,6 +88,24 @@ def test_srt_numbers_and_wraps_cues():
     assert render_srt(cues) == (
         f"1\n00:00:00,000 --> 00:00:01,000\nKlaar\n\n2\n01:00:00,000 --> 01:00:02,000\n{'a' * 40}\nbbbb\n"
     )
+
+
+def test_vtt_format():
+    """WebVTT starts with its header, uses a dot in times and wraps as the screen does."""
+    cue = Cue(text=f"{'a' * 40} b {'c' * 5}", start=1.5, end=4.5)
+
+    vtt = render_vtt([cue, Cue(text="Klaar", start=4.5, end=5.5)])
+
+    assert vtt == (
+        f"WEBVTT\n\n00:00:01.500 --> 00:00:04.500\n{'a' * 40} b\nccccc\n\n00:00:04.500 --> 00:00:05.500\nKlaar\n"
+    )
+
+
+def test_vtt_escapes_markup():
+    """A `<` or `&` in a text is not read as a WebVTT tag."""
+    vtt = render_vtt([Cue(text="<naam> & meer", start=0, end=2)])
+
+    assert vtt.endswith("\n&lt;naam&gt; &amp; meer\n")
 
 
 def test_table_shows_limits():

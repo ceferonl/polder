@@ -274,6 +274,7 @@ def test_gone_films_the_missing_address(camera: FakeCamera, studio: Studio) -> N
     assert camera.shown == [f"https://{DOMAIN}"]
     assert [segment.path.stem for segment in segments] == ["gone-1", "closing-1"]
     assert "geknipt" in segments[0].texts[0]
+    assert segments[1].texts == ("Het voorstel, het plan en de uitvoering blijven op GitHub te lezen.",)
 
 
 def test_gone_needs_the_apply() -> None:

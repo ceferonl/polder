@@ -6,16 +6,17 @@ from pathlib import Path
 
 import pytest
 import yaml
+from overview import overview_page
 from platform_plan import (
     PLATFORM_JOB,
     PLATFORM_LOCATION,
+    PLATFORM_OVERVIEW,
     PLATFORM_SCENES,
     PlatformCheckError,
     chart_version,
     check_latest_run,
     employee_lines,
     latest_run_query,
-    platform_closing_page,
     platform_title_page,
 )
 from recording_plan import SEGMENT_TAIL_SECONDS, RecordingMeta
@@ -26,6 +27,16 @@ from srdp.orchestration.chain import CHAIN_JOB_NAME
 NOW = datetime(2027, 1, 14, 12, 0, tzinfo=UTC)
 RUN_ID = "11111111-2222-3333-4444-555555555555"
 JOB_OF_OLDER_CHARTS = {"0.1.0-rc.7": "hr_chain_job"}
+
+
+SCENES = {scene.key: scene for scene in PLATFORM_SCENES}
+PART_MARKS = {
+    "part-login": ({"login", "hub"}, ""),
+    "part-run": ({"dagster", "view"}, ""),
+    "part-api": ({"api"}, ""),
+    "part-blocked": ({"mesh", "ops"}, "ops"),
+    "part-mesh": ({"mesh", "ops"}, ""),
+}
 
 
 def _runs(*ended):
@@ -44,7 +55,53 @@ def _person(number):
 def test_scenes_follow_the_story():
     keys = [scene.key for scene in PLATFORM_SCENES]
 
-    assert keys == ["title", "login", "cut", "hub", "run", "api", "blocked", "mesh", "closing"]
+    assert keys == [
+        "title", "overview",
+        "part-login", "login", "cut", "hub",
+        "part-run", "run",
+        "part-api", "api",
+        "part-blocked", "blocked",
+        "part-mesh", "mesh",
+        "closing",
+    ]  # fmt: skip
+
+
+def test_each_part_marks_its_position() -> None:
+    """The page of each part marks the boxes of that part and no others."""
+    marks = {
+        scene.key: (set(scene.moment.active), scene.moment.fault)
+        for scene in PLATFORM_SCENES
+        if scene.key.startswith("part-") and scene.moment
+    }
+
+    assert marks == PART_MARKS
+
+
+@pytest.mark.parametrize("key", ["overview", *PART_MARKS, "closing"])
+def test_diagram_has_each_marked_part(key: str) -> None:
+    """The diagram builds at the moment of each scene that shows it."""
+    moment = SCENES[key].moment
+
+    assert moment is not None
+    assert overview_page(PLATFORM_OVERVIEW, moment).count('class="part active') == len(moment.active)
+
+
+def test_overview_marks_nothing_and_closing_all() -> None:
+    """The first diagram is unmarked and the last one marks every part."""
+    every = {part.key for lane in PLATFORM_OVERVIEW.lanes for part in lane.parts}
+
+    assert SCENES["overview"].moment.active == frozenset()
+    assert SCENES["closing"].moment.active == every
+
+
+def test_error_is_announced() -> None:
+    """The page directly before the failed address warns that the error is on purpose."""
+    keys = [scene.key for scene in PLATFORM_SCENES]
+    announcement = PLATFORM_SCENES[keys.index("blocked") - 1]
+
+    assert announcement.key == "part-blocked"
+    assert announcement.moment is not None
+    assert "met opzet" in announcement.moment.warning
 
 
 @pytest.mark.parametrize("scene", PLATFORM_SCENES, ids=lambda scene: scene.key)
@@ -131,7 +188,7 @@ def test_mesh_claims_are_about_dagster(word):
     """Only the operator address of Dagster is behind the mesh."""
     texts = [text for scene in PLATFORM_SCENES for text in scene.texts if word in text.split()]
 
-    assert all("Dagster" in text for text in [*texts, platform_closing_page()])
+    assert all("Dagster" in text for text in [*texts, SCENES["closing"].moment.heading])
 
 
 def test_title_explains_dev():

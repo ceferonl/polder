@@ -20,6 +20,7 @@ from install_plan import parse_answer
 from platform_plan import PLATFORM_SCENES, PlatformCheckError, PlatformScene
 from pydantic import BaseModel, ConfigDict, RootModel
 from recording_plan import RecordingMeta, local_page, title_page
+from stage_film import cut_text
 
 STAGES = ("before", "cluster", "plan", "apply", "gone")
 OPTIONAL_STAGES = ("cluster", "gone")
@@ -48,7 +49,7 @@ DESTROY_SCENES: tuple[PlatformScene, ...] = (
         key="title",
         texts=(
             "Deze video toont hoe de ontwikkelomgeving in de cloud wordt afgebroken.",
-            "Eerst draait alles nog, en alle gegevens zijn verzonnen.",
+            "Eerst draait alles nog, en alle gegevens zijn fictief.",
         ),
     ),
     *ACCESS_SCENES,
@@ -77,7 +78,10 @@ DESTROY_SCENES: tuple[PlatformScene, ...] = (
         key="gone",
         texts=("Het adres van de startpagina bestaat niet meer.",),
     ),
-    _CHANGE["closing"],
+    PlatformScene(
+        key="closing",
+        texts=("Het voorstel, het plan en de uitvoering blijven op GitHub te lezen.",),
+    ),
     PlatformScene(
         key="closing_stopped",
         texts=("Het voorstel, het plan en de foutmelding blijven op GitHub te lezen.",),
@@ -132,6 +136,11 @@ def destroy_closing_page(left: int) -> str:
     """
     how = "deels met de hand" if left else "via een pull request"
     return local_page(f"<h1>De ontwikkelomgeving is afgebroken, {how}</h1>")
+
+
+def scene_after_cut(scene: PlatformScene, seconds: float) -> PlatformScene:
+    """Return the scene with a first subtitle that names the length of the cut before it."""
+    return scene.model_copy(update={"texts": (cut_text(seconds), *scene.texts)})
 
 
 def planned_scene(count: int) -> PlatformScene:

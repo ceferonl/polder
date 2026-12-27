@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from unittest.mock import create_autospec
 
 import pytest
-from change_plan import Comment, scene_after_cut
+from change_plan import Comment
 from destroy_plan import (
     DESTROY_LIMIT_SECONDS,
     DESTROY_SCENES,
@@ -18,6 +18,7 @@ from destroy_plan import (
     destroy_plan_answer,
     destroy_title_page,
     planned_scene,
+    scene_after_cut,
     stopped_scene,
 )
 from platform_plan import PlatformCheckError
@@ -45,6 +46,12 @@ def _filmed() -> list[tuple[str, ...]]:
     counted = {"planned": planned_scene(9999), "stopped": stopped_scene(9999, 8888)}
     scenes = [counted.get(scene.key, scene) for scene in DESTROY_SCENES]
     return [(scene_after_cut(scene, THREE_DAYS) if scene.key in CUT_SCENES else scene).texts for scene in scenes]
+
+
+def test_scenes_need_nothing_of_other_videos() -> None:
+    """A scene shared with video 2 or 3 shows no diagram and has no open place for a duration."""
+    assert [scene.key for scene in DESTROY_SCENES if scene.moment] == []
+    assert [text for scene in DESTROY_SCENES for text in scene.texts if "{" in text] == []
 
 
 @pytest.mark.parametrize(
