@@ -119,8 +119,8 @@ De controle op Kafka-toegang heeft twee varianten.
 De Job verdwijnt na afloop.
 De recepten `azure-integration-up` en `scaleway-integration-up` maken het Secret `kafka-subscriber` in de namespace van de release.
 De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 komen.
-`azure_platform_version` staat nu op `0.1.0-rc.9` en `scaleway_platform_version` op `0.1.0-rc.14`.
-Release `0.1.0-rc.14` heeft de controle met mTLS, en `0.1.0-rc.9` nog niet.
+`azure_platform_version` staat nu op `0.1.0-rc.9` en `scaleway_platform_version` op `0.1.0-rc.15`.
+Release `0.1.0-rc.15` heeft de controle met mTLS, en `0.1.0-rc.9` nog niet.
 De controlemodule is tegen een lokale broker gedraaid.
 Op Azure en Scaleway is de Job alleen offline getest.
 De live run op Azure staat in #523 en die op Scaleway in #541.
@@ -149,8 +149,8 @@ De variabele staat standaard uit.
 De uitvoer van de testset meldt de overgeslagen controle met een regel die begint met `NOT RUN: SKIP foreign_group_is_denied`.
 Het overslaan neemt de zwakte van dit platform niet weg.
 
-Release `0.1.0-rc.14` kent de instelling nog niet.
-Met die release blijft de controle op OVHcloud rood en stopt de testset daar, tot een release met #552.
+Release `0.1.0-rc.15` is de eerste met deze instelling.
+Met een oudere release blijft de controle op OVHcloud rood en stopt de testset daar.
 De overgeslagen controle is alleen offline getest.
 
 ## Demo-video van de run
