@@ -23,21 +23,23 @@ from change_plan import (
     Comment,
     FluxObject,
     PullRequest,
+    StepTimes,
     apply_answer,
     apply_command,
-    change_closing_page,
+    change_overview,
     change_title_page,
     cut_seconds,
+    fill_elapsed,
     flux_table,
     merge_of,
     plan_answer,
     read_comments,
     read_pull_request,
     reconciled_at,
-    scene_after_cut,
 )
 from film import FilmSegment
-from platform_plan import PlatformCheckError
+from overview import overview_page
+from platform_plan import PlatformCheckError, PlatformScene
 from pydantic import Field
 from record import SCREEN_TIMEOUT_MS
 from record_platform import Stage, browser_context, show
@@ -113,7 +115,7 @@ class ChangeFilm:
         self._command = command
 
     def before(self) -> StageFilm:
-        """Check the old intervals, and return the film of the title page and both intervals."""
+        """Check the old intervals, and return the film of the title page, the diagram and both intervals."""
         source = flux_table(self._kubectl(SOURCE), OLD_SYNC_INTERVAL)
         release = flux_table(self._kubectl(RELEASE), OLD_RELEASE_INTERVAL)
 
@@ -121,6 +123,7 @@ class ChangeFilm:
             stage = _guest(studio)
             return [
                 *film_page(stage, SCENES["title"], change_title_page(studio.meta)),
+                *_film_diagram(stage, SCENES["overview"]),
                 *film_terminal(stage, SCENES["source"], (SOURCE.command, source), f"source: every {OLD_SYNC_INTERVAL}"),
                 *film_terminal(
                     stage, SCENES["release"], (RELEASE.command, release), f"release: every {OLD_RELEASE_INTERVAL}"
@@ -134,7 +137,7 @@ class ChangeFilm:
         number = self._number("plan")
         pull = self._pull_request(number)
         answer = plan_answer(self._comments(number))
-        scene = scene_after_cut(SCENES["plan"], cut_seconds(pull.created_at, answer.comment.created_at))
+        planned = fill_elapsed(SCENES["part-plan"], cut_seconds(pull.created_at, answer.comment.created_at))
         files = f"{pull.html_url}/files"
         sync = ADDED_LINE.format(text=f'sync_interval = "{NEW_SYNC_INTERVAL}"')
         release = ADDED_LINE.format(text=f"interval: {NEW_RELEASE_INTERVAL}")
@@ -148,8 +151,10 @@ class ChangeFilm:
             shots = [lambda part=part: show_part(stage, part) for part in parts]
             comment = comment_part(pull, answer.comment, answer.line)
             return [
+                *_film_diagram(stage, SCENES["part-proposal"]),
                 *film_scene(stage, SCENES["diff"], shots, "diff: the new intervals are added lines"),
-                *film_scene(stage, scene, [lambda: show_part(stage, comment)], f"plan: {answer.line}"),
+                *_film_diagram(stage, planned),
+                *film_scene(stage, SCENES["plan"], [lambda: show_part(stage, comment)], f"plan: {answer.line}"),
             ]
 
         return film
@@ -161,7 +166,7 @@ class ChangeFilm:
         comments = self._comments(number)
         answer = apply_answer(comments)
         command = apply_command(comments, answer)
-        seconds = cut_seconds(plan_answer(comments).comment.created_at, answer.comment.created_at)
+        cut_seconds(plan_answer(comments).comment.created_at, answer.comment.created_at)
         source = flux_table(self._kubectl(SOURCE), NEW_SYNC_INTERVAL)
 
         def film(studio: Studio) -> list[FilmSegment]:
@@ -169,13 +174,9 @@ class ChangeFilm:
             asked = comment_part(pull, command, APPLY_COMMAND)
             answered = comment_part(pull, answer.comment, answer.line)
             return [
+                *_film_diagram(stage, SCENES["part-apply"]),
                 *film_scene(stage, SCENES["command"], [lambda: show_part(stage, asked)], f"command: {APPLY_COMMAND}"),
-                *film_scene(
-                    stage,
-                    scene_after_cut(SCENES["applied"], seconds),
-                    [lambda: show_part(stage, answered)],
-                    f"applied: {answer.line}",
-                ),
+                *film_scene(stage, SCENES["applied"], [lambda: show_part(stage, answered)], f"applied: {answer.line}"),
                 *film_terminal(stage, SCENES["faster"], (SOURCE.command, source), f"faster: every {NEW_SYNC_INTERVAL}"),
             ]
 
@@ -187,31 +188,48 @@ class ChangeFilm:
         pull = self._pull_request(number)
         merge = merge_of(pull)
         applied = apply_answer(self._comments(number)).comment.created_at
-        scene = scene_after_cut(SCENES["merged"], cut_seconds(applied, merge.at))
+        cut_seconds(applied, merge.at)
 
         def film(studio: Studio) -> list[FilmSegment]:
             stage = _guest(studio)
             part = WebPart(pull.html_url, MERGED_HEADER, MERGED_LABEL)
-            return film_scene(stage, scene, [lambda: show_part(stage, part)], "merged: GitHub shows the state Merged")
+            check = "merged: GitHub shows the state Merged"
+            return [
+                *_film_diagram(stage, SCENES["part-merge"]),
+                *film_scene(stage, SCENES["merged"], [lambda: show_part(stage, part)], check),
+            ]
 
         return film
 
     def after(self) -> StageFilm:
-        """Check that dev runs the merge commit, and return the film of it, the new interval and the closing page."""
-        merge = merge_of(self._pull_request(self._number("after")))
+        """Check that dev runs the merge commit, and return the film of it, the new interval and all times."""
+        number = self._number("after")
+        pull = self._pull_request(number)
+        merge = merge_of(pull)
+        comments = self._comments(number)
         kustomization = self._kubectl(KUSTOMIZATION)
-        scene = scene_after_cut(SCENES["revision"], cut_seconds(merge.at, reconciled_at(kustomization, merge.commit)))
+        reconciled = reconciled_at(kustomization, merge.commit)
+        cut_seconds(merge.at, reconciled)
+        times = StepTimes(
+            plan=cut_seconds(pull.created_at, plan_answer(comments).comment.created_at),
+            apply=cut_seconds(pull.created_at, apply_answer(comments).comment.created_at),
+            merge=cut_seconds(pull.created_at, merge.at),
+            flux=cut_seconds(pull.created_at, reconciled),
+        )
         applied = flux_table(kustomization, NEW_SYNC_INTERVAL)
         release = flux_table(self._kubectl(RELEASE), NEW_RELEASE_INTERVAL)
 
         def film(studio: Studio) -> list[FilmSegment]:
             stage = _guest(studio)
             return [
-                *film_terminal(stage, scene, (KUSTOMIZATION.command, applied), "revision: the merge commit"),
+                *_film_diagram(stage, SCENES["part-flux"]),
+                *film_terminal(
+                    stage, SCENES["revision"], (KUSTOMIZATION.command, applied), "revision: the merge commit"
+                ),
                 *film_terminal(
                     stage, SCENES["updated"], (RELEASE.command, release), f"updated: every {NEW_RELEASE_INTERVAL}"
                 ),
-                *film_page(stage, SCENES["closing"], change_closing_page()),
+                *_film_diagram(stage, fill_elapsed(SCENES["closing"], times.flux), times),
             ]
 
         return film
@@ -231,6 +249,13 @@ class ChangeFilm:
     def _kubectl(self, target: FluxObject) -> str:
         kubectl = ["kubectl", "--kubeconfig", str(self._settings.kubeconfig), "get", target.kind, target.name]
         return self._command([*kubectl, "--namespace", target.namespace, "-o", "json"])
+
+
+def _film_diagram(stage: Stage, scene: PlatformScene, times: StepTimes | None = None) -> list[FilmSegment]:
+    if scene.moment is None:
+        msg = f"scene {scene.key} has no diagram"
+        raise ValueError(msg)
+    return film_page(stage, scene, overview_page(change_overview(times), scene.moment))
 
 
 def _guest(studio: Studio) -> Stage:

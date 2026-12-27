@@ -6,10 +6,11 @@ from datetime import datetime
 from typing import NamedTuple
 
 from install_plan import READY, Condition, parse_answer, text_table
+from overview import Lane, Moment, Overview, Part
 from platform_plan import PlatformCheckError, PlatformScene
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
-from recording_plan import RecordingMeta, local_page, title_page
-from stage_film import cut_text
+from recording_plan import RecordingMeta, title_page
+from stage_film import elapsed_text
 
 STAGES = ("before", "plan", "apply", "merge", "after")
 CHANGE_LIMIT_SECONDS = 180
@@ -38,6 +39,15 @@ ANSWERED_COMMAND = re.compile(
 RECONCILED = "ReconciliationSucceeded"
 REVISION_LENGTH = 8
 MIN_CUT_SECONDS = 1
+# The recording replaces this in a subtitle or a heading by a duration.
+ELAPSED = "{elapsed}"
+STEPS = (
+    ("proposal", "Voorstel", "GitHub"),
+    ("plan", "Plan", "Atlantis"),
+    ("apply", "Uitvoeren", "Atlantis"),
+    ("merge", "Samenvoegen", "GitHub"),
+    ("flux", "Bijgewerkt", "Flux"),
+)
 
 CHANGE_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
@@ -46,6 +56,11 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
             "Deze video volgt één wijziging, van voorstel tot draaiend platform.",
             "Dit is de ontwikkelomgeving, en alle gegevens zijn fictief.",
         ),
+    ),
+    PlatformScene(
+        key="overview",
+        texts=("Een wijziging gaat in vijf stappen van voorstel naar platform.",),
+        moment=Moment(heading="Van voorstel tot platform in vijf stappen"),
     ),
     PlatformScene(
         key="source",
@@ -62,6 +77,11 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-proposal",
+        texts=("De wijziging begint als voorstel op GitHub.",),
+        moment=Moment(heading="Stap 1: het voorstel", active=frozenset({"proposal"})),
+    ),
+    PlatformScene(
         key="diff",
         texts=(
             "Dit voorstel op GitHub laat Flux de code elke minuut ophalen.",
@@ -69,11 +89,21 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-plan",
+        texts=("Het plan volgt {elapsed} na het voorstel.",),
+        moment=Moment(heading="Stap 2: het plan", active=frozenset({"plan"})),
+    ),
+    PlatformScene(
         key="plan",
         texts=(
             "Het programma Atlantis rekent uit wat er in de cloud verandert.",
             "Dat zijn twee aanpassingen aan Flux: niets komt erbij of gaat weg.",
         ),
+    ),
+    PlatformScene(
+        key="part-apply",
+        texts=("Het plan klopt, dus nu mag Atlantis het uitvoeren.",),
+        moment=Moment(heading="Stap 3: uitvoeren", active=frozenset({"apply"})),
     ),
     PlatformScene(
         key="command",
@@ -88,8 +118,18 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         texts=("Flux haalt de code nu elke minuut op.",),
     ),
     PlatformScene(
+        key="part-merge",
+        texts=("Daarna gaat het voorstel naar de hoofdversie van de code.",),
+        moment=Moment(heading="Stap 4: samenvoegen", active=frozenset({"merge"})),
+    ),
+    PlatformScene(
         key="merged",
         texts=("Merged betekent dat het voorstel nu in de hoofdversie van de code staat.",),
+    ),
+    PlatformScene(
+        key="part-flux",
+        texts=("Flux brengt de nieuwe code naar het platform.",),
+        moment=Moment(heading="Stap 5: het platform is bijgewerkt", active=frozenset({"flux"})),
     ),
     PlatformScene(
         key="revision",
@@ -104,7 +144,14 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
     ),
     PlatformScene(
         key="closing",
-        texts=("Het voorstel, het plan en de uitvoering blijven op GitHub te lezen.",),
+        texts=(
+            "Van voorstel tot bijgewerkt platform duurde het {elapsed}.",
+            "Het voorstel, het plan en de uitvoering blijven op GitHub te lezen.",
+        ),
+        moment=Moment(
+            heading="Van voorstel tot platform in {elapsed}",
+            active=frozenset(key for key, _, _ in STEPS),
+        ),
     ),
 )
 
@@ -225,9 +272,44 @@ def change_title_page(meta: RecordingMeta) -> str:
     return title_page(meta, "Van pull request tot draaiend platform")
 
 
-def change_closing_page() -> str:
-    """Build the closing page."""
-    return local_page("<h1>Eén wijziging, van pull request tot draaiend platform</h1>")
+class StepTimes(NamedTuple):
+    """Seconds from the opening of the pull request to each later step."""
+
+    plan: float
+    apply: float
+    merge: float
+    flux: float
+
+
+def change_overview(times: StepTimes | None = None) -> Overview:
+    """Build the diagram of the steps of a change.
+
+    Args:
+        times: The times of the steps. Without them the boxes name only the program.
+
+    Returns:
+        One row with a box per step.
+    """
+    notes = ("start", *(f"na {elapsed_text(seconds)}" for seconds in times)) if times else ()
+    details = (
+        [f"{program}, {note}" for (_, _, program), note in zip(STEPS, notes, strict=True)]
+        if notes
+        else [program for _, _, program in STEPS]
+    )
+    parts = tuple(
+        Part(key=key, title=title, detail=detail) for (key, title, _), detail in zip(STEPS, details, strict=True)
+    )
+    return Overview(lanes=(Lane(parts=parts),))
+
+
+def fill_elapsed(scene: PlatformScene, seconds: float) -> PlatformScene:
+    """Return the scene with the duration in its subtitles and in the heading of its diagram."""
+    elapsed = elapsed_text(seconds)
+    texts = tuple(text.replace(ELAPSED, elapsed) for text in scene.texts)
+    moment = scene.moment
+    if moment:
+        moment = moment.model_copy(update={"heading": moment.heading.replace(ELAPSED, elapsed)})
+    return scene.model_copy(update={"texts": texts, "moment": moment})
 
 
 def _short(revision: str) -> str:
@@ -405,13 +487,8 @@ def apply_command(comments: Sequence[Comment], answer: Answer) -> Comment:
     raise PlatformCheckError(msg)
 
 
-def scene_after_cut(scene: PlatformScene, seconds: float) -> PlatformScene:
-    """Return the scene with a first subtitle that names the length of the cut before it."""
-    return scene.model_copy(update={"texts": (cut_text(seconds), *scene.texts)})
-
-
 def cut_seconds(start: datetime, end: datetime) -> float:
-    """Return the length of the part between two steps.
+    """Return the time between two steps, and check their order.
 
     Args:
         start: Moment of the previous step.
