@@ -4,7 +4,7 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, Self
 
 import polars as pl
 import pytest
@@ -210,3 +210,84 @@ def test_finding_that_works_around_nothing(tmp_path: Path, findings: dict[str, o
     assert noted.outcome == "works"
     assert named in noted.detail
     assert "workarounds" not in noted.detail
+
+
+def with_contract_rows(run: chain.RouteRun, *current: tuple[str, bool]) -> chain.RouteRun:
+    """Return ``run`` with these versions of the changed contract, as pairs of fte and whether it is current."""
+    contracts = run.tables["gold.hr_contract"]
+    changed, other = contracts.head(1), contracts.tail(1)
+    versions = [
+        changed.with_columns(fte=pl.lit(Decimal(fte), pl.Decimal(5, 4)), is_current=pl.lit(is_current))
+        for fte, is_current in current
+    ]
+    return run._replace(tables={"gold.hr_contract": pl.concat([*versions, other])})
+
+
+BROKEN_SECOND_RUNS = {
+    "no current row": [("1.0000", False)],
+    "two current rows": [("0.6000", True), ("1.0000", True)],
+    "another fte": [("0.9000", True)],
+}
+
+
+@pytest.mark.parametrize("versions", BROKEN_SECOND_RUNS.values(), ids=BROKEN_SECOND_RUNS)
+def test_second_run_needs_one_new_row(tmp_path: Path, versions: list[tuple[str, bool]]) -> None:
+    """Run 2 needs exactly one current row of the changed contract, with the new fte."""
+    results = tmp_path / "local"
+    lh_chain.save_run(results / "run1", make_run())
+    run = with_contract_rows(make_run(), *versions)
+    noted = lh_chain.judge(2, run, results, lh_workaround.Findings())
+    assert noted.outcome == "fails"
+
+
+def test_first_run_needs_the_old_fte(tmp_path: Path) -> None:
+    """A source that was already changed before run 1 makes run 2 prove nothing."""
+    results = tmp_path / "local"
+    lh_chain.save_run(results / "run1", make_run("0.9000"))
+    noted = lh_chain.judge(2, make_run("1.0000"), results, lh_workaround.Findings())
+    assert noted.outcome == "fails"
+
+
+@pytest.mark.parametrize(("fte", "outcome"), [("1.0000", "works"), ("0.6000", "fails")])
+def test_ovh_second_run_checks_the_reference(tmp_path: Path, fte: str, outcome: str) -> None:
+    """A run that equals a broken local run 2 does not pass."""
+    lh_chain.save_run(tmp_path / "local" / "run1", make_run())
+    lh_chain.save_run(tmp_path / "local" / "run2", make_run(fte))
+    lh_chain.save_run(tmp_path / "ovh" / "run1", make_run())
+    noted = lh_chain.judge(2, make_run(fte), tmp_path / "ovh", lh_workaround.Findings())
+    assert noted.outcome == outcome
+
+
+class Source:
+    """A source connection that holds one fte for every contract."""
+
+    def __init__(self, fte: str) -> None:
+        """Store the fte."""
+        self.row = (Decimal(fte),)
+
+    def __enter__(self) -> Self:
+        """Start a transaction or a cursor."""
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        """End it."""
+
+    def cursor(self) -> "Source":
+        """Return itself as the cursor."""
+        return self
+
+    def execute(self, *_statement: object) -> None:
+        """Accept a statement."""
+
+    def fetchone(self) -> tuple[Decimal]:
+        """Return the row."""
+        return self.row
+
+
+@pytest.mark.parametrize(("fte", "changes"), [("0.6000", 1), ("1.0000", 0)])
+def test_source_is_changed_only_once(monkeypatch: pytest.MonkeyPatch, fte: str, changes: int) -> None:
+    """A repeat of local run 2 leaves a source with the new fte alone."""
+    mutated: list[object] = []
+    monkeypatch.setattr(lh_chain, "mutate_fte", mutated.append)
+    lh_chain.mutate_once(Source(fte))
+    assert len(mutated) == changes

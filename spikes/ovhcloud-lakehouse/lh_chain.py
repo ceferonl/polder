@@ -10,15 +10,19 @@ import logging
 import os
 import shutil
 from collections.abc import Sequence
+from contextlib import closing
 from datetime import date
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 
 import dagster as dg
 import polars as pl
+import psycopg2
 import pytest
 from lh_report import STEPS_FILE, Noted, Recorder
 from lh_workaround import FINDINGS_FILE, Findings, apply, read_findings
+from psycopg2.extensions import connection
 from pydantic import BaseModel
 from tests.parity import chain
 from tests.parity.report import DUCKLAKE, ICEBERG, compare_runs
@@ -27,6 +31,7 @@ from tests.parity.report import DUCKLAKE, ICEBERG, compare_runs
 from etl.routes import pad_a_assets  # ty: ignore[import-not-found]
 from seed.generate import MUTATION_CONTRACT_ID  # ty: ignore[import-not-found]
 from seed.settings import SourceSettings  # ty: ignore[import-not-found]
+from seed.source import MUTATION_FTE_AFTER, MUTATION_FTE_BEFORE, mutate_fte  # ty: ignore[import-not-found]
 from srdp.io.lake import LakeCatalog, LakeSettings, get_lake_catalog
 
 LOCAL_TARGET = "local"
@@ -105,22 +110,26 @@ def judge(number: int, run: chain.RouteRun, results: Path, findings: Findings) -
 
     The local run is the reference, so it only has to be complete, and its run 2 has to show the changed fte.
     Every other target is held against the saved local run of the same number.
+    For run 2, both this target and the local reference must show the change of the fte between their runs.
 
     Raises:
         FileNotFoundError: If a local run that the judgement needs was not saved.
     """
     local = results.name == LOCAL_TARGET
-    reference = run if local else _load_local(results.parent / LOCAL_TARGET / f"run{number}")
+    local_results = results.parent / LOCAL_TARGET
+    reference = run if local else _load_saved(local_results / f"run{number}")
     if problems := compare(reference, run):
         return Noted("fails", "; ".join(problems))
     rows = sum(frame.height for frame in run.tables.values())
     detail = f"{len(run.tables)} gold and platinum tables, {rows} rows"
-    if local and number == 2:  # noqa: PLR2004  # the second run
-        before = _changed_fte(_load_local(results / "run1"))
-        after = _changed_fte(run)
-        change = f"fte of contract {MUTATION_CONTRACT_ID}: {before} in run 1, {after} in run 2"
-        if before == after:
+    if number == 2:  # noqa: PLR2004  # the second run
+        changed, change = _fte_change(results, run)
+        if not changed:
             return Noted("fails", change)
+        if not local:
+            changed, reference_change = _fte_change(local_results, reference)
+            if not changed:
+                return Noted("fails", f"the local reference: {reference_change}")
         detail = f"{detail}; {change}"
     if findings.s3_prefix:
         detail = f"{detail}; setting s3_prefix {findings.s3_prefix!r}"
@@ -133,18 +142,36 @@ def judge(number: int, run: chain.RouteRun, results: Path, findings: Findings) -
     return Noted("works", detail)
 
 
-def _load_local(directory: Path) -> chain.RouteRun:
-    """Read a saved local run, and say how to make it when it is missing."""
+def _load_saved(directory: Path) -> chain.RouteRun:
+    """Read a saved run, and say how to make it when it is missing."""
     if not (directory / RECORD_FILE).exists():
-        msg = f"no local reference at {directory}; run `just spike-lakehouse-local` first"
+        msg = f"no saved run at {directory}; `just spike-lakehouse-local` makes the local runs, and chain1 comes first"
         raise FileNotFoundError(msg)
     return load_run(directory)
 
 
-def _changed_fte(run: chain.RouteRun) -> str:
-    """Return the current fte in gold of the contract that ``seed mutate-fte`` changes."""
+def _fte_change(results: Path, second: chain.RouteRun) -> tuple[bool, str]:
+    """Return whether gold shows the change of ``seed mutate-fte`` from run 1 in ``results`` to ``second``, in words."""
+    before = _changed_fte(_load_saved(results / "run1"))
+    after = _changed_fte(second)
+    shown = [", ".join(map(str, rows)) or "no current row" for rows in (before, after)]
+    change = f"fte of contract {MUTATION_CONTRACT_ID}: {shown[0]} in run 1, {shown[1]} in run 2"
+    return before == [MUTATION_FTE_BEFORE] and after == [MUTATION_FTE_AFTER], change
+
+
+def _changed_fte(run: chain.RouteRun) -> list[Decimal]:
+    """Return the fte of each current gold row of the contract that ``seed mutate-fte`` changes."""
     current = run.tables[CONTRACT_TABLE].filter(pl.col("contract_id") == MUTATION_CONTRACT_ID, pl.col("is_current"))
-    return ", ".join(str(fte) for fte in current["fte"])
+    return current["fte"].to_list()
+
+
+def mutate_once(conn: connection) -> None:
+    """Run ``seed mutate-fte``, unless an earlier call of the recipe already did."""
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT fte FROM contract WHERE contract_id = %s", (MUTATION_CONTRACT_ID,))
+        row = cur.fetchone()
+    if row is None or row[0] != MUTATION_FTE_AFTER:
+        mutate_fte(conn)
 
 
 def _chain_step(number: int, results: Path) -> Noted:
@@ -163,12 +190,17 @@ def _chain_step(number: int, results: Path) -> Noted:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run the chain once and record the step ``chain-<number>`` in ``$LH_RESULTS``."""
+    """Run the chain once and record the step ``chain-<number>`` in ``$LH_RESULTS``, or change the source."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("number", type=int, choices=(1, 2))
-    number = parser.parse_args(argv).number
+    parser.add_argument("action", choices=("1", "2", "mutate-fte"))
+    action = parser.parse_args(argv).action
     logging.basicConfig(format="%(message)s")
     logging.getLogger("lh_report").setLevel(logging.INFO)
+    if action == "mutate-fte":
+        with closing(psycopg2.connect(SourceSettings().dsn.get_secret_value())) as conn:
+            mutate_once(conn)
+        return
+    number = int(action)
     results = Path(os.environ["LH_RESULTS"])
     Recorder(results / STEPS_FILE).run(f"chain-{number}", partial(_chain_step, number, results))
 

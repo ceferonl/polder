@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Record the outcome of each spike step, without secrets."""
 
+import argparse
 import logging
 import os
 import re
@@ -142,11 +143,28 @@ def _cell(text: str) -> str:
     return " ".join(text.splitlines()).replace("|", "\\|")
 
 
-def main() -> None:
-    """Print the last result of each step in ``$LH_RESULTS/steps.jsonl`` as a Markdown table."""
-    latest = {result.step: result for result in read_results(Path(os.environ["LH_RESULTS"]) / STEPS_FILE)}
+def main(argv: Sequence[str] = ()) -> None:
+    """Print the last result of each step in ``$LH_RESULTS/steps.jsonl`` as a Markdown table.
+
+    ``unfinished <step>`` records that the step did not finish, which its next result replaces.
+    ``mask`` copies standard input to standard output through ``mask``.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("unfinished", help="record a step that did not finish").add_argument("step")
+    commands.add_parser("mask", help="mask standard input")
+    args = parser.parse_args(argv)
+    if args.command == "mask":
+        # All at once, so a failure prints nothing.
+        sys.stdout.write(mask(sys.stdin.buffer.read().decode(errors="replace")))
+        return
+    path = Path(os.environ["LH_RESULTS"]) / STEPS_FILE
+    if args.command == "unfinished":
+        Recorder(path).add(StepResult(step=args.step, outcome="fails", seconds=0, detail="did not finish"))
+        return
+    latest = {result.step: result for result in read_results(path)}
     sys.stdout.write(render(list(latest.values())))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

@@ -7,6 +7,7 @@ import stat
 import subprocess
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 import yaml
@@ -312,8 +313,21 @@ def test_ovh_schemas_need_the_names(tmp_path: Path, answer: str) -> None:
 DUMPS = "ovhcloud-lakehouse-spike"
 
 
+class StubDocker(NamedTuple):
+    """What the stub docker answers about the chain container and the source."""
+
+    container: str = ""
+    """The ID of an existing chain container, or nothing when there is none."""
+    created: bool = False
+    """Whether that container was never started."""
+    code: int = 0
+    """The exit code of the chain container."""
+    dump_fails: bool = False
+    mask_fails: bool = False
+
+
 def run_chain(
-    home: Path, target: str, part: str, *, container: str = "", code: int = 0, dump_fails: bool = False
+    home: Path, target: str, part: str, **docker: object
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Run a chain part with a stub docker, and return the result and the calls of docker.
 
@@ -321,18 +335,20 @@ def run_chain(
         home: A temporary home.
         target: local or ovh.
         part: chain1 or chain2.
-        container: The ID of an existing chain container, or nothing when there is none.
-        code: The exit code of the chain container.
-        dump_fails: Whether ``pg_dump`` fails.
+        docker: The state of the stub docker, as the fields of ``StubDocker``.
     """
+    state = StubDocker(**docker)
     env, log = stub_env(home)
     (home / "stub-bin" / "docker").write_text(
         "#!/bin/sh\n"
         f'echo "$*" >> "{log}"\n'
         'case "$*" in\n'
-        f'ps\\ *) echo "{container}" ;;\n'
-        f"wait\\ *) echo {code} ;;\n"
-        f'*pg_dump*) echo "-- a dump"; exit {int(dump_fails)} ;;\n'
+        f'ps\\ *status=created*) echo "{state.container if state.created else ""}" ;;\n'
+        f'ps\\ *) echo "{state.container}" ;;\n'
+        f"wait\\ *) echo {state.code} ;;\n"
+        "logs\\ *) echo RAW-OUT; echo RAW-ERR >&2 ;;\n"
+        f'*"lh_report.py mask"*) cat > "{home / "filtered.log"}"; echo MASKED; exit {int(state.mask_fails)} ;;\n'
+        f'*pg_dump*) echo "-- a dump"; exit {int(state.dump_fails)} ;;\n'
         f'*" psql "*) cat > "{home / "loaded.sql"}" ;;\n'
         "esac\n"
     )
@@ -369,9 +385,47 @@ def test_chain_resumes_running_container(tmp_path: Path, target: str, part: str,
     """An existing chain container, running or ended, is only waited for, and gives the exit code."""
     write_dump(tmp_path, 1)
     result, calls = run_chain(tmp_path, target, part, container="abc123", code=code)
-    assert (result.returncode == 0) is (code == 0), result.stderr
+    assert result.returncode == code, result.stderr
     name = f"{PROJECT}-{target}-{part}"
-    assert [call for call in calls if not call.startswith("ps ")] == [f"wait {name}", f"logs {name}", f"rm {name}"]
+    others = [call for call in calls if not call.startswith(("ps ", "compose "))]
+    assert others == [f"wait {name}", f"logs {name}", f"rm {name}"]
+    [mask] = [call for call in calls if call.startswith("compose ")]
+    assert mask.endswith("/spike/lh_report.py mask")
+
+
+@pytest.mark.parametrize("target", ["local", "ovh"])
+def test_chain_log_is_shown_masked(tmp_path: Path, target: str) -> None:
+    """Both streams of the chain log go through the filter, and only its output is shown."""
+    result, _ = run_chain(tmp_path, target, "chain1", container="abc123")
+    assert (tmp_path / "filtered.log").read_text() == "RAW-OUT\nRAW-ERR\n"
+    assert "MASKED" in result.stdout
+    assert "RAW-" not in result.stdout + result.stderr
+
+
+def test_failed_mask_shows_no_log(tmp_path: Path) -> None:
+    """Without a working filter no raw log appears, and the exit code of the container stays."""
+    result, calls = run_chain(tmp_path, "local", "chain1", container="abc123", code=3, mask_fails=True)
+    assert result.returncode == 3, result.stderr
+    assert "RAW-" not in result.stdout + result.stderr
+    assert "not shown" in result.stderr
+    assert f"rm {PROJECT}-local-chain1" in calls
+
+
+def test_created_container_is_replaced(tmp_path: Path) -> None:
+    """A container that never started gives no result, so the chain starts again."""
+    result, calls = run_chain(tmp_path, "local", "chain1", container="abc123", created=True)
+    assert result.returncode == 0, result.stderr
+    name = f"{PROJECT}-local-chain1"
+    assert calls.index(f"rm {name}") < position(calls, f"run -d --name {name}") < calls.index(f"wait {name}")
+
+
+@pytest.mark.parametrize(("target", "first"), [("local", "mutate-fte"), ("ovh", "psql")])
+def test_new_chain_forgets_the_old_outcome(tmp_path: Path, target: str, first: str) -> None:
+    """Before anything can fail, the step is recorded as unfinished."""
+    write_dump(tmp_path, 2)
+    result, calls = run_chain(tmp_path, target, "chain2")
+    assert result.returncode == 0, result.stderr
+    assert position(calls, "lh_report.py unfinished chain-2") < position(calls, first)
 
 
 def test_new_local_chain_two(tmp_path: Path) -> None:
@@ -380,7 +434,7 @@ def test_new_local_chain_two(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     name = f"{PROJECT}-local-chain2"
     start = position(calls, f"run -d --name {name} runner /spike/lh_chain.py 2")
-    assert position(calls, "seed mutate-fte") < position(calls, "pg_dump --clean --if-exists") < start
+    assert position(calls, "lh_chain.py mutate-fte") < position(calls, "pg_dump --clean --if-exists") < start
     assert start < position(calls, f"wait {name}")
     directory = tmp_path / ".config" / "platform" / DUMPS
     assert (directory / "source-2.sql").read_text() == "-- a dump\n"

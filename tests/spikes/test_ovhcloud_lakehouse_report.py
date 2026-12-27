@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
+import io
 import json
+import sys
 
 import pytest
 from tests.spikes.lakehouse_modules import load
@@ -143,3 +145,23 @@ def test_noted_outcome_and_cause_are_recorded(tmp_path):
     first, second, third = _lines(path)
     assert (first["outcome"], second["outcome"]) == ("works-with-workaround", "not-applicable")
     assert "403 on _lake" in third["detail"]
+
+
+def test_unfinished_step_replaces_earlier_outcome(tmp_path, monkeypatch, capsys):
+    """A run that dies without a record does not keep the outcome of an earlier run."""
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    lh_report.Recorder(tmp_path / "steps.jsonl").run("chain-1", lambda: "4 tables")
+    lh_report.main(["unfinished", "chain-1"])
+    capsys.readouterr()
+    lh_report.main()
+    [row] = capsys.readouterr().out.splitlines()[2:]
+    assert [cell.strip() for cell in row.split("|")[1:-1]] == ["chain-1", "fails", "0.0", "did not finish"]
+
+
+def test_mask_filters_standard_input(monkeypatch, capsys):
+    """A log goes through the same masking as a record."""
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET", "very-secret-value")
+    log = b"token very-secret-value\nhttps://192.0.2.10/v1/" + b"a" * 32 + b" \xff\n"
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(log)))
+    lh_report.main(["mask"])
+    assert capsys.readouterr().out == "token ***\nhttps://***/v1/*** \ufffd\n"

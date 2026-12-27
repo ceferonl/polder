@@ -2063,7 +2063,8 @@ spike-lakehouse-local step='all':
 
 # Spike #631: run one part of the lakehouse spike against a target (local or ovh).
 # chain1 and chain2 exit 75 while the chain runs; run the same part again to wait for it.
-# Without a chain container, local chain2 changes the source, so repeat the local chain from `spike-lakehouse-local start`.
+# Without a chain container, local chain2 changes the source, unless it already has the new fte.
+# Repeat the local chain from `spike-lakehouse-local start`.
 spike-lakehouse-run target part:
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -2092,13 +2093,18 @@ spike-lakehouse-run target part:
 	    compose() { just _spike-lakehouse-compose "$target" --profile run "$@"; }
 	    # A container of an earlier call holds the run, so only wait for it. Assigned first: a failing docker must stop here.
 	    container=$(docker ps -a -q -f "name=^$name\$")
+	    created=$(docker ps -a -q -f "name=^$name\$" -f status=created)
+	    # docker wait answers 0 for a container that never started.
+	    if [ -n "$created" ]; then docker rm "$name" > /dev/null; container=""; fi
 	    if [ -z "$container" ]; then
+	      if [ "$target" = ovh ] && [ ! -f "$dump" ]; then echo "$dump is missing, run just spike-lakehouse-local first" >&2; exit 1; fi
+	      # Without this record, an earlier outcome would stand when this run dies before it records its own.
+	      runner /spike/lh_report.py unfinished "chain-$n"
 	      if [ "$target" = ovh ]; then
-	        [ -f "$dump" ] || { echo "$dump is missing, run just spike-lakehouse-local first" >&2; exit 1; }
 	        compose up -d --wait --wait-timeout 90 source
 	        compose exec -T source psql -v ON_ERROR_STOP=1 -q -U hr -d hr < "$dump" > /dev/null
 	      else
-	        if [ "$n" = 2 ]; then runner -m seed mutate-fte; fi
+	        if [ "$n" = 2 ]; then runner /spike/lh_chain.py mutate-fte; fi
 	        mkdir -p "$dumps"
 	        chmod 700 "$dumps"
 	        # A temporary name, so a failed dump leaves no half file.
@@ -2112,7 +2118,10 @@ spike-lakehouse-run target part:
 	    fi
 	    left=$((540 - SECONDS))
 	    code=$({{_spike_lakehouse_limit}} "$((left > 1 ? left : 1))" docker wait "$name")
-	    docker logs "$name"
+	    # The log can hold addresses, ids and tokens, so only the masked text is shown.
+	    # The chain container still exists, and compose would call it an orphan.
+	    docker logs "$name" 2>&1 | COMPOSE_IGNORE_ORPHANS=true runner /spike/lh_report.py mask \
+	      || echo "the log of $name could not be masked, so it is not shown" >&2
 	    docker rm "$name" > /dev/null
 	    exit "$code"
 	    ;;
