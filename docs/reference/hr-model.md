@@ -513,7 +513,7 @@ Een grotere set krijgt een eigen issue als hij nodig is.
 
 De seed-generator staat in `projects/hr/src/seed/`.
 Start de stack op de Mac met `just platform-up` en draai daarna `just hr-seed <command>`.
-Start de stack op de Beelink met `just beelink-up` en draai daarna `just beelink-run hr-seed <command>`.
+Start de stack op de demo-host met `just demo-host-up` en draai daarna `just demo-host-run hr-seed <command>`.
 De drie quarantainerijen staan in `seed/bad_rows.py`.
 
 | Commando | Doet | Faalt als |

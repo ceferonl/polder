@@ -1,8 +1,8 @@
-# Runbook voor de SRDP-compose op de Beelink
+# Runbook voor de SRDP-compose op de demo-host
 
-Deze pagina beschrijft hoe de demo-stack op de Beelink start, draait en stopt.
+Deze pagina beschrijft hoe de demo-stack op de demo-host start, draait en stopt.
 De stack draait onder rootless Podman van de gebruiker die de eigenaar-clone bezit.
-De eigenaar-clone is `~/repositories/polder-stack`.
+Het commando `just --evaluate stack_owner` toont het pad van de eigenaar-clone.
 De variabele `SRDP_STACK_OWNER` overschrijft dat pad.
 De Docker CLI met de Compose-plugin praat via `DOCKER_HOST` met de Podman-socket van die gebruiker.
 Traefik bindt alleen op `SRDP_BIND_ADDRESS`, standaard `127.0.0.1`, op poort 80 en 443.
@@ -11,8 +11,8 @@ De Mac bereikt de stack via een SSH-tunnel.
 ## Hostvoorwaarden
 
 Doe deze stappen één keer.
-De Beelink draait Fedora met SELinux in de modus enforcing.
-De Beelink-overrides geven elke bind-mount het label `z`, dus SELinux vraagt geen eigen stap.
+De demo-host draait Fedora met SELinux in de modus enforcing.
+De demo-host-overrides geven elke bind-mount het label `z`, dus SELinux vraagt geen eigen stap.
 
 1. Laat gebruikers vanaf poort 80 binden, met een bestand in `/etc/sysctl.d/`.
 
@@ -55,55 +55,55 @@ Het eenmalig overzetten van de stack die nu draait, staat in issue #84.
 1. Clone de repo vanuit een bestaande checkout naar de map van de eigenaar.
 
    ```bash
-   git clone "$(git remote get-url origin)" "${SRDP_STACK_OWNER:-$HOME/repositories/polder-stack}"
+   git clone "$(git remote get-url origin)" "$(just --evaluate stack_owner)"
    ```
 
 2. Verplaats `deploy/docker/.env`, `deploy/docker/certs/`, `deploy/docker/login-client.pat` en `deploy/zitadel-admin/` uit de oude checkout naar dezelfde paden in de eigenaar-clone.
    Gebruik daarvoor `mv`.
    Toon de inhoud van deze bestanden niet, want ze bevatten geheimen.
 3. Werk daarna niet in de eigenaar-clone.
-   Alleen de `beelink-*`-recepten wijzigen deze map.
+   Alleen de `demo-host-*`-recepten wijzigen deze map.
 
 ## Starten, OIDC instellen en stoppen
 
 Doe deze stappen als de gebruiker, in een eigen worktree met gecommitte code.
 De stack draait uit de eigenaar-clone en niet uit je worktree.
 
-1. Start de stack met `just beelink-up`.
+1. Start de stack met `just demo-host-up`.
    De stack start dan met de integratielaag.
-   Start met `SRDP_STACK_PROFILE=lakehouse just beelink-up` de lakehouse zonder Kafka, Gravitee, SOAP en UC3.
+   Start met `SRDP_STACK_PROFILE=lakehouse just demo-host-up` de lakehouse zonder Kafka, Gravitee, SOAP en UC3.
    Het recept zet de commit van je worktree op de eigenaar-clone en start de stack daar.
    Het recept weigert als je worktree niet-gecommitte wijzigingen aan gevolgde bestanden heeft.
    Niet-gevolgde bestanden blokkeren de start niet.
    Het recept maakt `deploy/docker/.env` van de eigenaar aan als het ontbreekt.
    Het recept geeft de certificaten bij elke start opnieuw uit.
-2. Controleer de status van de stack met `just beelink-status`.
+2. Controleer de status van de stack met `just demo-host-status`.
    Het recept toont de houder, de tijden, de commit en de containers die afwijken.
    Voor de volledige lijst draai je in `deploy/docker` van de eigenaar-clone dit commando.
 
    ```bash
-   COMPOSE_FILE="$(just --evaluate beelink_compose_files)" SRDP_DOMAIN="$(just --evaluate domain)" SRDP_LOGIN_PUBLIC_HOST="$(just --evaluate login_public_host)" docker compose ps -a
+   COMPOSE_FILE="$(just --evaluate demo_host_compose_files)" SRDP_DOMAIN="$(just --evaluate domain)" SRDP_LOGIN_PUBLIC_HOST="$(just --evaluate login_public_host)" docker compose ps -a
    ```
 
    Elke dienst moet `running` tonen.
    De eenmalige diensten `srdp-setup`, `lakekeeper-init`, `zitadel-init` en `zitadel-trusted-domain` tonen `exited` met code 0.
    Onder Podman toont `docker compose ps` geen healthstatus.
    Toon die per container met `podman inspect srdp-zitadel --format '{{.State.Health.Status}}'`.
-3. Stel de OIDC-app van oauth2-proxy in met `just beelink-oidc`.
-4. Stop de stack met `just beelink-down`.
+3. Stel de OIDC-app van oauth2-proxy in met `just demo-host-oidc`.
+4. Stop de stack met `just demo-host-down`.
 
 De stack onthoudt `SRDP_STACK_PROFILE` niet, want de variabele geldt per commando.
-Zet bij een lakehouse-stack de variabele ook voor `beelink-run`, `beelink-oidc`, `beelink-zitadel` en `beelink-lakekeeper`.
-`just beelink-down` werkt voor beide standen zonder de variabele.
+Zet bij een lakehouse-stack de variabele ook voor `demo-host-run`, `demo-host-oidc`, `demo-host-zitadel` en `demo-host-lakekeeper`.
+`just demo-host-down` werkt voor beide standen zonder de variabele.
 Een wissel van stand verwijdert geen volumes.
-Zet de stack na een lakehouse-test terug met `just beelink-up`.
+Zet de stack na een lakehouse-test terug met `just demo-host-up`.
 
 Een wissel van stand verandert de route van `hr` tussen CDC en dlt.
 `chain_schedule` bouwt daarna Silver, Gold en de ODS opnieuw uit de andere route.
 De dlt-route ziet geen DELETE en geen UPDATE die `mutatiedatum` gelijk laat.
 Een verwijderde medewerker uit een eerdere lakehouse-periode kan daardoor weer in de API verschijnen.
 Ook de Gold-historie en `modified_at` veranderen.
-Draai na een wissel `just beelink-run hr-seed reset` en daarna `just beelink-run hr-seed init`, met de variabele van de nieuwe stand.
+Draai na een wissel `just demo-host-run hr-seed reset` en daarna `just demo-host-run hr-seed init`, met de variabele van de nieuwe stand.
 Deze commando's wissen de demodata.
 De testset zet de data zelf terug, dus daar vervalt deze stap.
 
@@ -116,7 +116,7 @@ Zitadel kan bij de eerste start falen op `Errors.Instance.Domain.AlreadyExists`.
 Dat gebeurt als een eerdere start de setup halverwege afbrak.
 Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
 
-1. Neem de lease met `just beelink-claim`.
+1. Neem de lease met `just demo-host-claim`.
 2. Wis de database in de Postgres-container.
 
    ```bash
@@ -129,15 +129,15 @@ Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
    rm -f login-client.pat ../zitadel-admin/admin.pat
    ```
 
-4. Start de stack opnieuw met `just beelink-up`.
+4. Start de stack opnieuw met `just demo-host-up`.
    De dienst `srdp-setup` maakt de database opnieuw aan.
 
 ## Pad D: CDC met Debezium
 
-De Beelink-stack laadt standaard `docker-compose.integration.yml` en `docker-compose.hr-integration.yml` na de platform-overlay en de HR-overlay.
+De demo-host-stack laadt standaard `docker-compose.integration.yml` en `docker-compose.hr-integration.yml` na de platform-overlay en de HR-overlay.
 De eerste bevat naast Gravitee ook `srdp-kafka`, `srdp-kafka-init`, `srdp-gold-event-listener` en `srdp-kafka-connect`.
 De tweede bevat `srdp-hr-source-cdc-init`.
-Het bestand `docker-compose.beelink-integration.yml` geeft de bind-mounts van deze laag het label `z`.
+Het bestand `docker-compose.demo-host-integration.yml` geeft de bind-mounts van deze laag het label `z`.
 Met `SRDP_STACK_PROFILE=lakehouse` laadt de stack deze drie bestanden niet.
 Een bestaand slot `hr_cdc` houdt dan WAL vast, met een grens van 1 GB.
 Volg bij een vervallen slot de sectie [Een vervallen slot](#een-vervallen-slot).
@@ -156,7 +156,7 @@ De werking staat in [Integratie](../architecture/integration.md#wijzigingen-uit-
    ```
 
    De eenmalige diensten `srdp-kafka-init` en `srdp-hr-source-cdc-init` tonen `exited` met code 0.
-2. Voeg medewerker `999001` toe, wijzig hem en verwijder hem met `just beelink-run hr-seed cdc-demo`.
+2. Voeg medewerker `999001` toe, wijzig hem en verwijder hem met `just demo-host-run hr-seed cdc-demo`.
 3. Start de job `chain_job` in Dagster, of wacht op de volgende tick van `chain_schedule`.
 4. Toon de drie events in `bronze.hr_cdc_employee` met `_cdc_op` `c`, `u` en `d`.
    Toon de medewerker in `silver.hr_cdc_employee` met `is_deleted = true`.
@@ -165,14 +165,14 @@ De werking staat in [Integratie](../architecture/integration.md#wijzigingen-uit-
 
 Medewerker `100050` heeft één actief contract en komt in geen ander seed-commando voor.
 
-1. Wijzig de achternaam met `just beelink-run hr-seed cdc-update`.
+1. Wijzig de achternaam met `just demo-host-run hr-seed cdc-update`.
    Het commando zet de achternaam op `Verbeek` en laat `mutatiedatum` staan.
 2. Wacht 60 seconden, zodat Debezium de wijziging in de CDC-topics zet.
    Start dan de job `chain_job`, of wacht op de volgende tick van `chain_schedule`.
 3. Controleer dat `bronze.hr_cdc_employee` een rij met `_cdc_op` `u` voor medewerker `100050` heeft.
    Controleer dat Gold en `GET /persons/{id}` de achternaam `Verbeek` tonen.
    Ontbreekt de `u`-rij, wacht dan 30 seconden en start de job opnieuw.
-4. Verwijder de medewerker met `just beelink-run hr-seed cdc-delete`.
+4. Verwijder de medewerker met `just demo-host-run hr-seed cdc-delete`.
    Het commando laat contract `100050-1` in de bron staan.
 5. Wacht weer 60 seconden en start de job `chain_job`.
 6. Controleer dat `bronze.hr_cdc_employee` een rij met `_cdc_op` `d` voor medewerker `100050` heeft.
@@ -181,35 +181,38 @@ Medewerker `100050` heeft één actief contract en komt in geen ander seed-comma
    Controleer dat `quarantine.hr_employment` contract `100050-1` bevat met de regel `person_deleted`.
 
 Een seed-commando geeft een `SourceStateError` als medewerker `100050` niet in de verwachte staat is.
-Draai dan eerst `just beelink-run hr-seed reset` en daarna `just beelink-run hr-seed init`.
+Draai dan eerst `just demo-host-run hr-seed reset` en daarna `just demo-host-run hr-seed init`.
 
 ### Een vervallen slot
 
 `srdp-hr-source` laat een slot vervallen dat meer dan 1 GB WAL vasthoudt.
 De connector faalt dan, en de healthcheck van `srdp-kafka-connect` wordt `unhealthy`.
 
-1. Neem de lease met `just beelink-claim`.
-2. Verwijder het slot met `just beelink-run hr-cdc-drop-slot`.
-3. Start de stack opnieuw met `just beelink-up`.
+1. Neem de lease met `just demo-host-claim`.
+2. Verwijder het slot met `just demo-host-run hr-cdc-drop-slot`.
+3. Start de stack opnieuw met `just demo-host-up`.
    De connector heeft `snapshot.mode=when_needed`, dus Debezium maakt een nieuw slot en een nieuwe snapshot.
    Een rij die tijdens de storing verdween, krijgt geen `d`-event en blijft in Silver en in Gold actueel.
    Een `seed reset` haalt haar niet weg, omdat de topics het oude INSERT zonder DELETE bewaren.
    Voeg de sleutel in de bron opnieuw toe en verwijder haar weer, of maak de topics opnieuw aan.
-4. Geef de lease vrij met `just beelink-release`.
+4. Geef de lease vrij met `just demo-host-release`.
 
 ### Terugdraaien naar een commit zonder logische replicatie
 
 Postgres start niet met een logisch slot en een `wal_level` lager dan `logical`.
 Haal het slot daarom weg voordat je een commit zonder `wal_level=logical` uitrolt.
 
-1. Neem de lease met `just beelink-claim`.
-2. Rol de huidige commit uit zonder de integratielaag met `SRDP_STACK_PROFILE=lakehouse just beelink-up`.
+1. Neem de lease met `just demo-host-claim`.
+2. Rol de huidige commit uit zonder de integratielaag met `SRDP_STACK_PROFILE=lakehouse just demo-host-up`.
    Het recept verwijdert `srdp-kafka-connect`, zodat het slot niet meer actief is.
    `wal_level=logical` blijft staan, want het staat in `docker-compose.hr.yml`.
-3. Verwijder het slot met `SRDP_STACK_PROFILE=lakehouse just beelink-run hr-cdc-drop-slot`.
+3. Verwijder het slot met `SRDP_STACK_PROFILE=lakehouse just demo-host-run hr-cdc-drop-slot`.
 4. Zet je worktree op de oude commit.
-5. Rol de oude commit uit met `just beelink-up`.
-6. Geef de lease vrij met `just beelink-release`.
+   Een commit van vóór [#597](https://github.com/ceferonl/polder/issues/597) heeft de recepten voor de host onder andere namen.
+   Zoek in die commit met `just --list` het recept dat eindigt op `-claim`.
+   Gebruik in de volgende stappen de recepten met hetzelfde voorvoegsel.
+5. Rol de oude commit uit met `just demo-host-up`.
+6. Geef de lease vrij met `just demo-host-release`.
 
 ### Terug naar de oude namen
 
@@ -223,13 +226,16 @@ De goudevents van die runs verschijnen daardoor nog een keer op `srdp.gold.mater
 UC3 levert niet dubbel, want zijn route slaat een verwerkte `ce_id` over.
 
 1. Zet je worktree op de oude commit.
-2. Rol de commit uit met `just beelink-up`.
-3. Zet de schedule weer aan met `just beelink-run uc3-schedule on`.
-4. Geef de lease vrij met `just beelink-release`.
+   Een commit van vóór [#597](https://github.com/ceferonl/polder/issues/597) heeft de recepten voor de host onder andere namen.
+   Zoek in die commit met `just --list` het recept dat eindigt op `-claim`.
+   Gebruik in de volgende stappen de recepten met hetzelfde voorvoegsel.
+2. Rol de commit uit met `just demo-host-up`.
+3. Zet de schedule weer aan met `just demo-host-run uc3-schedule on`.
+4. Geef de lease vrij met `just demo-host-release`.
 
 ## Monitoring van het platform
 
-`docker-compose.beelink.yml` zet het profiel `monitoring` aan met `profiles: !reset []`.
+`docker-compose.demo-host.yml` zet het profiel `monitoring` aan met `profiles: !reset []`.
 Het profiel bevat `srdp-prometheus`, `srdp-loki`, `srdp-alloy`, `srdp-grafana`, `srdp-node-exporter`, `srdp-postgres-exporter` en `srdp-socket-proxy`.
 Geen van deze containers publiceert een poort.
 De geheugenlimieten zijn 384m voor Prometheus, 256m voor Loki, 128m voor Alloy, 384m voor Grafana en 64m voor node-exporter, postgres-exporter en socket-proxy.
@@ -259,9 +265,9 @@ Prometheus heeft deze jobs.
 
 De rol `monitoring` gebruikt de secret `srdp-postgres-monitoring` met de sleutel `password`.
 De `.env`-naam is `POSTGRES_MONITORING_PASSWORD`.
-`just beelink-up` draait `just docker-secrets`, en dat vult een ontbrekende waarde in een bestaande `deploy/docker/.env` aan.
+`just demo-host-up` draait `just docker-secrets`, en dat vult een ontbrekende waarde in een bestaande `deploy/docker/.env` aan.
 Een losse `docker compose`-opdracht met een `.env` zonder `POSTGRES_MONITORING_PASSWORD` of `GRAFANA_ADMIN_PASSWORD` stopt al bij de interpolatie, ook zonder het profiel `monitoring`.
-Rol de stack dan eerst uit met `just beelink-up`.
+Rol de stack dan eerst uit met `just demo-host-up`.
 `GRAFANA_ADMIN_PASSWORD` staat in het blok "Monitoring profile" van `.env.example`.
 
 Alloy leest de logs met `loki.source.docker`, gefilterd op `com.docker.compose.project=srdp`.
@@ -269,7 +275,7 @@ Het leest ook gestopte containers, zoals de init-containers.
 Alloy vervangt `code`, `state` en de waarde van `password=` door `<redacted>` voordat een regel naar Loki gaat.
 `docker logs` toont de regel nog volledig.
 Alloy heeft geen containersocket en leest de logs via `tcp://socket-proxy:2375`.
-De Beelink-override koppelt de rootless Podman-socket alleen aan `socket-proxy`.
+De demo-host-override koppelt de rootless Podman-socket alleen aan `socket-proxy`.
 De proxy draait met `user: "65532:0"`, en groep 0 is de groep van de eigenaar van de socket.
 Node-exporter en `socket-proxy` hebben `label=disable`.
 De Podman-socket en de host-root `/` van node-exporter zijn zonder `z` gekoppeld.
@@ -313,7 +319,7 @@ De proxy logt die 503 niet en de container blijft `Up`.
 
 ### Meting van de socket-proxy
 
-De meting is van 2026-12-24, op de Beelink met Podman 5.8.4.
+De meting is van 2026-12-24, op de demo-host met Podman 5.8.4.
 De stack ging van commit `7abfee0` naar commit `15db1d1`.
 Een eerdere uitrol op dezelfde dag ging van `293a6e8`, zonder socket-proxy, naar `7abfee0`.
 Beide uitrollen waren een upgrade van een draaiende stack.
@@ -355,7 +361,7 @@ Alloy gaf een minuut na de start één waarschuwing, `could not transfer logs`.
 
 ### Meting van het eigen netwerk
 
-De meting is van 2026-12-25, op de Beelink met Podman 5.8.4.
+De meting is van 2026-12-25, op de demo-host met Podman 5.8.4.
 De stack ging van commit `6c9bdef` naar commit `9e6e3504`.
 De uitrol eindigde om 02:08:38 UTC met exitcode 0.
 De oude stack had geen `srdp-socket-proxy`, niet in Compose en niet als container.
@@ -427,7 +433,7 @@ De eigen login van Grafana staat uit, dus het wachtwoord opent geen sessie.
 ### Gemeten geheugen
 
 Deze metingen komen uit de tijd dat de overlay van pad D nog een eigen Prometheus en Grafana had, met de limieten van toen.
-De meting is van 2026-12-23, op de Beelink.
+De meting is van 2026-12-23, op de demo-host.
 De stack ging van commit `e83a798` naar commit `c1eeaf4`, als upgrade van een draaiende stack.
 De versies zijn Gravitee 4.14.17, Prometheus 3.17.0 en Grafana 13.4.0.
 De getallen komen uit `docker stats --no-stream`, na verkeer op beide API-versies.
@@ -445,15 +451,15 @@ De cgroup van Grafana bereikte de limiet 430 keer, zonder dat de kernel Grafana 
 
 Daarom heeft Grafana nu een limiet van 384m, met `GOMEMLIMIT` op 300MiB.
 Grafana slaat ook alerting, de nieuwsfeed, de preinstall van plugins en de check op plugin-updates over.
-De nieuwe limiet is gemeten op 2026-12-23 in een losse testcontainer op de Beelink, met dezelfde image, provisioning en instellingen.
+De nieuwe limiet is gemeten op 2026-12-23 in een losse testcontainer op de demo-host, met dezelfde image, provisioning en instellingen.
 Na drie keer laden van het dashboard toonde `docker stats` 270,4 MiB, dat is 70 procent van 384m.
 De cgroup had 257 MiB anoniem geheugen en 45 MiB bestandscache, bereikte de limiet niet en gebruikte geen swap.
 Met dezelfde instellingen en een limiet van 256m was `memory.current` 252 MiB, met 37 MiB swap en 15 keer de limiet.
 
 #### Gemeten op de stack met de limiet van 384m
 
-De meting is van 2026-12-23, op de Beelink met Podman 5.8.4.
-De stack ging van commit `eeabeed` naar commit `faa3a4c`, als upgrade van een draaiende stack met `just beelink-up 9`.
+De meting is van 2026-12-23, op de demo-host met Podman 5.8.4.
+De stack ging van commit `eeabeed` naar commit `faa3a4c`, als upgrade van een draaiende stack met `just demo-host-up 9`.
 Het volume `srdp-grafana-data` bleef bestaan.
 De versies zijn Gravitee 4.14.17, Prometheus 3.17.0 en Grafana 13.4.0.
 De meting volgde na verkeer op beide API-versies met een 200, een 401 en een 429, en na drie keer laden van het dashboard.
@@ -490,7 +496,7 @@ docker run --rm --network srdp-monitoring docker.io/curlimages/curl@sha256:7e445
 
 #### Gemeten geheugen van uc3-camel
 
-De meting is van 2026-12-23, op de Beelink met Podman, als upgrade van een draaiende stack naar commit `dcf771b`.
+De meting is van 2026-12-23, op de demo-host met Podman, als upgrade van een draaiende stack naar commit `dcf771b`.
 De getallen komen uit `docker stats --no-stream`, na een geslaagde en een mislukte levering.
 
 | Container | Geheugen | Limiet |
@@ -531,8 +537,8 @@ De demo staat in `docs/demo/kafka-events.md`.
 
 ## Testset voor een cloudrun
 
-De testset van `docs/demo/testset-cloudrun.md` draait ook op de Beelink.
-De Beelink gebruikt een mkcert-certificaat, dus geef het CA-bestand mee.
+De testset van `docs/demo/testset-cloudrun.md` draait ook op de demo-host.
+De demo-host gebruikt een mkcert-certificaat, dus geef het CA-bestand mee.
 De set wist de demodata.
 Het profiel `lakehouse` draait op beide standen van de stack.
 Het profiel `integratie` vraagt een stack met de integratielaag.
@@ -543,24 +549,24 @@ Volg voor het bewijs zonder Kafka de sectie [Testset zonder de integratielaag](#
    Het recept neemt ook de lease.
 
    ```bash
-   just beelink-up
+   just demo-host-up
    ```
 
 2. Draai het profiel `lakehouse`.
 
    ```bash
-   just beelink-run testset "$(just --evaluate domain)" lakehouse compose "$(mkcert -CAROOT)/rootCA.pem"
+   just demo-host-run testset "$(just --evaluate domain)" lakehouse compose "$(mkcert -CAROOT)/rootCA.pem"
    ```
 
 3. Draai het profiel `integratie`.
 
    ```bash
-   just beelink-run testset "$(just --evaluate domain)" integratie compose "$(mkcert -CAROOT)/rootCA.pem"
+   just demo-host-run testset "$(just --evaluate domain)" integratie compose "$(mkcert -CAROOT)/rootCA.pem"
    ```
 
    Controleer dat beide runs met code 0 eindigen.
 
-4. Geef de lease vrij met `just beelink-release`.
+4. Geef de lease vrij met `just demo-host-release`.
 
 ### Testset zonder de integratielaag
 
@@ -568,13 +574,13 @@ Volg voor het bewijs zonder Kafka de sectie [Testset zonder de integratielaag](#
    Het recept neemt ook de lease.
 
    ```bash
-   SRDP_STACK_PROFILE=lakehouse just beelink-up
+   SRDP_STACK_PROFILE=lakehouse just demo-host-up
    ```
 
 2. Draai het profiel `lakehouse`.
 
    ```bash
-   SRDP_STACK_PROFILE=lakehouse just beelink-run testset "$(just --evaluate domain)" lakehouse compose "$(mkcert -CAROOT)/rootCA.pem"
+   SRDP_STACK_PROFILE=lakehouse just demo-host-run testset "$(just --evaluate domain)" lakehouse compose "$(mkcert -CAROOT)/rootCA.pem"
    ```
 
    Controleer dat de run met code 0 eindigt.
@@ -583,10 +589,10 @@ Volg voor het bewijs zonder Kafka de sectie [Testset zonder de integratielaag](#
 4. Zet de stack terug met de integratielaag.
 
    ```bash
-   just beelink-up
+   just demo-host-up
    ```
 
-5. Geef de lease vrij met `just beelink-release`.
+5. Geef de lease vrij met `just demo-host-release`.
 
 ## De stack delen
 
@@ -599,36 +605,36 @@ Gebruik deze commando's.
 
 | Commando | Wat het doet |
 |---|---|
-| `just beelink-up` | Neemt of verlengt de lease en zet de commit van je worktree op de stack. |
-| `just beelink-up <minuten> --env KEY=VALUE --compose-file <naam>` | Start de stack met andere instellingen, zie [Extra opties van `beelink-up`](#extra-opties-van-beelink-up). Geef eerst het aantal minuten. |
-| `just beelink-run <recept> [args]` | Draait een recept bij de eigenaar. Alleen de recepten in `ALLOWED_RECIPES` van `scripts/beelink_stack.py` mogen draaien. `platform-up`, `platform-down` en `demo-accounts` staan daar niet in. |
-| `just beelink-zitadel [secrets-map]` | Zet de Zitadel-instellingen van het platform bij de eigenaar, zoals `demo-accounts` dat doet. |
-| `just beelink-lakekeeper` | Maakt de accounts van Lakekeeper bij de eigenaar, zie [De stack op Iceberg draaien](#de-stack-op-iceberg-draaien). |
-| `just beelink-claim [minuten]` | Houdt de lease langer vast. De standaard is 60 minuten en het maximum is 480. |
-| `just beelink-release` | Geeft de lease terug. |
+| `just demo-host-up` | Neemt of verlengt de lease en zet de commit van je worktree op de stack. |
+| `just demo-host-up <minuten> --env KEY=VALUE --compose-file <naam>` | Start de stack met andere instellingen, zie [Extra opties van `demo-host-up`](#extra-opties-van-demo-host-up). Geef eerst het aantal minuten. |
+| `just demo-host-run <recept> [args]` | Draait een recept bij de eigenaar. Alleen de recepten in `ALLOWED_RECIPES` van `scripts/demo_host_stack.py` mogen draaien. `platform-up`, `platform-down` en `demo-accounts` staan daar niet in. |
+| `just demo-host-zitadel [secrets-map]` | Zet de Zitadel-instellingen van het platform bij de eigenaar, zoals `demo-accounts` dat doet. |
+| `just demo-host-lakekeeper` | Maakt de accounts van Lakekeeper bij de eigenaar, zie [De stack op Iceberg draaien](#de-stack-op-iceberg-draaien). |
+| `just demo-host-claim [minuten]` | Houdt de lease langer vast. De standaard is 60 minuten en het maximum is 480. |
+| `just demo-host-release` | Geeft de lease terug. |
 
 Een normale live test ziet er zo uit.
 
 ```bash
-just beelink-up
-just beelink-run hr-seed reset
-just beelink-run check-orchestration
-just beelink-release
+just demo-host-up
+just demo-host-run hr-seed reset
+just demo-host-run check-orchestration
+just demo-host-release
 ```
 
 Als een ander de lease houdt, stopt het commando met exitcode 75.
 Het commando stopt ook met exitcode 75 als een commando van een andere worktree het slot langer dan 30 seconden vasthoudt.
-Rond dan eerst ander werk af en probeer het opnieuw met `just beelink-up 9`.
+Rond dan eerst ander werk af en probeer het opnieuw met `just demo-host-up 9`.
 Het getal is het aantal minuten dat het recept wacht, met een nieuwe poging elke 15 seconden.
-Exitcode 1 betekent bij `beelink-claim`, `beelink-release` en `beelink-status` dat het recept de actie weigert.
-`beelink-up`, `beelink-run`, `beelink-oidc`, `beelink-zitadel`, `beelink-lakekeeper` en `beelink-down` weigeren ook met exitcode 1.
+Exitcode 1 betekent bij `demo-host-claim`, `demo-host-release` en `demo-host-status` dat het recept de actie weigert.
+`demo-host-up`, `demo-host-run`, `demo-host-oidc`, `demo-host-zitadel`, `demo-host-lakekeeper` en `demo-host-down` weigeren ook met exitcode 1.
 Als ze niet weigeren, geven ze de exitcode van het recept bij de eigenaar door.
 Een andere exitcode dan 0 kan dus ook betekenen dat dat recept faalde.
 Exitcode 2 betekent een fout in het gebruik.
 
-### Extra opties van `beelink-up`
+### Extra opties van `demo-host-up`
 
-`--env` en `--compose-file` veranderen de stack tot de volgende `just beelink-up`.
+`--env` en `--compose-file` veranderen de stack tot de volgende `just demo-host-up`.
 De `.env` van de eigenaar blijft daarbij gelijk.
 Je mag `--env` vaker geven.
 
@@ -644,35 +650,35 @@ Je mag `--env` vaker geven.
 Noem daarom ook elk profiel dat al aanstaat.
 Elke andere sleutel, waarde of naam geeft exitcode 2.
 
-De lease bewaart de opties, en `just beelink-status` toont ze op de regel `extras`.
-`beelink-run`, `beelink-oidc`, `beelink-zitadel`, `beelink-lakekeeper` en `beelink-down` gebruiken ze ook.
-Een `just beelink-up` zonder opties wist ze, ook als een andere sessie dat doet.
+De lease bewaart de opties, en `just demo-host-status` toont ze op de regel `extras`.
+`demo-host-run`, `demo-host-oidc`, `demo-host-zitadel`, `demo-host-lakekeeper` en `demo-host-down` gebruiken ze ook.
+Een `just demo-host-up` zonder opties wist ze, ook als een andere sessie dat doet.
 Dezelfde variabelen in je eigen shell hebben geen effect, en `SRDP_EXTRA_COMPOSE_FILE` ook niet.
 Bevat de lease een onbekende optie, dan negeert het script de opties met een waarschuwing.
-`beelink-status`, `beelink-claim` en `beelink-release` werken dan nog, en `beelink-run` weigert tot de volgende geslaagde `just beelink-up`.
+`demo-host-status`, `demo-host-claim` en `demo-host-release` werken dan nog, en `demo-host-run` weigert tot de volgende geslaagde `just demo-host-up`.
 
 Compose laat de containers van een uitgezet profiel staan, ook met `--remove-orphans`.
-`beelink-up` en `beelink-down` verwijderen daarom zelf de containers van `iceberg` en `s3` als hun profiel uitstaat.
+`demo-host-up` en `demo-host-down` verwijderen daarom zelf de containers van `iceberg` en `s3` als hun profiel uitstaat.
 De volumes blijven staan.
 Een branch zonder deze opties start de standaard-stack ook, maar ruimt deze containers niet op.
 Zet de stack daarom zelf terug voordat je de lease vrijgeeft.
 
 ### Runs zonder proces na een uitrol
 
-`just beelink-up` maakt elke container opnieuw aan.
+`just demo-host-up` maakt elke container opnieuw aan.
 Een Dagster-run die tijdens de uitrol liep, verliest zo zijn proces, want dat proces draait in de container van de code-server.
-Na een geslaagde start draait `beelink-up` daarom het private recept `_beelink-fail-orphaned-runs`.
+Na een geslaagde start draait `demo-host-up` daarom het private recept `_demo-host-fail-orphaned-runs`.
 Dat recept zet een run met status `STARTED` op `FAILURE` als de container van zijn code-server na de start van de run is gestart.
 Een run die na de nieuwe container startte, blijft lopen.
 Een run zonder starttijd of zonder bekende container blijft ook staan.
-De volgende `just beelink-run platform-demo` wacht in stap 0 daardoor niet op een run zonder proces.
+De volgende `just demo-host-run platform-demo` wacht in stap 0 daardoor niet op een run zonder proces.
 Het recept draait `scripts/orphaned_runs.py` in de container `dagster-daemon` (#215).
 
-`just beelink-status` leest de lease zonder er een te nemen.
+`just demo-host-status` leest de lease zonder er een te nemen.
 Elke sessie mag dat altijd doen.
 
 De recepten `platform-up` en `platform-down` weigeren zolang de map van de eigenaar bestaat.
-Gebruik op de Beelink altijd de `beelink-*`-recepten.
+Gebruik op de demo-host altijd de `demo-host-*`-recepten.
 
 Een maintainer of een agent kan een vastgelopen lease wissen.
 Controleer eerst dat de sessie van de houder niet meer draait.
@@ -684,19 +690,19 @@ Het demoscript doorloopt stap 0 tot en met 5 tegen de live stack.
 Stap 6 draait alleen in pad D en voert `cdc-update` en `cdc-delete` uit, met een run na elk commando.
 In pad D wacht het script na elk seed-commando maximaal 60 seconden op de CDC-topics.
 Het draait twee keer achter elkaar.
-Draai het op de Beelink zo.
+Draai het op de demo-host zo.
 
 ```bash
-just beelink-up
-just beelink-run platform-demo
+just demo-host-up
+just demo-host-run platform-demo
 ```
 
 Elke run begint met `seed reset` en wist dus de demodata.
 Het script pauzeert alleen `chain_schedule` tijdens de run.
-Draai `just platform-demo` niet rechtstreeks op de Beelink, want dat omzeilt de lease.
+Draai `just platform-demo` niet rechtstreeks op de demo-host, want dat omzeilt de lease.
 Het script heeft het secretbestand `~/.config/platform/zitadel-service-accounts.secrets` nodig (#64).
-`just beelink-zitadel` maakt dit bestand aan.
-Het bestand moet bestaan in de thuismap van de Beelink-gebruiker die `beelink-run` draait.
+`just demo-host-zitadel` maakt dit bestand aan.
+Het bestand moet bestaan in de thuismap van de demo-host-gebruiker die `demo-host-run` draait.
 De Entra-login is een handmatige test (#28).
 Draai op de Mac `just platform-demo`.
 
@@ -707,15 +713,15 @@ OpenMetadata is een opt-in catalogus met het Compose-profiel `openmetadata`.
 Wijzig de `.env` van de eigenaar-clone niet met de hand.
 Doe deze stappen in een eigen worktree, met de lease.
 
-1. Zet het profiel en de secrets in de `.env` van de eigenaar met `just beelink-run openmetadata-env`.
-2. Start de stack opnieuw met `just beelink-up`.
+1. Zet het profiel en de secrets in de `.env` van de eigenaar met `just demo-host-run openmetadata-env`.
+2. Start de stack opnieuw met `just demo-host-up`.
    Wacht tot de keten minstens één keer gedraaid heeft.
-3. Registreer de callback van `openmetadata.<domein>` met `just beelink-oidc`.
+3. Registreer de callback van `openmetadata.<domein>` met `just demo-host-oidc`.
    Doe dit één keer, na de eerste start met het profiel.
-4. Vervang het admin-wachtwoord en vul de catalogus met `just beelink-run openmetadata-setup`.
-5. Zet de sensor aan met `just beelink-run openmetadata-env sensor=on`.
-6. Start de stack opnieuw met `just beelink-up`.
-7. Controleer de catalogus en de lineage met `just beelink-run check-openmetadata`.
+4. Vervang het admin-wachtwoord en vul de catalogus met `just demo-host-run openmetadata-setup`.
+5. Zet de sensor aan met `just demo-host-run openmetadata-env sensor=on`.
+6. Start de stack opnieuw met `just demo-host-up`.
+7. Controleer de catalogus en de lineage met `just demo-host-run check-openmetadata`.
 
 Met het profiel toont `docker compose ps -a` vier diensten extra.
 De eenmalige dienst `openmetadata-migrate` toont `exited` met code 0.
@@ -725,16 +731,16 @@ Open `https://openmetadata.<domein>/` en log in bij Zitadel.
 Log daarna in bij OpenMetadata met het admin-account uit `~/.config/platform/openmetadata.secrets`.
 Onder Explore staan de tabellen van `srdp_ducklake` en `hr_source`.
 
-![Explore in OpenMetadata met de hr-tabellen in srdp_ducklake](../images/beelink-openmetadata-explore.png)
+![Explore in OpenMetadata met de hr-tabellen in srdp_ducklake](../images/demo-host-openmetadata-explore.png)
 
-`just beelink-run openmetadata-stop` en `just beelink-run openmetadata-start` stoppen en starten alleen de dienst `openmetadata`.
+`just demo-host-run openmetadata-stop` en `just demo-host-run openmetadata-start` stoppen en starten alleen de dienst `openmetadata`.
 
 Zet OpenMetadata uit in deze volgorde.
 
-1. Haal het profiel en de sensor uit de `.env` met `just beelink-run openmetadata-env off`.
-2. Stop en verwijder de vier OpenMetadata-containers met `just beelink-run openmetadata-remove`.
+1. Haal het profiel en de sensor uit de `.env` met `just demo-host-run openmetadata-env off`.
+2. Stop en verwijder de vier OpenMetadata-containers met `just demo-host-run openmetadata-remove`.
    De volumes met de catalogus blijven staan.
-3. Start de stack opnieuw met `just beelink-up 9`, zodat `dagster-code-hr` de sensor niet meer laadt.
+3. Start de stack opnieuw met `just demo-host-up 9`, zodat `dagster-code-hr` de sensor niet meer laadt.
 
 ## De stack op Iceberg draaien
 
@@ -745,17 +751,17 @@ Beide formaten bewaren hun eigen data.
 Doe deze stappen in een eigen worktree, in deze volgorde.
 Geeft een stap exitcode 75, rond dan eerst ander werk af en probeer de stap opnieuw.
 
-1. Start de stack op DuckLake met `just beelink-up 9`.
+1. Start de stack op DuckLake met `just demo-host-up 9`.
    Zitadel moet draaien voordat het de accounts van Lakekeeper kan maken.
-2. Houd de lease lang genoeg vast met `just beelink-claim 240`.
+2. Houd de lease lang genoeg vast met `just demo-host-claim 240`.
    Na een verlopen lease kan een andere sessie de stack overnemen terwijl die op Iceberg draait.
-3. Maak de accounts met `just beelink-lakekeeper`.
+3. Maak de accounts met `just demo-host-lakekeeper`.
    Het recept zet ze in de `.env` van de eigenaar.
    Zonder draaiende Lakekeeper eindigt het met `Lakekeeper does not run, so nothing restarts.`
 4. Toon de profielen die al aanstaan.
 
    ```bash
-   sed -n 's/^COMPOSE_PROFILES=//p' "${SRDP_STACK_OWNER:-$HOME/repositories/polder-stack}/deploy/docker/.env"
+   sed -n 's/^COMPOSE_PROFILES=//p' "$(just --evaluate stack_owner)/deploy/docker/.env"
    ```
 
 5. Pauzeer de schedule en wacht op de laatste run, zoals in [De keten met de hand draaien](#de-keten-met-de-hand-draaien).
@@ -763,19 +769,19 @@ Geeft een stap exitcode 75, rond dan eerst ander werk af en probeer de stap opni
    Zet de profielen uit stap 4 vóór `iceberg,s3`, met een komma ertussen.
 
    ```bash
-   just beelink-up 9 --env LAKE_FORMAT=iceberg --env COMPOSE_PROFILES=iceberg,s3 --env SETUP_GARAGE_ENABLED=true
+   just demo-host-up 9 --env LAKE_FORMAT=iceberg --env COMPOSE_PROFILES=iceberg,s3 --env SETUP_GARAGE_ENABLED=true
    ```
 
 7. Controleer dat `docker logs srdp-lakekeeper-init` eindigt met `Warehouse 'lake' is ready.`
    Faalt de start, zoek de melding dan op in `docs/07-troubleshooting.md`.
-8. Vul een lege bron met `just beelink-run hr-seed init-if-empty`.
+8. Vul een lege bron met `just demo-host-run hr-seed init-if-empty`.
    Een gevulde bron blijft gelijk.
-   Bevat het lakehouse op Iceberg al data van een eerdere keer, draai dan `just beelink-run hr-seed reset` en daarna `just beelink-run hr-seed init`.
+   Bevat het lakehouse op Iceberg al data van een eerdere keer, draai dan `just demo-host-run hr-seed reset` en daarna `just demo-host-run hr-seed init`.
 9. Wacht 60 seconden als stap 8 de bron vulde, zodat Debezium de rijen in de CDC-topics zet.
-10. Draai de keten met `just beelink-run uc3-chain`.
+10. Draai de keten met `just demo-host-run uc3-chain`.
     Ga pas verder na exitcode 0.
-11. Controleer de rechten van de lezer met `just beelink-run check-lake-access refused`.
-12. Blijf je op Iceberg werken, zet de schedule dan aan met `just beelink-run uc3-schedule on`.
+11. Controleer de rechten van de lezer met `just demo-host-run check-lake-access refused`.
+12. Blijf je op Iceberg werken, zet de schedule dan aan met `just demo-host-run uc3-schedule on`.
 
 Beide formaten delen de lokale staat van dlt in het volume `srdp-dlt-state`.
 Alleen een wissel naar een leeg lakehouse is gemeten, en die laadt alles opnieuw.
@@ -801,20 +807,20 @@ De andere drie acties wijzigen alleen de catalogus en tonen dus de rechten in La
 
 Gebruik deze commando's op een draaiende stack, op DuckLake en op Iceberg.
 
-1. Pauzeer `chain_schedule` met `just beelink-run uc3-schedule off`.
+1. Pauzeer `chain_schedule` met `just demo-host-run uc3-schedule off`.
    Exitcode 0 betekent dat de schedule uitstaat.
-   Dagster bewaart deze stand, ook na een nieuwe `just beelink-up`.
+   Dagster bewaart deze stand, ook na een nieuwe `just demo-host-up`.
 2. Wacht tot dit commando `(0 rows)` toont.
 
    ```bash
    docker exec srdp-postgres sh -c "psql -U \"\${POSTGRES_USER:-postgres}\" -d dagster -c \"SELECT run_id, pipeline_name, status FROM runs WHERE status NOT IN ('SUCCESS', 'FAILURE', 'CANCELED')\""
    ```
 
-3. Start `chain_job` met `just beelink-run uc3-chain`.
+3. Start `chain_job` met `just demo-host-run uc3-chain`.
    Het recept wacht maximaal 15 minuten en toont elke nieuwe status van de run.
    Aan het eind toont het `run_id=<run_id>`.
    Exitcode 0 betekent `SUCCESS`, en exitcode 1 betekent dat de run faalde of te lang duurde.
-4. Zet de schedule weer aan met `just beelink-run uc3-schedule on`.
+4. Zet de schedule weer aan met `just demo-host-run uc3-schedule on`.
 
 In de webinterface van Dagster staan de schakelaar van de schedule onder Automation en de runs onder Runs.
 
@@ -826,22 +832,22 @@ Een schema of een tabel die nu ontstaat, is onzichtbaar zodra de controle weer a
 Draai daarom geen `hr-seed reset` en geen `uc3-chain` tijdens deze stappen.
 Push niet tussen de commits van stap 3 en stap 6, zodat `authorization = false` nooit op GitHub komt.
 
-1. Houd de lease vast met `just beelink-claim 240`.
+1. Houd de lease vast met `just demo-host-claim 240`.
    Na een verlopen lease krijgt een andere sessie een stack zonder rechtencontrole.
 2. Pauzeer de schedule en wacht op de laatste run, zoals in [De keten met de hand draaien](#de-keten-met-de-hand-draaien).
 3. Zet `authorization = false` in `[setup.lakekeeper]` van `srdp.toml` en commit dat.
 4. Start de stack met het commando van stap 6 van [De stack op Iceberg draaien](#de-stack-op-iceberg-draaien), en voeg `--env LAKEKEEPER_AUTHZ_BACKEND=allowall` toe.
-5. Controleer de lezer met `just beelink-run check-lake-access allowed`.
+5. Controleer de lezer met `just demo-host-run check-lake-access allowed`.
 6. Zet `authorization = true` terug en commit dat, ook als stap 4 of stap 5 faalt.
 7. Ga terug naar DuckLake zoals in [Terug naar DuckLake](#terug-naar-ducklake), of draai stap 6 van [De stack op Iceberg draaien](#de-stack-op-iceberg-draaien) opnieuw.
-   Zet na een start op Iceberg de schedule aan met `just beelink-run uc3-schedule on`.
+   Zet na een start op Iceberg de schedule aan met `just demo-host-run uc3-schedule on`.
 
 ### Terug naar DuckLake
 
 1. Pauzeer de schedule en wacht op de laatste run, zoals in [De keten met de hand draaien](#de-keten-met-de-hand-draaien).
-   Sla deze stap over als `just beelink-run` weigert, zoals na een mislukte `just beelink-up`.
+   Sla deze stap over als `just demo-host-run` weigert, zoals na een mislukte `just demo-host-up`.
    Doe de stap in dat geval direct na stap 4.
-2. Start de stack zonder opties met `just beelink-up 9`.
+2. Start de stack zonder opties met `just demo-host-up 9`.
 3. Controleer dat dit commando geen uitvoer geeft.
 
    ```bash
@@ -851,14 +857,14 @@ Push niet tussen de commits van stap 3 en stap 6, zodat `authorization = false` 
    Staat het profiel `s3` in de `.env` van de eigenaar, dan hoort `srdp-garage` er wel te staan.
 4. Herhaal stap 2 en stap 3 als de start faalt of als er nog een container van Lakekeeper of OpenFGA staat.
    Geef de lease niet vrij zolang zo'n container er staat.
-5. Wis de bron en het lakehouse met `just beelink-run hr-seed reset`.
-6. Vul de bron met `just beelink-run hr-seed init`.
+5. Wis de bron en het lakehouse met `just demo-host-run hr-seed reset`.
+6. Vul de bron met `just demo-host-run hr-seed init`.
    Geen dienst in Compose doet dit, dus zonder deze stap krijgt de volgende sessie een lege bron.
 7. Wacht 60 seconden, zodat Debezium de rijen in de CDC-topics zet.
-8. Draai de keten met `just beelink-run uc3-chain`.
+8. Draai de keten met `just demo-host-run uc3-chain`.
    Ga pas verder na exitcode 0.
-9. Zet de schedule aan met `just beelink-run uc3-schedule on`.
-10. Geef de lease vrij met `just beelink-release`.
+9. Zet de schedule aan met `just demo-host-run uc3-schedule on`.
+10. Geef de lease vrij met `just demo-host-release`.
 
 Deze onderdelen blijven achter en veranderen niets aan de stack op DuckLake:
 
@@ -886,7 +892,7 @@ Geen commando in dit runbook toont die eerdere start.
 Weet je het niet zeker, doe dan eerst stap 1 tot en met 7 van die sectie en ga terug met [Terug naar DuckLake](#terug-naar-ducklake).
 
 De melding van zo'n mislukte start en de oorzaak staan onder [Lakekeeper is bootstrapped by another identity](../07-troubleshooting.md#lakekeeper-is-bootstrapped-by-another-identity).
-De herstelstappen daar gelden niet voor de Beelink, en voor de Beelink bestaat geen getest herstel.
+De herstelstappen daar gelden niet voor de demo-host, en voor de demo-host bestaat geen getest herstel.
 
 De vergelijking heeft het standaardprofiel `integratie` nodig, omdat de route over de CDC-topics Kafka leest.
 Draai `unset SRDP_STACK_PROFILE` en laat de variabele voor elke stap leeg.
@@ -897,9 +903,9 @@ Faalt een van de stappen 5 tot en met 9 met een andere exitcode, ga dan direct n
 Dat geldt ook als stap 9 weigert.
 Begin voor een nieuwe poging na stap 11 weer bij stap 1.
 
-1. Start de gewone stack met `just beelink-up 9`.
-   `just beelink-run` werkt pas na een geslaagde start vanuit je worktree.
-2. Houd de lease vast met `just beelink-claim 240`.
+1. Start de gewone stack met `just demo-host-up 9`.
+   `just demo-host-run` werkt pas na een geslaagde start vanuit je worktree.
+2. Houd de lease vast met `just demo-host-claim 240`.
 3. Pauzeer de schedule en wacht op de laatste run, zoals in [De keten met de hand draaien](#de-keten-met-de-hand-draaien).
 4. Zet `authorization = false` in `[setup.lakekeeper]` van `srdp.toml` en commit alleen die wijziging.
    Push niet tussen deze commit en de commit van stap 10.
@@ -909,14 +915,14 @@ Begin voor een nieuwe poging na stap 11 weer bij stap 1.
    Geef `--env LAKE_FORMAT=iceberg` niet mee, want de stack blijft op DuckLake.
 
    ```bash
-   just beelink-up 9 --compose-file docker-compose.lake-compare.yml --env COMPOSE_PROFILES=iceberg,s3 --env SETUP_GARAGE_ENABLED=true
+   just demo-host-up 9 --compose-file docker-compose.lake-compare.yml --env COMPOSE_PROFILES=iceberg,s3 --env SETUP_GARAGE_ENABLED=true
    ```
 
 7. Controleer dat `docker logs srdp-lakekeeper-init` eindigt met `Warehouse 'lake-compare' is ready.`
-8. Vul een lege bron met `just beelink-run hr-seed init-if-empty`.
-   Draaide de stack hiervoor als `lakehouse`, draai dan `just beelink-run hr-seed reset` en daarna `just beelink-run hr-seed init`.
+8. Vul een lege bron met `just demo-host-run hr-seed init-if-empty`.
+   Draaide de stack hiervoor als `lakehouse`, draai dan `just demo-host-run hr-seed reset` en daarna `just demo-host-run hr-seed init`.
    Wacht 60 seconden als deze stap de bron vulde, zodat Debezium de rijen in de CDC-topics zet.
-9. Vergelijk de formaten met `just beelink-run lake-parity`.
+9. Vergelijk de formaten met `just demo-host-run lake-parity`.
 10. Zet `authorization = true` terug en commit dat, ook als een eerdere stap faalde.
 11. Ga terug naar de gewone stack met de stappen van [Terug naar DuckLake](#terug-naar-ducklake).
     Die stappen vullen het DuckLake-lakehouse opnieuw en geven de lease vrij.
@@ -926,15 +932,15 @@ De uitkomsten van stap 9 betekenen het volgende.
 | Exitcode | Betekenis |
 |---|---|
 | 0 | Beide formaten geven dezelfde tabellen. |
-| 1 met `no lease`, `no successful beelink-up` of `containers outside the owner` in de melding | `just beelink-run` weigert, en er is niets gedraaid. |
+| 1 met `no lease`, `no successful demo-host-up` of `containers outside the owner` in de melding | `just demo-host-run` weigert, en er is niets gedraaid. |
 | 2 | Het recept weigert de stack en leegt niets. De melding noemt de oorzaak. |
 | 75 | Een andere worktree houdt de stack, en er is niets gedraaid. |
 | Een andere waarde, ook 1 zonder die melding | De vergelijking faalde, of de run stopte. Het lakehouse kan al leeg zijn. |
 
 Noemt de melding `containers outside the owner`, dan bestaat er een container van de stack uit een andere map dan de eigenaar-clone.
-`just beelink-status` toont zo'n container als `foreign container`.
-`just beelink-up` in stap 11 maakt de containers van de actieve diensten opnieuw vanuit de eigenaar-clone, maar controleert niet of er daarna nog zo'n container staat.
-Controleer dat na `just beelink-up` zelf met `just beelink-status`, want `just beelink-run` weigert zolang die er staat.
+`just demo-host-status` toont zo'n container als `foreign container`.
+`just demo-host-up` in stap 11 maakt de containers van de actieve diensten opnieuw vanuit de eigenaar-clone, maar controleert niet of er daarna nog zo'n container staat.
+Controleer dat na `just demo-host-up` zelf met `just demo-host-status`, want `just demo-host-run` weigert zolang die er staat.
 
 Het recept toont het rapport en bewaart het in `.lighthouse/work/parity-<stempel>.md` van de eigenaar-clone.
 Het rapport noemt per route en per tabel het aantal rijen en het eerste verschil.
@@ -949,8 +955,8 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
 
 ## De stack openen vanaf de Mac
 
-1. Kopieer alleen `rootCA.pem` uit de map die `mkcert -CAROOT` op de Beelink toont naar een eigen map op de Mac.
-   De CA-sleutel `rootCA-key.pem` blijft op de Beelink.
+1. Kopieer alleen `rootCA.pem` uit de map die `mkcert -CAROOT` op de demo-host toont naar een eigen map op de Mac.
+   De CA-sleutel `rootCA-key.pem` blijft op de demo-host.
 2. Vertrouw de CA op de Mac.
 
    ```bash
@@ -958,7 +964,7 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
    ```
 
    De Mac vertrouwt nu elk certificaat dat deze CA tekent, voor elk domein.
-   De CA-sleutel blijft daarom op de Beelink.
+   De CA-sleutel blijft daarom op de demo-host.
    Maak dit ongedaan als de demo eindigt.
 
    ```bash
@@ -966,15 +972,33 @@ Na de terugweg blijven ook deze onderdelen achter, naast die van [Terug naar Duc
    ```
 
 3. Open de tunnel.
+   Maak eerst op de Mac `~/.config/platform/demo-host.conf` met mode 600, als dat bestand ontbreekt.
 
    ```bash
-   sudo ssh -F "$HOME/.ssh/config" -N -L 127.0.0.1:443:127.0.0.1:443 <beelink>
+   mkdir -p ~/.config/platform
+   [ -e ~/.config/platform/demo-host.conf ] || install -m 600 /dev/null ~/.config/platform/demo-host.conf
    ```
 
-   Vervang `<beelink>` door je eigen SSH-alias.
+   Zet in dat bestand de volgende regels.
+   Vervang `<alias>` door je eigen SSH-alias.
+   Vervang `<gateway>` door de naam van de gateway in de Qlik-tenant.
+   Stap RS-4 in `draaiboek.md` gebruikt `QLIK_GATEWAY`.
+
+   ```bash
+   DEMO_HOST_SSH_ALIAS="<alias>"
+   QLIK_GATEWAY="<gateway>"
+   ```
+
+   Laad het bestand in dezelfde shell en open daarna de tunnel.
+
+   ```bash
+   . ~/.config/platform/demo-host.conf
+   sudo ssh -F "$HOME/.ssh/config" -N -L 127.0.0.1:443:127.0.0.1:443 "${DEMO_HOST_SSH_ALIAS:?}"
+   ```
+
    Je hebt `sudo` nodig, omdat macOS alleen root poort 443 op loopback laat binden.
    Onder `sudo` wijst `~` in de SSH-config naar de home van root.
-   Geef daarom je sleutel mee, bijvoorbeeld `sudo ssh -F "$HOME/.ssh/config" -i "$HOME/.ssh/<sleutel>" -N -L 127.0.0.1:443:127.0.0.1:443 <beelink>`.
+   Geef daarom je sleutel mee, bijvoorbeeld `sudo ssh -F "$HOME/.ssh/config" -i "$HOME/.ssh/<sleutel>" -N -L 127.0.0.1:443:127.0.0.1:443 "${DEMO_HOST_SSH_ALIAS:?}"`.
    Dat is de betrouwbare route, want dit runbook toetst niet of `sudo` `SSH_AUTH_SOCK` behoudt.
    Bind de tunnel nooit aan `0.0.0.0` en gebruik nooit `-g`, want dan staat de stack open op het netwerk.
 4. Open `https://dagster.<domein>` in de browser en log in via Zitadel.

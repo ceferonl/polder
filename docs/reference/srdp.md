@@ -310,4 +310,4 @@ De functie `_sync_app_config` laat de bestaande instelling staan en zet de role 
 Draai `just demo-accounts` na `just docker-oidc`.
 Het recept zet met `_ensure_role_assertion` de instelling `projectRoleAssertion` op het project aan.
 Met `_ensure_roles_in_token` zet het `accessTokenRoleAssertion` op de app `oauth2-proxy` aan.
-[Automatisch instellen](zitadel-entra.md#automatisch-instellen) beschrijft het recept en de variant voor de Beelink.
+[Automatisch instellen](zitadel-entra.md#automatisch-instellen) beschrijft het recept en de variant voor de demo-host.

@@ -179,9 +179,9 @@ SRDP applies this to what an image contains, who runs it, what it can change and
 On 2026-12-26 an authorized penetration test of the SRDP demo ran with [Strix](https://github.com/usestrix/strix) 1.8.1.
 The sandbox image was `ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759`, pinned by digest.
 The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STRIX_LLM` in `~/.config/platform/strix.secrets`.
-The intended target was the Compose stack on the Beelink at commit `ab7f98f`, with synthetic data only.
+The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
 Only a white-box scan of a clone at that commit ran, and no attack reached the running stack.
-The recipe `just beelink-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
+The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
 
 The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
@@ -214,7 +214,7 @@ The trial run and the deep run against the live stack did not run, so they have 
 Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
 Every tool in the sandbox resolves `*.srdp.localhost` to loopback under glibc (RFC 6761), where Traefik does not listen inside the sandbox.
 Strix offers no way to override that resolution for its proxy and browser, and host networking fails the Caido port.
-The recipe `just beelink-pentest` uses host networking, so it starts Strix but cannot complete a live run yet.
+The recipe `just demo-host-pentest` uses host networking, so it starts Strix but cannot complete a live run yet.
 No deep budget was derived, because the deep run did not run, so `strix_deep_budget` stays at its default of 25.
 A live path needs a change beyond the scope of this test and is tracked in [issue #618](https://github.com/ceferonl/polder/issues/618).
 

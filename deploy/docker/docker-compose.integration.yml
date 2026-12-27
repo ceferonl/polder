@@ -6,7 +6,7 @@
 # sends them. It also runs UC3: uc3-camel delivers the HR employees from the OEAPI as a CSV
 # file to an SFTP receiver.
 # Load it after docker-compose.platform.yml, and load docker-compose.hr-integration.yml after it.
-# `just integration-up` does that on a laptop, `just beelink-up` on the Beelink.
+# `just integration-up` does that on a laptop, `just demo-host-up` on the demo-host.
 x-gravitee-hardened: &gravitee-hardened
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]

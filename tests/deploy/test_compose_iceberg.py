@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from tests.deploy.test_compose import COMPOSE_FILE, DOMAIN, REPO_ROOT, render_project
-from tests.deploy.test_compose_beelink import PLATFORM_REQUIRED_ENV, beelink_files
+from tests.deploy.test_compose_demo_host import PLATFORM_REQUIRED_ENV, demo_host_files
 
 from srdp.io.iceberg import IcebergSettings
 from srdp.io.lake import LakeSettings
@@ -78,8 +78,8 @@ def _own_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def render(tmp_path: Path, env: dict[str, str]) -> Services:
-    """Return the services of the whole stack, with every overlay of the Beelink."""
-    return render_project(tmp_path, {**PLATFORM_REQUIRED_ENV, **env}, files=tuple(beelink_files()))["services"]
+    """Return the services of the whole stack, with every overlay of the demo-host."""
+    return render_project(tmp_path, {**PLATFORM_REQUIRED_ENV, **env}, files=tuple(demo_host_files()))["services"]
 
 
 @pytest.fixture

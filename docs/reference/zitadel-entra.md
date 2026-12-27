@@ -10,8 +10,8 @@ Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1` en SRDP `0.4.0-rc.2`,
 ## Automatisch instellen
 
 Het recept `just demo-accounts` zet alle instellingen van deze pagina in één keer.
-Op de Beelink heet het recept `just beelink-zitadel`.
-Draai eerst `just docker-oidc` of `just beelink-oidc`, zodat project `srdp` en app `oauth2-proxy` bestaan.
+Op de demo-host heet het recept `just demo-host-zitadel`.
+Draai eerst `just docker-oidc` of `just demo-host-oidc`, zodat project `srdp` en app `oauth2-proxy` bestaan.
 
 Het recept doet het volgende:
 
@@ -46,7 +46,7 @@ Een bestaande IdP `Microsoft` houdt zijn instellingen.
 Na de eerste Entra-login draai je het recept nog een keer, zodat de nieuwe gebruiker de rol krijgt.
 Log daarna opnieuw in, want het token krijgt de rol pas bij een nieuwe login.
 
-Getest op 2026-12-22 op de Beelink, met rootless Podman en Zitadel `v4.11.1`.
+Getest op 2026-12-22 op de demo-host, met rootless Podman en Zitadel `v4.11.1`.
 
 Een testrun op Azure heeft geen Secret Manager van OVHcloud nodig.
 `just azure-up` leest `entra.secrets` uit `~/.config/platform/` en zet de IdP `Microsoft`.
@@ -152,7 +152,7 @@ Zitadel maakt bij de eerste login een eigen gebruiker aan.
 Je kent de rol `hr-reader` daarna met de hand toe in Zitadel.
 
 Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1`, Login V2 en een Entra-test-tenant.
-Opnieuw getest op 2026-12-22 op de Beelink met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,beelink}.yml`, Zitadel `v4.11.1` en Login V2.
+Opnieuw getest op 2026-12-22 op de demo-host met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,demo-host}.yml`, Zitadel `v4.11.1` en Login V2.
 De login heeft de https-fix van #56 nodig.
 
 ### Gegevens van de app-registratie
@@ -251,7 +251,7 @@ Deze stappen zijn niet als geheel getest.
    Het recept zet de nieuwe waarde op `srdp/srdp-entra` in Secret Manager.
    `just padc-oidc <env>` leest het secret daar als Zitadel nog geen IdP `Microsoft` heeft.
    Voor een omgeving die je later opbouwt, draait `just padc-up <env>` het recept `padc-secrets` zelf.
-10. Controleer de login op de demo-host met `just beelink-run entra-check`.
+10. Controleer de login op de demo-host met `just demo-host-run entra-check`.
 11. Controleer de login op pad C met `SRDP_PROJECT_ID=<project-id> just entra-check <env>`.
     [Het token van de Entra-gebruiker controleren](#het-token-van-de-entra-gebruiker-controleren) zegt waar het project-id staat.
 12. Log in elke andere omgeving met de hand in via de knop *Microsoft*.
@@ -283,15 +283,15 @@ Bij een volgende login toont Zitadel het formulier niet meer.
 
 De functie `claims` staat in [Controleren](#controleren).
 `roles` bevat `hr-reader`, en `aud` bevat het project-id.
-Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200 (getest op 2026-12-22 op de Beelink).
+Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200 (getest op 2026-12-22 op de demo-host).
 
 oauth2-proxy logt opnieuw in met de nieuwste Zitadel-sessie.
 Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stappen hierboven.
 
 Het recept `entra-check` doet deze stappen automatisch en controleert ook `GET /catalog/tables`.
-Het recept `entra-check` heeft een argument `env` met de waarden `beelink`, `dev`, `stage` en `prod`.
-De standaard is `beelink`.
-Draai het op de Beelink met `just beelink-run entra-check`.
+Het recept `entra-check` heeft een argument `env` met de waarden `demo-host`, `dev`, `stage` en `prod`.
+De standaard is `demo-host`.
+Draai het op de demo-host met `just demo-host-run entra-check`.
 Draai het voor een omgeving van pad C met `just entra-check dev` (of `stage` of `prod`).
 Het domein is dan de waarde van `global.domain` in `deploy/gitops/clusters/ovhcloud/<env>/apps/srdp-values.yaml`, en het recept zet geen eigen CA.
 Zet voor pad C `SRDP_PROJECT_ID` op het Zitadel-project-ID van die omgeving.
@@ -303,7 +303,7 @@ Het geeft één regel per stap en eindigt met het domein en de exitcode.
 Exitcode 0 betekent dat alle stappen slagen en 1 dat een stap faalt.
 Exitcode 2 betekent dat een instelling ontbreekt of niet klopt.
 Dat geldt ook voor een secretsbestand zonder mode 600, een bestand van de CA dat ontbreekt en een gezette variabele `DEBUG` of `PWDEBUG`.
-Via `beelink-run` geven 1 en 2 ook een weigering van de stack, dus lees de laatste regel van de uitvoer.
+Via `demo-host-run` geven 1 en 2 ook een weigering van de stack, dus lees de laatste regel van de uitvoer.
 Het recept vult *Complete your data* niet in, dus log de eerste keer zelf in volgens [Inloggen met Entra](#inloggen-met-entra).
 Het recept kan ook geen MFA-vraag beantwoorden, dus gebruik een testaccount zonder MFA.
 
@@ -439,6 +439,6 @@ call -H "Authorization: Bearer $USER_TOKEN" "$API/catalog/tables"
 | Met `USER_TOKEN` van de Entra-gebruiker met `hr-reader` | 200 |
 | Met `USER_TOKEN` op `/catalog/tables` | 200, nu, zonder rolcontrole |
 
-De aanroep op `/catalog/tables` gaf 200 op 2026-12-22 op de Beelink.
-De aanroepen op `/persons` gaven op 2026-12-22 op de Beelink 401 zonder token, 403 met het token van `demo-norole` en 200 met `USER_TOKEN` van de Entra-gebruiker.
+De aanroep op `/catalog/tables` gaf 200 op 2026-12-22 op de demo-host.
+De aanroepen op `/persons` gaven op 2026-12-22 op de demo-host 401 zonder token, 403 met het token van `demo-norole` en 200 met `USER_TOKEN` van de Entra-gebruiker.
 Het account `demo-norole` had op 2026-12-22 nog een voorvoegsel in zijn naam.

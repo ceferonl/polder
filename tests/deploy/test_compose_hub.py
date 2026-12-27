@@ -6,7 +6,7 @@ import pytest
 import yaml
 from tests.deploy.hub_env import hub_active, serves
 from tests.deploy.test_compose import COMPOSE_FILE, DOCKER, DOMAIN, REPO_ROOT, render_project
-from tests.deploy.test_compose_beelink import PLATFORM_REQUIRED_ENV, beelink_files
+from tests.deploy.test_compose_demo_host import PLATFORM_REQUIRED_ENV, demo_host_files
 
 from srdp.hub.catalog import ENTRIES
 
@@ -60,15 +60,15 @@ def test_openmetadata_profile_adds_catalog(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_integration_layer_adds_the_portal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Beelink stack with the integration layer shows grafana and the portal."""
-    environment = hub_environment(tmp_path, PLATFORM_REQUIRED_ENV, tuple(beelink_files("integratie")))
+    """The demo-host stack with the integration layer shows grafana and the portal."""
+    environment = hub_environment(tmp_path, PLATFORM_REQUIRED_ENV, tuple(demo_host_files("integratie")))
 
     assert hub_active(environment, monkeypatch) == BASE | {"grafana", "portal"}
 
 
 def test_lakehouse_has_no_portal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The Beelink lakehouse stack shows grafana and no portal."""
-    environment = hub_environment(tmp_path, PLATFORM_REQUIRED_ENV, tuple(beelink_files("lakehouse")))
+    """The demo-host lakehouse stack shows grafana and no portal."""
+    environment = hub_environment(tmp_path, PLATFORM_REQUIRED_ENV, tuple(demo_host_files("lakehouse")))
 
     assert hub_active(environment, monkeypatch) == BASE | {"grafana"}
 
@@ -87,7 +87,7 @@ def router_rules() -> list[str]:
 def test_every_link_has_a_route(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Each link that Compose can turn on has a router for its host and path."""
     env = {**PLATFORM_REQUIRED_ENV, "COMPOSE_PROFILES": "openmetadata"}
-    environment = hub_environment(tmp_path, env, tuple(beelink_files("integratie")))
+    environment = hub_environment(tmp_path, env, tuple(demo_host_files("integratie")))
     active = hub_active(environment, monkeypatch)
     rules = router_rules()
     links = {

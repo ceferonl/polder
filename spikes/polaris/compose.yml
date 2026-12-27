@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Spike #163: Apache Polaris as Iceberg REST catalog with DuckDB and PyIceberg, Keycloak OIDC, S3 without STS.
-# A separate Compose project: it never touches the shared SRDP stack or the Beelink stack.
+# A separate Compose project: it never touches the shared SRDP stack or the demo-host stack.
 # Start it through `just spike-polaris-run <local|ovh>`, which passes
 # ~/.config/platform/polaris-spike.secrets and ~/.config/platform/iceberg-spike.secrets as env files.
 name: srdp-polaris-spike
