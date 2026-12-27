@@ -33,6 +33,8 @@ LOCAL_TARGET = "local"
 DLT_DIR = "dlt"
 RECORD_FILE = "run.json"
 CONTRACT_TABLE = "gold.hr_contract"
+# The findings that change the platform code. `s3_prefix` is a platform setting, and `dlt_fits` changes nothing.
+WORKAROUNDS = ("technical_schema", "schemas_through", "writer_account", "realm_header")
 
 
 class _RunRecord(BaseModel):
@@ -120,8 +122,12 @@ def judge(number: int, run: chain.RouteRun, results: Path, findings: Findings) -
         if before == after:
             return Noted("fails", change)
         detail = f"{detail}; {change}"
+    if findings.s3_prefix:
+        detail = f"{detail}; setting s3_prefix {findings.s3_prefix!r}"
+    if not findings.dlt_fits:
+        detail = f"{detail}; dlt_fits is false"
     defaults = Findings()
-    workarounds = [name for name in Findings.model_fields if getattr(findings, name) != getattr(defaults, name)]
+    workarounds = [name for name in WORKAROUNDS if getattr(findings, name) != getattr(defaults, name)]
     if workarounds:
         return Noted("works-with-workaround", f"{detail}; workarounds: {', '.join(workarounds)}")
     return Noted("works", detail)

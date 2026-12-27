@@ -198,3 +198,15 @@ def test_failed_run_leaves_no_old_result(
     assert record.outcome == "fails"
     assert state.exists() is kept
     assert not (results / f"run{number}").exists()
+
+
+@pytest.mark.parametrize(
+    ("findings", "named"),
+    [({"s3_prefix": "warehouse"}, "s3_prefix 'warehouse'"), ({"dlt_fits": False}, "dlt_fits is false")],
+)
+def test_finding_that_works_around_nothing(tmp_path: Path, findings: dict[str, object], named: str) -> None:
+    """A platform setting or a dlt that does not fit is named, and does not change the outcome."""
+    noted = lh_chain.judge(1, make_run(), tmp_path / "local", lh_workaround.Findings(**findings))
+    assert noted.outcome == "works"
+    assert named in noted.detail
+    assert "workarounds" not in noted.detail
