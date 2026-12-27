@@ -82,7 +82,7 @@ Er zijn twee rollen, en de API leest ze uit het token van Zitadel.
 | Kolommen, aantal rijen en voorbeeldrijen van elke andere tabel | `platform-admin` |
 | HR-dashboard | `hr-reader` of `platform-admin` |
 | Dagster en de SQL-console | `platform-admin` |
-| Namen van schema's en tabellen, runs en assets van Dagster, `/token` en de andere apps | alleen de login |
+| Namen van schema's en tabellen, runs en assets van Dagster, `/token`, `POST /ingest/income` van `cbs-example` en de andere apps | alleen de login |
 
 Voor Dagster, de SQL-console en het HR-dashboard doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
 De API controleert het token en antwoordt met 204, 401 of 403.
