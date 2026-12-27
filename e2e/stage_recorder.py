@@ -120,6 +120,7 @@ class StagedVideo(NamedTuple):
         output_root: Folder that holds one folder per recording.
         known: Values that may not show in the video or the log, by name.
         stages: The function that films each stage, or its preparation, in video order.
+        optional: Names of the stages that the video can do without. The first stage is never optional.
     """
 
     name: str
@@ -128,6 +129,7 @@ class StagedVideo(NamedTuple):
     output_root: Path
     known: Mapping[str, str]
     stages: Mapping[str, StageFilm | PreparedStage]
+    optional: tuple[str, ...] = ()
 
 
 class HidingFormatter(logging.Formatter):
@@ -280,6 +282,7 @@ def _new_manifest(video: StagedVideo) -> Manifest:
         started_at=now,
         stages=tuple(video.stages),
         segments={},
+        optional=video.optional,
     )
 
 
@@ -388,7 +391,7 @@ def finish_video(video: StagedVideo) -> Path:
 
     Raises:
         FileNotFoundError: A program is missing, or the video has no recording.
-        StageError: A stage is not filmed. The message names all missing stages.
+        StageError: A stage that is not optional is not filmed. The message names all missing stages.
         SecretLeakError: An output or the log holds a secret or private data.
         RecordingTooLongError: The video is longer than its limit.
     """
@@ -411,6 +414,9 @@ def finish_video(video: StagedVideo) -> Path:
             segment.model_copy(update={"path": shutil.copy2(segment.path, Path(folder) / f"{number}.webm")})
             for number, segment in enumerate(segments)
         ]
+        for stage in manifest.stages:
+            if stage not in manifest.segments:
+                logger.warning("The video has no optional stage %s.", stage)
         path = finish_film(manifest.directory, copies, meta, SecretGuard(video.known))
         logger.info("The video is ready. The raw scenes are still in %s, remove them after the check.", SCENES_DIR_NAME)
     return path
