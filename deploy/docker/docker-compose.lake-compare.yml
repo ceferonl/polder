@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Comparison overlay (#382): Lakekeeper next to the DuckLake catalog in one stack that stays on DuckLake, and the
 # one-off service parity, which runs the HR chain on both formats. Load it after every other file, also after
-# docker-compose.beelink.yml, with COMPOSE_PROFILES=iceberg,s3 and SETUP_GARAGE_ENABLED=true.
+# docker-compose.demo-host.yml, with COMPOSE_PROFILES=iceberg,s3 and SETUP_GARAGE_ENABLED=true.
 #
 # Lakekeeper checks no token and no privilege here, so any service that reaches it can write. That is why it moves
 # to a network of its own, without the apps and the code servers. srdp-setup refuses allowall as long as

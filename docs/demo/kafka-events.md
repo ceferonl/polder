@@ -2,7 +2,7 @@
 
 De sensor `gold_event_sensor` publiceert na een geslaagde run één event per goudtabel op het topic `srdp.gold.materialized`.
 De dienst `srdp-gold-event-listener` leest het topic en toont elk event als één logregel.
-De demo vraagt de integratielaag, die start met `just integration-up -d` of `just beelink-up`.
+De demo vraagt de integratielaag, die start met `just integration-up -d` of `just demo-host-up`.
 De werking staat in [Integratie](../architecture/integration.md#goud-events-en-leveringen).
 
 ## Een logregel
@@ -29,22 +29,22 @@ Het veld `run` bevat hetzelfde run-id als de run in Dagster.
 3. Start de listener met `just kafka start gold-event-listener`.
 4. Controleer dat de drie gemiste regels alsnog verschijnen.
 
-## Op de Beelink
+## Op de demo-host
 
 Start `just events` direct.
-Start `events` nooit via `beelink-run`.
-`beelink-run` houdt de stack-lock vast zolang het recept loopt.
+Start `events` nooit via `demo-host-run`.
+`demo-host-run` houdt de stack-lock vast zolang het recept loopt.
 Het commando `docker logs --follow` stopt niet.
-Elke volgende `beelink-run` blijft daarom hangen.
+Elke volgende `demo-host-run` blijft daarom hangen.
 
-Stop en start de listener met `just beelink-run kafka stop gold-event-listener` en `just beelink-run kafka start gold-event-listener`.
-Stop en start de broker met `just beelink-run kafka stop kafka` en `just beelink-run kafka start kafka`.
+Stop en start de listener met `just demo-host-run kafka stop gold-event-listener` en `just demo-host-run kafka start gold-event-listener`.
+Stop en start de broker met `just demo-host-run kafka stop kafka` en `just demo-host-run kafka start kafka`.
 Het recept `kafka` weigert elke andere actie en elke andere dienst.
 
 ## De toegang controleren
 
 1. Draai `just check-kafka-access`.
-   Op de Beelink draai je `just beelink-run check-kafka-access`.
+   Op de demo-host draai je `just demo-host-run check-kafka-access`.
 2. Controleer dat het recept drie regels met `PASS` toont en stopt met exitcode 0.
 
 De drie controles bewijzen drie dingen.

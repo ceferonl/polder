@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 from tests.deploy.test_compose import DOCKER, render_project
-from tests.deploy.test_compose_beelink import BEELINK_INTEGRATION_FILE, PLATFORM_REQUIRED_ENV, mapping_value
+from tests.deploy.test_compose_demo_host import DEMO_HOST_INTEGRATION_FILE, PLATFORM_REQUIRED_ENV, mapping_value
 from tests.deploy.test_compose_integration import integration_config, integration_services
 from tests.deploy.test_compose_integration_uc3 import INTEGRATION_FILES
 from tests.deploy.test_compose_login import REPO_ROOT
@@ -93,9 +93,9 @@ def test_copied_secret_avoids_run_secrets() -> None:
 
 
 def test_gateway_publishes_no_port() -> None:
-    """The gateway publishes no port in the pad D overlay or its Beelink override."""
-    beelink = mapping_value(yaml.compose(BEELINK_INTEGRATION_FILE.read_text()), "services")
-    gateway = mapping_value(beelink, "gravitee-gateway")
+    """The gateway publishes no port in the pad D overlay or its demo-host override."""
+    demo_host = mapping_value(yaml.compose(DEMO_HOST_INTEGRATION_FILE.read_text()), "services")
+    gateway = mapping_value(demo_host, "gravitee-gateway")
     assert "ports" not in integration_services()["gravitee-gateway"]
     assert "ports" not in {key.value for key, _ in gateway.value}
 

@@ -851,7 +851,7 @@ De tijden zijn van één aanroep.
 | Commando | Uitkomst | Wat onze recepten missen |
 |---|---|---|
 | `olf check all` | gestopt na 347 s, zie hieronder | `just ci` doet lint op `src/` en `projects/`, typecontrole en tests, en geeft geen samenvatting per controle en geen JSON-rapport |
-| `olf infra status` | geslaagd in 2 s, met adressen, pods, services en volumes per namespace, ook als JSON | een recept dat de adressen en de staat van de stack toont; `just beelink-status` toont alleen wie de stack bezet houdt |
+| `olf infra status` | geslaagd in 2 s, met adressen, pods, services en volumes per namespace, ook als JSON | een recept dat de adressen en de staat van de stack toont; `just demo-host-status` toont alleen wie de stack bezet houdt |
 | `olf infra doctor` | geslaagd in 1 s, met 11 controles op hulpmiddelen, broncode en Docker, ook als JSON | een recept dat vooraf alle hulpmiddelen controleert |
 | `olf jobs usage` | geen uitkomst, zie hieronder | een recept dat het geheugen per run van Dagster naast de limiet zet en een maat voorstelt; enkele spike-recepten tonen een momentopname van het verbruik, zoals `spike-catalog-run` en `kafka-profile-spike-usage` |
 | `olf infra maintenance run` | geslaagd, zie [vraag 5](#onderhoud-in-het-cluster) | een recept voor onderhoud, met een proefstand en een rapport per tabel |

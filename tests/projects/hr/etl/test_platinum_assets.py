@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import dagster as dg
 import psycopg2
 from tests.lake_connection import connect_lake
 
+from etl import platinum
 from seed import source
 from srdp.io.ducklake import DuckLakeSettings
 
@@ -31,16 +32,24 @@ def _fte_per_unit(settings: DuckLakeSettings) -> dict[str, tuple[int, Decimal]]:
     return {unit: (employees, fte) for unit, employees, fte in rows}
 
 
-def test_chain_fills_platinum(chain_defs, ducklake_settings):
-    """After one run platinum holds one row per current unit, dated today."""
+def test_chain_fills_platinum(chain_defs, ducklake_settings, monkeypatch):
+    """After one run platinum holds one row per current unit, with the UTC date of the run."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            assert tz is UTC
+            return datetime(2026, 12, 25, 23, 59, tzinfo=UTC)
+
+    monkeypatch.setattr(platinum, "datetime", Clock)
+
     _materialize(chain_defs)
 
     rows = _query(
         ducklake_settings,
         "SELECT count(*), min(reference_date), max(reference_date) FROM ducklake.platinum.fte_per_ou",
     )
-    today = datetime.now(UTC).date()
-    assert rows == [(CURRENT_UNITS, today, today)]
+    assert rows == [(CURRENT_UNITS, date(2026, 12, 25), date(2026, 12, 25))]
 
 
 def test_mutate_fte_changes_fte_per_ou(chain_defs, ducklake_settings, source_dsn):

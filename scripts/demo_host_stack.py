@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Lease logic for the shared Compose stack on the Beelink.
+"""Lease logic for the shared Compose stack on the demo-host.
 
 One lease file names the worktree that may change the stack.
 This module holds the pure functions that decide who gets the lease.
@@ -29,7 +29,7 @@ RETRY_SECONDS = 15
 LOCK_WAIT_SECONDS = 30
 LOCK_POLL_SECONDS = 0.5
 UP_ARGS = ("--force-recreate", "--remove-orphans")
-# Recipes that beelink-run may call. A recipe that starts, stops or provisions the stack has its own beelink recipe.
+# Recipes that demo-host-run may call. A recipe that starts, stops or provisions the stack has its own demo-host recipe.
 ALLOWED_RECIPES = frozenset(
     {
         "check-kafka-access",
@@ -75,9 +75,9 @@ ALLOWED_ENV = {
     "SETUP_GARAGE_ENABLED": re.compile(r"true|false"),
 }
 COMPOSE_DIR = "deploy/docker"
-# Files that `up --compose-file` may add after the files of the Beelink stack.
+# Files that `up --compose-file` may add after the files of the demo-host stack.
 ALLOWED_COMPOSE_FILES = ("docker-compose.lake-compare.yml",)
-# The Justfile adds this file to beelink_compose_files, the list of the private _beelink-* recipes.
+# The Justfile adds this file to demo_host_compose_files, the list of the private _demo-host-* recipes.
 EXTRA_FILE_VARIABLE = "SRDP_EXTRA_COMPOSE_FILE"
 
 TIME_FORMAT = "%Y-%m-%d %H:%M"
@@ -201,7 +201,7 @@ def parse_lease(text: str) -> Lease:
     try:
         return replace(lease, extras=_parse_extras(data.get("env", {}), data.get("compose_file")))
     except (ValueError, TypeError) as err:
-        logger.warning("extras of the lease ignored, run just beelink-up again: %s", err)
+        logger.warning("extras of the lease ignored, run just demo-host-up again: %s", err)
         return replace(lease, deployed_commit=None)
 
 
@@ -383,7 +383,7 @@ def busy_message(lease: Lease) -> str:
             f"  worktree  {lease.worktree}",
             f"  since     {_local_time(lease.since)}",
             f"  expires   {_local_time(lease.expires)}",
-            f"retry with: just beelink-up {RETRY_HINT_MINUTES}",
+            f"retry with: just demo-host-up {RETRY_HINT_MINUTES}",
         )
     )
 
@@ -404,7 +404,7 @@ def lock_message(lease: Lease | None) -> str:
             f"  worktree  {lease.worktree}",
             f"  expires   {_local_time(lease.expires)}",
         ]
-    lines.append(f"retry with: just beelink-up {RETRY_HINT_MINUTES}")
+    lines.append(f"retry with: just demo-host-up {RETRY_HINT_MINUTES}")
     return "\n".join(lines)
 
 
@@ -683,7 +683,7 @@ def owner_env(ambient: Mapping[str, str], extras: Extras) -> dict[str, str]:
         extras: The extras of the lease.
 
     Returns:
-        The environment of the caller, with the extras. `beelink-run` gives `COMPOSE_FILE`, which gets the extra file too.
+        The environment of the caller, with the extras. `demo-host-run` gives `COMPOSE_FILE`, which gets the extra file too.
     """
     env = {key: value for key, value in ambient.items() if key not in {*ALLOWED_ENV, EXTRA_FILE_VARIABLE}}
     env |= extras.env
@@ -732,7 +732,7 @@ def _check_owner(owner: Path) -> None:
         StackRefusedError: The owner is missing.
     """
     if not owner.is_dir():
-        msg = f"stack owner {owner} missing, see docs/demo/beelink-runbook.md"
+        msg = f"stack owner {owner} missing, see docs/demo/demo-host-runbook.md"
         raise StackRefusedError(msg)
 
 
@@ -803,12 +803,12 @@ def up(store: LeaseStore, owner: Path, holder: Holder, request: UpRequest) -> in
                 store.write(lease)
                 _git(owner, "fetch", holder.worktree, "HEAD")
                 _git(owner, "checkout", "--detach", "FETCH_HEAD")
-                code = owner_just(owner, extras, "_beelink-up", UP_ARGS)
+                code = owner_just(owner, extras, "_demo-host-up", UP_ARGS)
                 if code == 0:
                     commit = _owner_commit(owner)
                     store.write(replace(lease, deployed_commit=commit))
                     logger.info("stack runs %s", commit)
-                    code = owner_just(owner, extras, "_beelink-fail-orphaned-runs", ())
+                    code = owner_just(owner, extras, "_demo-host-fail-orphaned-runs", ())
                 return code
         except StackBusyError:
             if time.monotonic() >= deadline:
@@ -864,10 +864,10 @@ def _require_deployed(current: Lease | None, holder: Holder) -> Lease:
         busy = active_lease(current, datetime.now(UTC))
         if busy is not None:
             raise StackBusyError(busy_message(busy), busy)
-        msg = "no lease, run just beelink-up first"
+        msg = "no lease, run just demo-host-up first"
         raise StackRefusedError(msg)
     if current.deployed_commit is None:
-        msg = "no successful beelink-up in this lease"
+        msg = "no successful demo-host-up in this lease"
         raise StackRefusedError(msg)
     return current
 
@@ -891,7 +891,7 @@ def down(store: LeaseStore, owner: Path, holder: Holder) -> int:
     with store.locked(holder) as current:
         lease = take_lease(current, holder, LEASE_MINUTES, datetime.now(UTC))
         store.write(lease)
-        code = owner_just(owner, lease.extras, "_beelink-down", ())
+        code = owner_just(owner, lease.extras, "_demo-host-down", ())
         store.write(replace(lease, deployed_commit=None))
         return code
 
@@ -967,7 +967,7 @@ def build_parser() -> argparse.ArgumentParser:
     Returns:
         The parser with the global owner option and the subcommands.
     """
-    parser = argparse.ArgumentParser(prog="beelink_stack")
+    parser = argparse.ArgumentParser(prog="demo_host_stack")
     parser.add_argument("--owner", type=Path, required=True, help="directory of the owner clone")
     commands = parser.add_subparsers(dest="command", required=True)
     claim_parser = commands.add_parser("claim", help="take or extend the lease")
@@ -1021,7 +1021,7 @@ def _dispatch(args: argparse.Namespace, store: LeaseStore) -> int:
         case "run":
             return run_recipe(store, args.owner, holder, args.recipe, args.recipe_args)
         case "oidc" | "lakekeeper" | "zitadel":
-            return run_recipe(store, args.owner, holder, f"_beelink-{args.command}", args.recipe_args)
+            return run_recipe(store, args.owner, holder, f"_demo-host-{args.command}", args.recipe_args)
         case "down":
             return down(store, args.owner, holder)
     return 0

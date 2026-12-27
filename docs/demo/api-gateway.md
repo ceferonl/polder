@@ -41,9 +41,9 @@ Daarom vervangen Compose en de HelmRelease van Gravitee het standaardwachtwoord 
 
 ## Starten
 
-1. Start op de Beelink de stack met `just beelink-up`.
-   De Beelink laadt de overlay `deploy/docker/docker-compose.integration.yml` standaard.
-   Met `SRDP_STACK_PROFILE=lakehouse` laadt de Beelink die overlay niet.
+1. Start op de demo-host de stack met `just demo-host-up`.
+   De demo-host laadt de overlay `deploy/docker/docker-compose.integration.yml` standaard.
+   Met `SRDP_STACK_PROFILE=lakehouse` laadt de demo-host die overlay niet.
 2. Start op een laptop de stack met `just integration-up -d`.
    `just platform-up` blijft pad A, zonder gateway en zonder Kafka.
    Stap je over van `integration-up`, draai dan eerst `just integration-down`, want `platform-up` laat de broker, de listener, Debezium en de gateway draaien.
@@ -89,7 +89,7 @@ Traefik zet Grafana achter de SRDP-login.
 Wie niet is ingelogd, komt eerst bij Zitadel.
 Grafana toont elke bezoeker als anonieme kijker, dus een bezoeker kan niets wijzigen.
 De eigen login van Grafana staat uit.
-Op de Beelink staat het profiel aan.
+Op de demo-host staat het profiel aan.
 Elders zet je `monitoring` in `COMPOSE_PROFILES`, bijvoorbeeld met `COMPOSE_PROFILES=monitoring just integration-up`.
 Die variabele vervangt de waarde uit `deploy/docker/.env`, dus noem er ook elk ander profiel in dat je gebruikt, zoals `COMPOSE_PROFILES=s3,monitoring`.
 
@@ -125,7 +125,7 @@ Zo wek je fouten op voor het panel `API errors per status code`.
 3. Open het dashboard en wacht tot Prometheus de metrics heeft geschraapt.
    Dat duurt maximaal 15 seconden.
 
-De screenshot toont het dashboard op de Beelink op 2026-12-23, na verkeer met een 200, een 401 en een 429 op beide versies.
+De screenshot toont het dashboard op de demo-host op 2026-12-23, na verkeer met een 200, een 401 en een 429 op beide versies.
 De screenshot is van vóór #567 en toont nog de oude titels en een lijn per API-versie.
 
 ![Het dashboard Pad D: API gateway met de drie gateway-panels](../images/api-gateway.png)
@@ -143,7 +143,7 @@ De beheer-API van Gravitee heeft geen route via Traefik.
 De beheer-API draait in de dienst `gravitee-management-api` op poort 8083.
 Gebruik voor beheer de gebruiker `admin` met `GRAVITEE_ADMIN_PASSWORD`, vanuit het Docker-netwerk.
 Elke `just integration-up` draait `gravitee-setup` opnieuw.
-`just beelink-up` doet dat alleen met de integratielaag.
+`just demo-host-up` doet dat alleen met de integratielaag.
 De dienst werkt dan het plan en de specificatie van elke versie bij.
 
 ## Versies
@@ -167,13 +167,13 @@ De header `Deprecation` volgt RFC 9745 en de header `Sunset` volgt RFC 8594.
    Geef de versie een eigen naam, een eigen paginanaam en een eigen `api_version`.
 4. Kies een contextpad dat geen prefix is van een bestaand pad.
    Gravitee weigert paden die elkaars prefix zijn, dus `/oeapi/v3` mag niet.
-5. Start de stack opnieuw met `just integration-up -d` of `just beelink-up`.
+5. Start de stack opnieuw met `just integration-up -d` of `just demo-host-up`.
 6. Open de portal en controleer dat de nieuwe versie met haar specificatie in de lijst staat.
 
 ## Een versie uitfaseren
 
 1. Geef de versie in `scripts/gravitee_setup.py` een `Retirement` met `deprecated_at` en `sunset_at`.
-2. Draai de setup opnieuw met `just integration-up -d` of `just beelink-up`.
+2. Draai de setup opnieuw met `just integration-up -d` of `just demo-host-up`.
 3. Controleer de headers met `curl -s -o /dev/null -D - -H "Authorization: Bearer $TOKEN" "https://gateway.$(just --evaluate domain)<pad-van-de-versie>/persons"`.
    Het antwoord bevat `Deprecation` en `Sunset`.
 4. Wacht tot de sunset-datum is verstreken.
@@ -205,7 +205,7 @@ gravitee -X POST "$M/apis/<api-id>/plans/<plan-id>/_close"
 gravitee -X DELETE "$M/apis/<api-id>"
 ```
 
-Op 2026-12-22 zijn al deze aanroepen getest op de Beelink met Gravitee 4.14.17.
+Op 2026-12-22 zijn al deze aanroepen getest op de demo-host met Gravitee 4.14.17.
 De test draaide op een proef-API met een plan van het type KEY_LESS en zonder abonnement.
 `_close` sluit in Gravitee ook de abonnementen van het plan, maar dat geval is niet getest.
 `DELETE` geeft 400 zolang de API draait of nog een gepubliceerd plan heeft.

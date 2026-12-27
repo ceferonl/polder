@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Check the openmetadata Compose profile, its Traefik routing and its Beelink settings."""
+"""Check the openmetadata Compose profile, its Traefik routing and its demo-host settings."""
 
 from pathlib import Path
 from typing import Any
@@ -7,7 +7,12 @@ from typing import Any
 import pytest
 import yaml
 from tests.deploy.test_compose import COMPOSE_FILE, DEV_OVERRIDE_FILE, DOCKER, render_project
-from tests.deploy.test_compose_beelink import BEELINK_FILE, PLATFORM_REQUIRED_ENV, beelink_files, unlabelled_mounts
+from tests.deploy.test_compose_demo_host import (
+    DEMO_HOST_FILE,
+    PLATFORM_REQUIRED_ENV,
+    demo_host_files,
+    unlabelled_mounts,
+)
 from tests.deploy.test_compose_login import DOMAIN, HR_COMPOSE, PLATFORM_COMPOSE, platform_services, routing
 from tests.deploy.test_pinning import ComposeLoader
 
@@ -35,10 +40,10 @@ def om_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, An
 
 
 @pytest.fixture
-def beelink_om_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """The Beelink stack rendered with the openmetadata profile."""
+def demo_host_om_services(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """The demo-host stack rendered with the openmetadata profile."""
     clear_env(monkeypatch)
-    return render_project(tmp_path, PLATFORM_REQUIRED_ENV, PROFILE, files=tuple(beelink_files()))["services"]
+    return render_project(tmp_path, PLATFORM_REQUIRED_ENV, PROFILE, files=tuple(demo_host_files()))["services"]
 
 
 @needs_docker
@@ -111,18 +116,18 @@ def test_dagster_code_hr_gets_om_variables(om_services: dict[str, Any]) -> None:
 
 
 @needs_docker
-def test_beelink_om_mounts_have_z(beelink_om_services: dict[str, Any]) -> None:
-    """Every bind mount of the Beelink stack with the profile carries the SELinux label z."""
-    unlabelled = unlabelled_mounts(beelink_om_services)
+def test_demo_host_om_mounts_have_z(demo_host_om_services: dict[str, Any]) -> None:
+    """Every bind mount of the demo-host stack with the profile carries the SELinux label z."""
+    unlabelled = unlabelled_mounts(demo_host_om_services)
     assert not unlabelled, unlabelled
 
 
 @needs_docker
-def test_beelink_om_tmpfs_has_no_uid(beelink_om_services: dict[str, Any]) -> None:
-    """No tmpfs of the Beelink stack with the profile sets uid= or gid=."""
+def test_demo_host_om_tmpfs_has_no_uid(demo_host_om_services: dict[str, Any]) -> None:
+    """No tmpfs of the demo-host stack with the profile sets uid= or gid=."""
     rejected = sorted(
         f"{name}: {mount}"
-        for name, service in beelink_om_services.items()
+        for name, service in demo_host_om_services.items()
         for mount in service.get("tmpfs", [])
         if "uid=" in mount or "gid=" in mount
     )
@@ -130,11 +135,11 @@ def test_beelink_om_tmpfs_has_no_uid(beelink_om_services: dict[str, Any]) -> Non
 
 
 @needs_docker
-def test_beelink_om_skips_srdp_uid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No service of the Beelink stack with the profile runs as SRDP_UID or SRDP_GID."""
+def test_demo_host_om_skips_srdp_uid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No service of the demo-host stack with the profile runs as SRDP_UID or SRDP_GID."""
     uid_env = {"SRDP_UID": "4242", "SRDP_GID": "4243"}
     clear_env(monkeypatch, *uid_env)
-    services = render_project(tmp_path, {**PLATFORM_REQUIRED_ENV, **uid_env}, PROFILE, files=tuple(beelink_files()))[
+    services = render_project(tmp_path, {**PLATFORM_REQUIRED_ENV, **uid_env}, PROFILE, files=tuple(demo_host_files()))[
         "services"
     ]
     on_srdp_uid = {
@@ -146,11 +151,11 @@ def test_beelink_om_skips_srdp_uid(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 
 def test_traefik_mounts_om_routing() -> None:
-    """The platform overlay mounts the routing file, and the Beelink file mounts it with the label z."""
+    """The platform overlay mounts the routing file, and the demo-host file mounts it with the label z."""
     assert ROUTING_MOUNT in platform_services()["traefik"]["volumes"]
     # ComposeLoader subclasses SafeLoader and only adds the two Compose merge tags.
-    beelink_traefik = yaml.load(BEELINK_FILE.read_text(), Loader=ComposeLoader)["services"]["traefik"]  # noqa: S506
-    assert f"{ROUTING_MOUNT},z" in beelink_traefik["volumes"]
+    demo_host_traefik = yaml.load(DEMO_HOST_FILE.read_text(), Loader=ComposeLoader)["services"]["traefik"]  # noqa: S506
+    assert f"{ROUTING_MOUNT},z" in demo_host_traefik["volumes"]
 
 
 def test_om_routers_and_middlewares() -> None:

@@ -4,7 +4,7 @@
 # docs/architecture/integration.md.
 # The code location hr also publishes its gold events to the broker of this layer.
 # These services need both docker-compose.hr.yml and docker-compose.integration.yml, so load
-# this file after them. `just integration-up` and `just beelink-up` do that.
+# this file after them. `just integration-up` and `just demo-host-up` do that.
 services:
   # Replication role, read rights and publication for Debezium, see hr-cdc-source.sql.
   hr-source-cdc-init:

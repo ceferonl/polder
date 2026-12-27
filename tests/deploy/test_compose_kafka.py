@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from tests.deploy.test_compose import COMPOSE_FILE, DEV_OVERRIDE_FILE, DOCKER, render_project
-from tests.deploy.test_compose_beelink import PLATFORM_REQUIRED_ENV
+from tests.deploy.test_compose_demo_host import PLATFORM_REQUIRED_ENV
 from tests.deploy.test_compose_integration import (
     hr_integration_services,
     integration_config,
@@ -248,14 +248,14 @@ def test_events_recipe_follows_listener_log() -> None:
     assert body.strip() == "docker logs --follow srdp-gold-event-listener"
 
 
-def test_kafka_recipes_pass_beelink_run() -> None:
-    """beelink-run allows the three Kafka recipes."""
-    path = REPO_ROOT / "scripts" / "beelink_stack.py"
-    spec = importlib.util.spec_from_file_location("beelink_stack_kafka", path)
+def test_kafka_recipes_pass_demo_host_run() -> None:
+    """demo-host-run allows the three Kafka recipes."""
+    path = REPO_ROOT / "scripts" / "demo_host_stack.py"
+    spec = importlib.util.spec_from_file_location("demo_host_stack_kafka", path)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    sys.modules["beelink_stack_kafka"] = module
+    sys.modules["demo_host_stack_kafka"] = module
     spec.loader.exec_module(module)
     for recipe in ("events", "kafka", "check-kafka-access"):
         assert module._recipe_allowed(recipe)

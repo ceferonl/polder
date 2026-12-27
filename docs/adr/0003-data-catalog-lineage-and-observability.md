@@ -130,7 +130,7 @@ The demo already used Grafana for dashboards, so Loki adds no new vendor.
 Two other options were dropped.
 Promtail is no longer maintained, and Alloy replaces it.
 The Loki Docker log driver needs a Docker logging plugin, and Podman does not support those plugins.
-The Beelink runs rootless Podman, so Alloy reads the logs through the Docker-compatible API with `loki.source.docker`.
+The demo-host runs rootless Podman, so Alloy reads the logs through the Docker-compatible API with `loki.source.docker`.
 In Kubernetes, Alloy reads them with `loki.source.kubernetes`, limited to the namespace by a Role.
 
 The container socket gives full access to the container API, and a read-only mount does not limit the API.
