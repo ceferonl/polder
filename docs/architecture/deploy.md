@@ -73,8 +73,7 @@ Zij verhoogt ook het maximum aantal verbindingen van Postgres, en bevat OpenMeta
 De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
 `just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
-Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`.
-De stack zelf verandert daarvoor niet.
+Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
 De modus is `quick`, `deep` of `resume <run>`, waarbij `resume` een afgekapte scan voortzet in plaats van opnieuw te beginnen.
 
 De demo-host heeft één stack, die alle worktrees delen.
