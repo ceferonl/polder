@@ -1993,12 +1993,22 @@ _spike-lakehouse-compose target *args:
 	just _spike-lakehouse-secret
 	files=(--env-file {{quote(spike_lakehouse_local_secrets)}})
 	if [ "$target" = ovh ]; then
-	  if [ -f {{quote(spike_lakehouse_secrets)}} ]; then
-	    files+=(--env-file {{quote(spike_lakehouse_secrets)}})
-	  # Without the cloud file the values of the local lake would run as ovh, so only down goes on.
-	  elif [[ " $* " != *" down "* ]]; then
-	    echo "missing "{{quote(spike_lakehouse_secrets)}}": create the cloud lakehouse first" >&2; exit 2
+	  cloud={{quote(spike_lakehouse_secrets)}}
+	  # A key without a value in the cloud file would take the value of the local lake and run as ovh, so only down goes on.
+	  if [[ " $* " != *" down "* ]]; then
+	    keys=(CATALOG_URL TOKEN_URL REALM WAREHOUSE S3_BUCKET S3_ENDPOINT S3_REGION S3_USE_SSL)
+	    for account in WRITER READER ADMIN; do keys+=("$account"_{CLIENT_ID,CLIENT_SECRET,S3_KEY_ID,S3_SECRET}); done
+	    missing=()
+	    for key in "${keys[@]}"; do
+	      grep -qs "^LAKEHOUSE_SPIKE_$key=." "$cloud" || missing+=("LAKEHOUSE_SPIKE_$key")
+	    done
+	    if [ "${#missing[@]}" -gt 0 ]; then
+	      echo "$cloud lacks: ${missing[*]}" >&2
+	      echo "finish the cloud lakehouse with: just spike-lakehouse-up resume" >&2
+	      exit 2
+	    fi
 	  fi
+	  if [ -f "$cloud" ]; then files+=(--env-file "$cloud"); fi
 	fi
 	{{_spike_cube_docker}}
 	export DOCKER_BUILDKIT=0 COMPOSE_BAKE=false LAKEHOUSE_SPIKE_TARGET="$target"

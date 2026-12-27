@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from tests.spikes.lakehouse_modules import load
+
+lh_api = load("lh_api")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = REPO_ROOT / "spikes" / "ovhcloud-lakehouse" / "compose.yml"
@@ -55,6 +58,21 @@ def stub_env(home: Path) -> tuple[dict[str, str], Path]:
         "DOCKER_HOST": "unix:///nonexistent",
     }
     return env, log
+
+
+def cloud_values() -> dict[str, str]:
+    """Return a value for every key that `lh_api.py` writes for a lakehouse, without the SQL keys."""
+    connection = lh_api.Connection(**dict.fromkeys(lh_api.Connection.model_fields, "cloud-value"))
+    account = lh_api.Credentials(**dict.fromkeys(lh_api.Credentials.model_fields, "cloud-value"))
+    lines = lh_api.settings_lines(connection, dict.fromkeys(lh_api.ACCOUNTS, account))
+    return dict(line.split("=", 1) for line in lines if "_SQL_" not in line)
+
+
+def write_cloud_file(home: Path, values: dict[str, str]) -> None:
+    """Write the cloud secrets file in a temporary home."""
+    cfg = home / ".config" / "platform"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / CLOUD_SECRETS).write_text("".join(f"{key}={value}\n" for key, value in values.items()))
 
 
 def test_compose_project_is_isolated() -> None:
@@ -112,9 +130,7 @@ def test_unknown_target_is_refused(tmp_path: Path) -> None:
 def test_target_chooses_env_files(tmp_path: Path, target: str, files: list[str]) -> None:
     """The local file always loads, and for ovh the cloud file loads after it."""
     env, log = stub_env(tmp_path)
-    cfg = tmp_path / ".config" / "platform"
-    cfg.mkdir(parents=True)
-    (cfg / CLOUD_SECRETS).write_text("LAKEHOUSE_SPIKE_REALM=cloud\n")
+    write_cloud_file(tmp_path, cloud_values())
     result = run_just("_spike-lakehouse-compose", target, "config", env=env)
     assert result.returncode == 0, result.stderr
     words = log.read_text().split()
@@ -128,6 +144,36 @@ def test_ovh_without_cloud_file(tmp_path: Path, command: str, *, code: int, call
     result = run_just("_spike-lakehouse-compose", "ovh", "--profile", "run", command, env=env)
     assert result.returncode == code, result.stderr
     assert log.exists() is called
+
+
+@pytest.mark.parametrize("empty", [None, "LAKEHOUSE_SPIKE_READER_S3_SECRET"])
+def test_ovh_refuses_partial_cloud_file(tmp_path: Path, empty: str | None) -> None:
+    """A key without a value in the cloud file stops before docker, and only its name is shown."""
+    env, log = stub_env(tmp_path)
+    values = {"LAKEHOUSE_SPIKE_ID": "cloud-value"} if empty is None else cloud_values() | {empty: ""}
+    write_cloud_file(tmp_path, values)
+    result = run_just("_spike-lakehouse-compose", "ovh", "--profile", "run", "run", "runner", env=env)
+    assert result.returncode == 2, result.stderr
+    assert not log.exists()
+    missing = set(cloud_values()) if empty is None else {empty}
+    assert {key for key in cloud_values() if key in result.stderr} == missing
+    assert "just spike-lakehouse-up resume" in result.stderr
+    assert "cloud-value" not in result.stdout + result.stderr
+
+
+def test_ovh_down_runs_with_partial_cloud_file(tmp_path: Path) -> None:
+    """A half-made lakehouse can still be taken down."""
+    env, log = stub_env(tmp_path)
+    write_cloud_file(tmp_path, {"LAKEHOUSE_SPIKE_ID": "cloud-value"})
+    result = run_just("_spike-lakehouse-compose", "ovh", "--profile", "run", "down", env=env)
+    assert result.returncode == 0, result.stderr
+    assert log.exists()
+
+
+@pytest.mark.parametrize("key", ["LAKEHOUSE_SPIKE_SQL_URL", "LAKEHOUSE_SPIKE_SQL_CATALOG"])
+def test_runner_gets_the_sql_endpoint(key: str) -> None:
+    """The runner gets the SQL endpoint, and an empty value when the target has none."""
+    assert services()["runner"]["environment"][key] == f"${{{key}:-}}"
 
 
 def test_secret_recipe_keeps_existing_lines(tmp_path: Path) -> None:
