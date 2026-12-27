@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tests for the separate probes on the Iceberg catalog of the OVHcloud Lakehouse spike (#631)."""
 
+import io
 import json
 
 import pytest
@@ -177,7 +178,7 @@ def test_allowed_reader_write_fails_the_step() -> None:
     with pytest.raises(lh_probes.ProbeError, match="succeeded"):
         lh_probes.reader_write_catalog(lambda: 3, lambda: None, CATALOG)
     with pytest.raises(lh_probes.ProbeError, match="succeeded"):
-        lh_probes.reader_write_bucket(lambda: None)
+        lh_probes.reader_write_bucket(lambda: None, lambda: None)
 
 
 def test_refusal_with_more_rows_fails() -> None:
@@ -203,11 +204,13 @@ def test_network_error_is_no_refusal() -> None:
     with pytest.raises(lh_probes.ProbeError, match="not a refusal of the catalog"):
         lh_probes.reader_write_catalog(lambda: 3, _raises(TIMEOUT), CATALOG)
     with pytest.raises(lh_probes.ProbeError, match="not a refusal of the bucket"):
-        lh_probes.reader_write_bucket(_raises("curlCode: 28, Timeout was reached"))
+        lh_probes.reader_write_bucket(_raises("curlCode: 28, Timeout was reached"), lambda: None)
 
 
 def test_bucket_refusal_passes_the_step() -> None:
-    assert "ACCESS_DENIED" in lh_probes.reader_write_bucket(_raises("AWS Error ACCESS_DENIED during PutObject"))
+    assert "ACCESS_DENIED" in lh_probes.reader_write_bucket(
+        _raises("AWS Error ACCESS_DENIED during PutObject"), lambda: None
+    )
 
 
 def test_reader_insert_uses_writer_s3_key(monkeypatch) -> None:
@@ -281,3 +284,124 @@ def test_sql_error_fails() -> None:
     session = Session({"error": {"message": "Table does not exist"}})
     with pytest.raises(lh_probes.ProbeError, match="Table does not exist"):
         lh_probes.sql_rows(session, SQL, "SELECT 1", ("id", "pw"))
+
+
+class Lake:
+    """A lake connection that keeps schemas, and refuses the removal of the schemas that a predicate picks."""
+
+    def __init__(self, *schemas: str, keeps=lambda _name: False) -> None:
+        """Start with ``schemas``."""
+        self.schemas, self.keeps, self.statements, self.rows = set(schemas), keeps, [], []
+
+    def __enter__(self):
+        """Open."""
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        """Close."""
+
+    def execute(self, statement: str, *_parameters: object):
+        """List the schemas, or create or drop one."""
+        self.statements.append(statement)
+        name = statement.rsplit(".", 1)[-1]
+        self.rows = [(schema,) for schema in self.schemas] if "duckdb_schemas()" in statement else []
+        if statement.startswith("CREATE SCHEMA"):
+            self.schemas.add(name)
+        if statement.startswith("DROP SCHEMA"):
+            if self.keeps(name):
+                msg = FORBIDDEN.replace("COMMIT_TRANSACTION", "DROP_NAMESPACE")
+                raise RuntimeError(msg)
+            self.schemas.discard(name)
+        return self
+
+    def fetchall(self) -> list:
+        """Return the rows of the last listing."""
+        return self.rows
+
+
+def _run_catalog_part(tmp_path, monkeypatch, lake: Lake) -> dict:
+    """Run the catalog probes on ``lake`` and return the result of each step."""
+    monkeypatch.setattr(lh_probes, "_connect", lambda *_args: lake)
+    monkeypatch.delenv("LAKEHOUSE_SPIKE_REALM", raising=False)
+    path = tmp_path / "steps.jsonl"
+    lh_probes.catalog_part(lh_probes.Recorder(path), tmp_path / "findings.json")
+    return {row["step"]: row for row in map(json.loads, path.read_text().splitlines())}
+
+
+def test_refused_drop_is_no_refused_create(tmp_path, monkeypatch) -> None:
+    """A leftover that the account may not drop says nothing about what it may create."""
+    lake = Lake("spike_probe", keeps=lambda name: name == "spike_probe")
+    steps = _run_catalog_part(tmp_path, monkeypatch, lake)
+    assert steps["schema-create"]["outcome"] == "works"
+    assert steps["schema-drop"]["outcome"] == "works"
+    assert lh_probes.read_findings(tmp_path / "findings.json") == Findings()
+    assert lake.schemas == {"spike_probe", "_lake"}
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_existing_technical_schema_stays(tmp_path, monkeypatch, *, refused: bool) -> None:
+    """An existing ``_lake`` holds the version registers: it shows that the name is accepted."""
+    lake = Lake("_lake", keeps=lambda name: refused and name == "_lake")
+    steps = _run_catalog_part(tmp_path, monkeypatch, lake)
+    assert steps["technical-schema"]["outcome"] == "works"
+    assert "existed" in steps["technical-schema"]["detail"]
+    assert lh_probes.read_findings(tmp_path / "findings.json").technical_schema == "_lake"
+    assert not [statement for statement in lake.statements if statement.startswith("DROP") and "_lake" in statement]
+
+
+class Bucket:
+    """A bucket that records the written and deleted keys of each account."""
+
+    def __init__(self, *, denies: bool) -> None:
+        """Store whether the reader may not write."""
+        self.denies, self.account, self.written, self.deleted = denies, "writer", [], []
+
+    def open_output_stream(self, key: str):
+        """Refuse the reader, or accept the object."""
+        if self.denies and self.account == "reader":
+            msg = "AWS Error ACCESS_DENIED during CreateMultipartUpload operation"
+            self.written.append((self.account, key))
+            raise OSError(msg)
+        self.written.append((self.account, key))
+        return io.BytesIO()
+
+    def delete_file(self, key: str) -> None:
+        """Record the deletion."""
+        self.deleted.append((self.account, key))
+
+
+def _put_as_reader(tmp_path, monkeypatch, bucket: Bucket):
+    """Run the bucket write of the reader against ``bucket``, with findings that have no prefix."""
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings(dlt_fits=False))
+    for name in ("BUCKET", "ENDPOINT", "REGION", "KEY_ID", "SECRET", "URL_STYLE"):
+        monkeypatch.setenv(f"ICEBERG_S3_{name}", "path" if name == "URL_STYLE" else "b")
+    monkeypatch.setenv("ICEBERG_CATALOG_URL", CATALOG)
+    monkeypatch.setenv("ICEBERG_WAREHOUSE", "w")
+    monkeypatch.setenv("ICEBERG_AUTHORIZATION", "false")
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_TARGET", "ovh")
+    monkeypatch.setattr(lh_probes, "apply", lambda _findings, account: setattr(bucket, "account", account))
+    location = "s3://b/warehouse/0b1c/duck_probe-1f"
+    monkeypatch.setattr(lh_probes, "_locations", lambda _path, tables: dict.fromkeys(tables, location))
+    monkeypatch.setattr(lh_probes.iceberg, "warehouse_filesystem", lambda *_args: bucket)
+    return lh_probes._reader_put(path)
+
+
+KEY = "b/warehouse/0b1c/duck_probe-1f/write_check"
+
+
+def test_bucket_write_goes_below_the_probe_table(tmp_path, monkeypatch) -> None:
+    """A refusal outside the warehouse would say nothing about the real tables."""
+    bucket = Bucket(denies=True)
+    detail = _put_as_reader(tmp_path, monkeypatch, bucket)
+    assert bucket.written == [("reader", KEY)]
+    assert bucket.deleted == []
+    assert "location of duck_probe" in detail
+    assert KEY in detail
+
+
+def test_accepted_bucket_write_is_removed(tmp_path, monkeypatch) -> None:
+    bucket = Bucket(denies=False)
+    with pytest.raises(lh_probes.ProbeError, match="succeeded"):
+        _put_as_reader(tmp_path, monkeypatch, bucket)
+    assert bucket.deleted == [("writer", KEY)]

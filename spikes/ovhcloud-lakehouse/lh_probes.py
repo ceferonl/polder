@@ -9,6 +9,7 @@ import functools
 import logging
 import os
 import re
+import secrets
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -90,17 +91,17 @@ def is_bucket_denial(message: str) -> bool:
 
 
 def try_in_order(
-    attempt: Callable[[Findings], None], options: Sequence[Findings], refused: Callable[[str], bool]
+    attempt: Callable[[Findings], str | None], options: Sequence[Findings], refused: Callable[[str], bool]
 ) -> tuple[Findings, Noted]:
     """Try each of ``options`` until one works, and go to the next one only after a refusal.
 
     Args:
-        attempt: Does the step with the given findings.
+        attempt: Does the step with the given findings, and may return a remark for the detail.
         options: The current findings first, then each workaround.
         refused: Tells whether an error text is a refusal.
 
     Returns:
-        The findings that work, and the outcome with the first error.
+        The findings that work, and the outcome with the remark and the first error.
 
     Raises:
         Exception: What ``attempt`` raised for the last option, or for a failure that is no refusal.
@@ -108,16 +109,17 @@ def try_in_order(
     errors: list[str] = []
     for findings in options:
         try:
-            attempt(findings)
+            note = attempt(findings)
         except Exception as err:
             if findings == options[-1] or not refused(str(err)):
                 raise
             errors.append(f"{type(err).__name__}: {err}")
         else:
             break
+    notes = [note] if note else []
     if errors:
-        return findings, Noted("works-with-workaround", f"first error: {errors[0]}")
-    return findings, Noted("works", "")
+        return findings, Noted("works-with-workaround", "; ".join([*notes, f"first error: {errors[0]}"]))
+    return findings, Noted("works", "; ".join(notes))
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +127,7 @@ def try_in_order(
 # ---------------------------------------------------------------------------
 
 
-def sign_in(findings: Findings, attempt: Callable[[Findings], None], realm: str) -> tuple[Findings, Noted]:
+def sign_in(findings: Findings, attempt: Callable[[Findings], str | None], realm: str) -> tuple[Findings, Noted]:
     """Sign in, and after a refusal once more with the header of ``realm``."""
     options = [findings]
     if realm:
@@ -133,7 +135,7 @@ def sign_in(findings: Findings, attempt: Callable[[Findings], None], realm: str)
     return try_in_order(attempt, options, is_sign_in_refusal)
 
 
-def schema_step(path: Path, attempt: Callable[[Findings], None]) -> Noted:
+def schema_step(path: Path, attempt: Callable[[Findings], str | None]) -> Noted:
     """Do a schema change as writer and after a refusal as admin, and keep in ``path`` what works.
 
     When the catalog refuses both, the findings say that the schemas go through the API, and the step fails.
@@ -152,7 +154,7 @@ def schema_step(path: Path, attempt: Callable[[Findings], None]) -> Noted:
     return noted
 
 
-def technical_schema_step(path: Path, attempt: Callable[[Findings], None]) -> Noted:
+def technical_schema_step(path: Path, attempt: Callable[[Findings], str | None]) -> Noted:
     """Create the technical schema, and after a refusal the one with a plain name."""
     findings = read_findings(path)
     fallback = findings.model_copy(update={"technical_schema": TECHNICAL_FALLBACK})
@@ -182,10 +184,7 @@ def _show_catalog(findings: Findings) -> None:
 
 
 def _create_schema(schema: str, findings: Findings) -> None:
-    """Create ``schema`` anew, because ``IF NOT EXISTS`` proves nothing for a schema that is there."""
-    with _connect(findings) as conn:
-        if schema in _schemas(conn):
-            iceberg._drop_schema(conn, schema)  # noqa: SLF001
+    """Create ``schema`` and check that the catalog lists it."""
     with _connect(findings) as conn:
         conn.execute(f"CREATE SCHEMA {LAKE_ALIAS}.{schema}")
     with _connect(findings) as conn:
@@ -194,18 +193,29 @@ def _create_schema(schema: str, findings: Findings) -> None:
             raise ProbeError(msg)
 
 
-def _drop_probe_schema(findings: Findings) -> None:
+def _create_technical_schema(findings: Findings) -> str | None:
+    """Create the technical schema, or keep one that exists: it can hold the version registers of a chain run."""
     with _connect(findings) as conn:
-        iceberg._drop_schema(conn, PROBE_SCHEMAS[0])  # noqa: SLF001
+        if findings.technical_schema in _schemas(conn):
+            return f"{findings.technical_schema} existed, so the catalog accepts the name"
+    _create_schema(findings.technical_schema, findings)
+    return None
+
+
+def _drop_schema(schema: str, findings: Findings) -> None:
     with _connect(findings) as conn:
-        if PROBE_SCHEMAS[0] in _schemas(conn):
-            msg = f"{PROBE_SCHEMAS[0]} is still in the catalog after its removal"
+        iceberg._drop_schema(conn, schema)  # noqa: SLF001
+    with _connect(findings) as conn:
+        if schema in _schemas(conn):
+            msg = f"{schema} is still in the catalog after its removal"
             raise ProbeError(msg)
 
 
 def catalog_part(recorder: Recorder, path: Path) -> None:
     """Sign in and find out which account can make which schema. It starts from the default findings."""
     write_findings(path, Findings())
+    # A schema that is there already proves nothing about the right to create one, so each run takes a new name.
+    schema = f"{PROBE_SCHEMAS[0]}_{secrets.token_hex(4)}"
 
     def signed_in() -> Noted:
         found, noted = sign_in(read_findings(path), _show_catalog, os.environ.get("LAKEHOUSE_SPIKE_REALM", ""))
@@ -213,18 +223,14 @@ def catalog_part(recorder: Recorder, path: Path) -> None:
         return noted
 
     def schema_created() -> Noted:
-        return schema_step(path, functools.partial(_create_schema, PROBE_SCHEMAS[0]))
-
-    def technical() -> Noted:
-        def attempt(findings: Findings) -> None:
-            _create_schema(findings.technical_schema, findings)
-
-        return technical_schema_step(path, attempt)
+        noted = schema_step(path, functools.partial(_create_schema, schema))
+        return Noted(noted.outcome, "; ".join(filter(None, [schema, noted.detail])))
 
     recorder.run("sign-in", signed_in)
     recorder.run("schema-create", schema_created, needs=["sign-in"])
-    recorder.run("schema-drop", lambda: schema_step(path, _drop_probe_schema), needs=["schema-create"])
-    recorder.run("technical-schema", technical, needs=["sign-in"])
+    drop = functools.partial(_drop_schema, schema)
+    recorder.run("schema-drop", lambda: schema_step(path, drop), needs=["schema-create"])
+    recorder.run("technical-schema", lambda: technical_schema_step(path, _create_technical_schema), needs=["sign-in"])
 
 
 # ---------------------------------------------------------------------------
@@ -310,8 +316,12 @@ def reader_write_catalog(count: Callable[[], int], insert: Callable[[], object],
     return f"still {after} rows; {refusal}"
 
 
-def reader_write_bucket(put: Callable[[], object]) -> str:
+def reader_write_bucket(put: Callable[[], object], remove: Callable[[], object]) -> str:
     """Show that the bucket denies a new object of the reader.
+
+    Args:
+        put: Writes an object with the key of the reader.
+        remove: Deletes that object, when the bucket accepts it.
 
     Raises:
         ProbeError: If the write succeeds or fails for another reason.
@@ -324,6 +334,11 @@ def reader_write_bucket(put: Callable[[], object]) -> str:
             raise ProbeError(msg) from None
         return str(err)
     msg = "the reader may write: the PutObject succeeded"
+    try:
+        remove()
+    except Exception as err:  # noqa: BLE001  # the write is the finding, also when the object stays
+        msg = f"{msg}, and the object stays: {err}"
+        raise ProbeError(msg) from None
     raise ProbeError(msg)
 
 
@@ -503,17 +518,23 @@ def _reader_insert(path: Path) -> str:
 def _reader_put(path: Path) -> Noted | str:
     if os.environ["LAKEHOUSE_SPIKE_TARGET"] == "local":
         return Noted("not-applicable", "the local store has one key for every account")
+    probe_table = (PROBE_SCHEMAS[0], TABLE)
+    # Where the data is: a refusal elsewhere in the bucket says nothing about the tables.
+    key = f"{_without_scheme(_locations(path, [probe_table])[probe_table])}/{WRITE_CHECK}"
+    ca_cert_file = iceberg.IcebergSettings().ca_cert_file
     apply(read_findings(path), "reader")
-    s3 = IcebergS3Settings()
-    filesystem = iceberg.warehouse_filesystem(s3, iceberg.IcebergSettings().ca_cert_file)
-    # Below a probe schema, so the reset removes an object that the bucket accepts.
-    key = f"{_without_scheme(S3StorageBackend(s3).get_base_path())}/{PROBE_SCHEMAS[0]}/{WRITE_CHECK}"
+    reader = iceberg.warehouse_filesystem(IcebergS3Settings(), ca_cert_file)
 
     def put() -> None:
-        with filesystem.open_output_stream(key) as stream:
+        with reader.open_output_stream(key) as stream:
             stream.write(b"x")
 
-    return reader_write_bucket(put)
+    def remove() -> None:
+        apply(read_findings(path), "writer")
+        iceberg.warehouse_filesystem(IcebergS3Settings(), ca_cert_file).delete_file(key)
+
+    refusal = reader_write_bucket(put, remove)
+    return f"PutObject below the location of {TABLE}, {key}: {refusal}"
 
 
 def tables_part(recorder: Recorder, path: Path) -> None:

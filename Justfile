@@ -2079,7 +2079,10 @@ spike-lakehouse-run target part:
 	    # A build of the image writes to stdout first, so only the last line counts.
 	    through=$(runner /spike/lh_workaround.py show schemas_through | tail -n 1)
 	    if [ "$through" != api ]; then echo "schemas go through the $through, nothing to do"; exit 0; fi
-	    read -ra names <<< "$(runner /spike/lh_workaround.py schemas | tail -n 1)"
+	    # Assigned first: a failure inside a here-string would pass, and the API deletes schemas by name.
+	    line=$(runner /spike/lh_workaround.py schemas | tail -n 1)
+	    read -ra names <<< "$line"
+	    [ "${#names[@]}" -gt 0 ] || { echo "the runner named no schema" >&2; exit 1; }
 	    LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py schemas "${names[@]}"
 	    ;;
 	esac

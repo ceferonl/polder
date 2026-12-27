@@ -286,3 +286,24 @@ def test_ovh_schemas_go_through_the_api_only_when_found(tmp_path: Path, through:
     calls = log.read_text() if log.exists() else ""
     assert calls.endswith("lh_api.py schemas bronze silver\n") is called
     assert calls.startswith("lake-1 ") is called
+
+
+@pytest.mark.parametrize("answer", ['echo "bronze silver"; exit 1', 'echo ""'])
+def test_ovh_schemas_need_the_names(tmp_path: Path, answer: str) -> None:
+    """A failed or empty listing of the schema names stops before the API, which deletes schemas by name."""
+    write_cloud_file(tmp_path, cloud_values())
+    cfg = tmp_path / ".config" / "platform"
+    (cfg / "ovhcloud-dev.secrets").write_text(
+        "TF_VAR_service_name=dev\nOVH_APPLY_CLIENT_ID=i\nOVH_APPLY_CLIENT_SECRET=s\n"
+    )
+    (cfg / "ovhcloud.secrets").write_text("TF_VAR_service_name=demo\n")
+    env, log = stub_env(tmp_path)
+    (tmp_path / "stub-bin" / "docker").write_text(
+        f'#!/bin/sh\ncase "$*" in\n*"show schemas_through") echo api ;;\n*"lh_workaround.py schemas") {answer} ;;\nesac\n'
+    )
+    uv = tmp_path / "stub-bin" / "uv"
+    uv.write_text(f'#!/bin/sh\ncase "$*" in *lh_api*) echo "uv $*" >> "{log}" ;; esac\n')
+    uv.chmod(0o755)
+    result = run_just("spike-lakehouse-run", "ovh", "schemas", env=env)
+    assert result.returncode != 0
+    assert not log.exists()
