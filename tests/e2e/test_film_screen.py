@@ -265,6 +265,15 @@ def test_terminal_shows_command(tmp_path: Path) -> None:
     assert "&lt;ok&gt;" in document
 
 
+def test_terminal_passes_the_ring_on(tmp_path: Path) -> None:
+    """The terminal page marks the text to ring."""
+    page = create_autospec(Page, instance=True)
+
+    FilmScreen(page, SecretGuard({}), tmp_path).show_terminal("just demo", "fte 1.0", ring="1.0")
+
+    assert "<mark>1.0</mark>" in page.set_content.call_args.args[0]
+
+
 def test_highlight_draws_a_ring(tmp_path: Path) -> None:
     """The first matching element gets an outline and no text."""
     page = create_autospec(Page, instance=True)

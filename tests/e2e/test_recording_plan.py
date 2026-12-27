@@ -161,6 +161,28 @@ def test_terminal_page_escapes_output() -> None:
     assert "&lt;b&gt;&amp;&lt;/b&gt;" in page
 
 
+def test_terminal_rings_the_text() -> None:
+    """The text to ring gets one mark."""
+    page = terminal_page("c", "fte: 1.0\nx", ring="1.0")
+
+    assert page.count("<mark>") == 1
+    assert "<pre>fte: <mark>1.0</mark>\nx</pre>" in page
+
+
+@pytest.mark.parametrize("output", ["fte: 0.6", "1.0 en 1.0"], ids=["absent", "twice"])
+def test_terminal_ring_must_occur_once(output: str) -> None:
+    """A text that is not in the output exactly once is an error."""
+    with pytest.raises(ValueError, match=r"'1\.0' must occur once"):
+        terminal_page("c", output, ring="1.0")
+
+
+def test_terminal_escapes_ring() -> None:
+    """The ringed text and the rest of the output stay escaped."""
+    page = terminal_page("c", "<a> <b>", ring="<b>")
+
+    assert "<pre>&lt;a&gt; <mark>&lt;b&gt;</mark></pre>" in page
+
+
 def test_t0_has_no_plus() -> None:
     """format_t0 gives %Y-%m-%dT%H:%M:%SZ in UTC."""
     assert format_t0(datetime(2026, 12, 23, 10, 0, 5, tzinfo=UTC)) == "2026-12-23T10:00:05Z"

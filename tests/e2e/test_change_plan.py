@@ -12,24 +12,30 @@ from change_plan import (
     KUSTOMIZATION,
     PULL_REQUEST,
     RELEASE,
+    StepTimes,
     apply_answer,
     apply_command,
+    change_overview,
     change_title_page,
     cut_seconds,
+    elapsed_text,
+    fill_elapsed,
     flux_table,
     merge_of,
     plan_answer,
     read_comments,
     read_pull_request,
     reconciled_at,
-    scene_after_cut,
 )
+from overview import overview_page
 from platform_plan import PlatformCheckError
 from recording_plan import SEGMENT_TAIL_SECONDS, RecordingMeta
 from subtitles import MAX_CUE_SECONDS, MAX_LINE_CHARS, MAX_LINES, cue_seconds, hold_seconds, wrap_cue
 
-CUT_SCENES = ("plan", "applied", "merged", "revision")
-FILMED = [scene_after_cut(scene, 3 * 3600) if scene.key in CUT_SCENES else scene for scene in CHANGE_SCENES]
+FILMED = [fill_elapsed(scene, 59 * 60) for scene in CHANGE_SCENES]
+SCENES = {scene.key: scene for scene in CHANGE_SCENES}
+STEP_KEYS = ("proposal", "plan", "apply", "merge", "flux")
+PART_MARKS = {f"part-{key}": {key} for key in STEP_KEYS}
 COMMIT = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 OTHER = "ffffffff4e5f60718293a4b5c6d7e8f901234567"
 ADDRESS = "10.0.0.1"
@@ -91,18 +97,103 @@ def test_scene_keys_are_unique() -> None:
 
     assert keys == [
         "title",
+        "overview",
         "source",
         "release",
+        "part-proposal",
         "diff",
+        "part-plan",
         "plan",
+        "part-apply",
         "command",
         "applied",
         "faster",
+        "part-merge",
         "merged",
+        "part-flux",
         "revision",
         "updated",
         "closing",
     ]
+
+
+def test_each_part_marks_its_step() -> None:
+    """The page of each step marks the box of that step and no other."""
+    marks = {
+        scene.key: set(scene.moment.active) for scene in CHANGE_SCENES if scene.key.startswith("part-") and scene.moment
+    }
+
+    assert marks == PART_MARKS
+
+
+def test_overview_marks_nothing_and_closing_all() -> None:
+    """The first diagram is unmarked and the last one marks every step."""
+    overview, closing = SCENES["overview"].moment, SCENES["closing"].moment
+
+    assert overview is not None
+    assert closing is not None
+    assert overview.active == frozenset()
+    assert closing.active == set(STEP_KEYS)
+
+
+@pytest.mark.parametrize("key", ["overview", *PART_MARKS, "closing"])
+def test_diagram_has_each_marked_step(key: str) -> None:
+    """The diagram builds at the moment of each scene that shows it."""
+    moment = SCENES[key].moment
+
+    assert moment is not None
+    assert overview_page(change_overview(), moment).count('class="part active') == len(moment.active)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [
+        (1, "1 seconde"),
+        (45, "45 seconden"),
+        (59.4, "59 seconden"),
+        (59.6, "1 minuut"),
+        (60, "1 minuut"),
+        (910, "15 minuten"),
+    ],
+)
+def test_elapsed_text(seconds: float, text: str) -> None:
+    """Below a minute the text counts seconds, and from then on rounded minutes."""
+    assert elapsed_text(seconds) == text
+
+
+def test_opening_has_no_times() -> None:
+    """Without times the boxes name only the program."""
+    [lane] = change_overview().lanes
+
+    assert [(part.key, part.title, part.detail) for part in lane.parts] == [
+        ("proposal", "Voorstel", "GitHub"),
+        ("plan", "Plan", "Atlantis"),
+        ("apply", "Uitvoeren", "Atlantis"),
+        ("merge", "Samenvoegen", "GitHub"),
+        ("flux", "Bijgewerkt", "Flux"),
+    ]
+
+
+def test_times_stand_below_each_step() -> None:
+    """The first box is the start, and each other box names its time since then."""
+    [lane] = change_overview(StepTimes(plan=45, apply=420, merge=900, flux=910)).lanes
+
+    assert [part.detail for part in lane.parts] == [
+        "GitHub, start",
+        "Atlantis, na 45 seconden",
+        "Atlantis, na 7 minuten",
+        "GitHub, na 15 minuten",
+        "Flux, na 15 minuten",
+    ]
+
+
+def test_elapsed_fills_texts_and_heading() -> None:
+    """The duration replaces the placeholder in the subtitles and in the heading."""
+    scene = fill_elapsed(SCENES["closing"], 910)
+
+    assert scene.texts[0] == "Van voorstel tot bijgewerkt platform duurde het 15 minuten."
+    assert scene.moment is not None
+    assert scene.moment.heading == "Van voorstel tot platform in 15 minuten"
 
 
 @pytest.mark.parametrize("scene", FILMED, ids=lambda scene: scene.key)
