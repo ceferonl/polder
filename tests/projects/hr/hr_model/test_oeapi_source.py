@@ -26,6 +26,7 @@ from hr_model.oeapi_source import HrOeapiSource
 from hr_model.rules import ORGANISATION_ID_NAMESPACE, PERSON_ID_NAMESPACE
 from seed.generate import REFERENCE_DATE
 from srdp.api import main
+from srdp.api.access import CatalogAccess, TableRule
 from srdp.api.main import create_app
 from srdp.ods.reader import POOL_SIZE, OdsReader, open_pool
 from srdp.ods.tables import OdsSettings
@@ -87,7 +88,9 @@ def app(rsa_key: rsa.RSAPrivateKey, ods: OdsSettings) -> Iterator[FastAPI]:
     """Core app with the OEAPI router, a fake key source and the seed reference date."""
     pool = open_pool(ods)
     source = HrOeapiSource(OdsReader(pool, threading.BoundedSemaphore(POOL_SIZE)))
-    app = create_app(extra_routers=[build_router(TokenValidator(settings(), FakeKeys(rsa_key), REQUIRED_ROLE), source)])
+    validator = TokenValidator(settings(), FakeKeys(rsa_key), REQUIRED_ROLE)
+    access = CatalogAccess(validator, (TableRule(schema_name="nope", table="*", role=REQUIRED_ROLE),))
+    app = create_app(extra_routers=[build_router(validator, source)], access=access)
     app.dependency_overrides[reference_date] = lambda: REFERENCE_DATE
     yield app
     pool().closeall()

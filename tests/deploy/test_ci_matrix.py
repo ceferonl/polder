@@ -7,9 +7,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 TESTS_DIR = REPO_ROOT / "tests"
-ETL_TESTS = "tests/projects/hr/etl"
-CDC_TESTS = f"{ETL_TESTS}/test_cdc_chain.py"
-IGNORE_OPTION = "--ignore="
+IGNORE_OPTIONS = ("--ignore=", "--ignore-glob=")
 
 
 def _jobs() -> dict:
@@ -27,18 +25,35 @@ def _parts() -> dict[str, str]:
 def _selects(args: str, test_file: Path) -> bool:
     """Return whether the pytest arguments of a part select the test file."""
     options = args.split()
-    paths = [REPO_ROOT / option for option in options if not option.startswith(IGNORE_OPTION)]
-    ignores = [REPO_ROOT / option.removeprefix(IGNORE_OPTION) for option in options if option.startswith(IGNORE_OPTION)]
+    paths = [
+        path for option in options if not option.startswith(IGNORE_OPTIONS) for path in sorted(REPO_ROOT.glob(option))
+    ]
+    # pytest applies its ignore options only to files that it finds in a directory.
+    if test_file in paths:
+        return True
+    ignores = [
+        path
+        for option in options
+        if option.startswith(IGNORE_OPTIONS)
+        for path in sorted(REPO_ROOT.glob(option.partition("=")[2]))
+    ]
     selected = any(test_file.is_relative_to(path) for path in paths)
     return selected and not any(test_file.is_relative_to(ignore) for ignore in ignores)
 
 
-def test_matrix_parts_split_at_etl_tests() -> None:
-    """The parts cdc, hr-etl and rest split the tests at the CDC chain and the ETL tests."""
-    assert _parts() == {
-        "cdc": CDC_TESTS,
-        "hr-etl": f"{ETL_TESTS} --ignore={CDC_TESTS}",
-        "rest": f"tests --ignore={ETL_TESTS}",
+def test_tools_install_in_the_part_that_needs_them() -> None:
+    """The steps for promtool and gitleaks run in the part with the tests that call the tool."""
+    needs = {
+        "Install promtool": TESTS_DIR / "deploy" / "test_gitops_monitoring.py",
+        "Install gitleaks": TESTS_DIR / "docs" / "test_docs_patterns.py",
+    }
+    conditions = {step["name"]: step["if"] for step in _test_job()["steps"] if step.get("name") in needs}
+    parts = _parts()
+    assert conditions == {
+        name: f"matrix.part == '{part}'"
+        for name, test_file in needs.items()
+        for part, args in parts.items()
+        if _selects(args, test_file)
     }
 
 

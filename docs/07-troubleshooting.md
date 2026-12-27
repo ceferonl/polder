@@ -38,8 +38,63 @@ icon: lucide/life-buoy
 ### `kind create cluster` fails with "port is already allocated"
 
 - `deploy/kubernetes/kind-config.yaml` maps host ports 80 and 443, which `deploy/docker/docker-compose.yml` also publishes.
-- Stop the Compose stack (`just docker-down`) and create the cluster again.
+- On every host except Linux with rootless Podman, stop the Compose stack (`just docker-down`) and create the cluster again.
+- On Linux with rootless Podman the cluster uses `127.0.0.2`, so a Compose stack that listens only on `127.0.0.1` can keep running.
+  The demo-host stack does that.
+  A stack from `just docker-up` listens on all addresses, so stop it.
 - If the error stays, check what holds the port with `lsof -i :443`.
+
+### `kind create cluster` fails with "Delegate=yes" on rootless Podman
+
+- The full error is:
+
+  ```text
+  running kind with rootless provider requires setting systemd property "Delegate=yes"
+  ```
+
+- Cause: Podman reports `CPUShares=false` in `docker info`, although the `cpu` controller is delegated.
+- Fix: create the cluster with `just kind-up`.
+  On Linux with rootless Podman, this recipe selects a `docker` shim that corrects the field.
+  The recipe itself needs no `sudo`.
+- The host must let users bind ports from 80, because the cluster uses ports 80 and 443.
+  The kernel default is 1024, and then `just kind-up` fails on the port bind.
+  Set this one time, with `sudo`.
+- The user socket `podman.socket` must be on.
+  [The host requirements of the demo-host](demo/demo-host-runbook.md#hostvoorwaarden) give the commands for both settings.
+- The recipes need the `docker` CLI and the API socket of Podman.
+- The recipes write the cluster to their own kubeconfig, `~/.kube/srdp-kind.yaml`, and leave `~/.kube/config` unchanged.
+  For your own `kubectl` commands, run `export KUBECONFIG="$HOME/.kube/srdp-kind.yaml"`.
+- The cluster listens on `127.0.0.2`, and the `*.srdp.localhost` names point to `127.0.0.1`.
+  A browser goes to `127.0.0.1`, so it does not reach this cluster.
+  It can open a Compose stack on the same host instead, so do not enter the admin password of the kind cluster there.
+  A browser login was not tested on this setup.
+- The recipes tag the images `:dev`, and a Compose stack on the same host can use the same tags.
+  A running container keeps its image, but a later start from the tag takes the new image.
+  A `docker` command in your own shell can fail to reach Podman.
+  Then run `export DOCKER_HOST="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/podman/podman.sock"`.
+  Before you build, note the image ID of each tag:
+
+  ```bash
+  docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep ':dev '
+  ```
+
+  After the build, set each old tag that the stack uses again with `docker tag <image-id> <name>:dev`.
+  Here `<name>` is the part before `:dev` in that list.
+- The cluster can exist while `~/.kube/srdp-kind.yaml` is missing, and then `kubectl config use-context` fails.
+  Set `DOCKER_HOST` as shown above if needed.
+  Then run `KUBECONFIG="$HOME/.kube/srdp-kind.yaml" kind export kubeconfig --name srdp`.
+- After `just local-deploy`, you can reach the cluster with `curl`.
+  Give `curl` the address:
+
+  ```bash
+  curl --resolve auth.srdp.localhost:443:127.0.0.2 --cacert "$(mkcert -CAROOT)/rootCA.pem" https://auth.srdp.localhost/debug/healthz
+  ```
+
+  The answer is `ok`.
+- A pod or container that fails with `disk quota exceeded` can mean that your kernel keyrings are full.
+  Check the count with `grep "^ *$(id -u):" /proc/key-users`.
+  The fourth column shows the used keys and the limit.
+  In one run of `just kind-up` and `just local-deploy`, the count went from 82 to a peak of 144, with a limit of 200.
 
 ### Pods stuck in `Pending`
 
@@ -90,6 +145,19 @@ icon: lucide/life-buoy
 - Ensure `global.domain`, `zitadel.zitadel.configmapConfig.ExternalDomain`, and the `oauth2-proxy.extraArgs` cookie/whitelist domains all match the URL you are using.
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
+
+### Dagster or the SQL console refuses access
+
+- A page that names a role means that your account does not have that role.
+  Ask an administrator for the role, as [Give an administrator access](security.md#give-an-administrator-access) describes.
+  Then use the link on the page to sign in again.
+- An error 503 with `Role check not configured` means that the API has no project ID.
+  Run `just docker-oidc` on Compose, or `just local-oidc` on kind.
+  On the other clusters, create the ConfigMap `srdp-oeapi` with `just prod-demo-accounts`.
+- An error 500, 502 or 503 without that text means that Traefik got no answer from the API.
+  Start the API, because Traefik refuses these apps without it.
+- A browser that returns to the login page again and again can mean that the project ID is wrong.
+  Run the same recipe again.
 
 ### Browser rejects the self-signed cert
 

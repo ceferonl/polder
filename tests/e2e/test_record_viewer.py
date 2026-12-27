@@ -54,10 +54,24 @@ class FakeZitadel:
         self.create_answer = create_answer
         self.calls: list[tuple[str, str, dict]] = []
         self.headers: list[str] = []
+        self.granted: list[tuple[str, list[str]]] = []
+
+    def _management(self, method: str, path: str, body: dict) -> httpx.Response:
+        """Answer the calls that give a role, for a project with the role platform-admin and no grants."""
+        if path == f"users/{USER_ID}/grants":
+            self.granted.append((method, body["roleKeys"]))
+        answers = {"projects/_search": [{"id": "p1"}], "projects/p1/roles/_search": [{"key": "platform-admin"}]}
+        return httpx.Response(200, json={"result": answers.get(path, [])})
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        """Answer one request and record it."""
+        """Answer one request. Only the calls to the user API are recorded in `calls`."""
         body = json.loads(request.content or b"{}")
+        if request.url.path.startswith("/management/v1/"):
+            return self._management(request.method, request.url.path.removeprefix("/management/v1/"), body)
+        return self._user_api(request, body)
+
+    def _user_api(self, request: httpx.Request, body: dict) -> httpx.Response:
+        """Answer a call to the user API v2 and record it."""
         self.calls.append((request.method, request.url.path, body))
         self.headers.append(request.headers.get("Authorization", ""))
         if request.method == "DELETE":
@@ -93,6 +107,18 @@ def run(fake: FakeZitadel, secrets_file: Path) -> None:
     """Call `ensure_viewer` against the fake."""
     with httpx.Client(transport=httpx.MockTransport(fake)) as client:
         ensure_viewer(client, AUTH_URL, ADMIN_PAT, secrets_file)
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_viewer_gets_the_admin_role(tmp_path: Path, *, existing: bool) -> None:
+    """The recordings open Dagster and the SQL console, so a new and an existing viewer get platform-admin."""
+    fake = FakeZitadel(existing=existing)
+    secrets_file = tmp_path / VIEWER_FILE
+    if existing:
+        secrets_file.write_text(f"VIEWER_LOGIN_NAME={VIEWER_USERNAME}\nVIEWER_PASSWORD=synthetic\n")
+        secrets_file.chmod(0o600)
+    run(fake, secrets_file)
+    assert fake.granted == [("POST", ["platform-admin"])]
 
 
 def test_creates_missing_viewer(tmp_path: Path) -> None:
@@ -314,8 +340,9 @@ def run_main(
 
 
 def test_output_holds_no_domain(run_main: Callable[..., tuple[int, str]]) -> None:
-    """The domain can hold an IP address, so a run on a cluster prints only the name of the viewer."""
-    assert run_main(FakeZitadel()) == (0, "The viewer demo-viewer is ready.\n")
+    """The domain can hold an IP address, so a run on a cluster prints only the viewer, its ID and its role."""
+    output = f"Gave user {USER_ID} the role platform-admin.\nThe viewer demo-viewer is ready.\n"
+    assert run_main(FakeZitadel()) == (0, output)
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError, httpx.InvalidURL])

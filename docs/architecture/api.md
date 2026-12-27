@@ -32,6 +32,11 @@ De catalogus-API toont wat er in het lake staat en wat Dagster heeft gedaan.
 Zij geeft de schema's, de tabellen, en per tabel de kolommen, het aantal rijen en een voorbeeld van de rijen.
 Zij geeft ook de laatste runs en de asset-sleutels van Dagster.
 Traefik stuurt een aanroep van de catalogus-API, ook van `preview`, eerst langs de login die [Toegang](access.md#inloggen) beschrijft.
+Kolommen, aantallen en rijen van een tabel vragen daarna een rol, die [Toegang](access.md#rollen) noemt.
+`src/srdp/api/access.py` bevat die controle, en een project geeft de rollen per tabel mee aan `create_app`.
+Een tabel zonder regel vraagt `platform-admin`.
+De namen van schema's en tabellen en de status van Dagster vragen alleen de login.
+De API heeft ook `GET /authorize`, waarmee Traefik de rol voor andere apps controleert.
 De pagina `/token` toont een ingelogde gebruiker het eigen toegangstoken, voor aanroepen buiten de browser.
 Zo'n aanroep stuurt dat token mee als bearer-token, en oauth2-proxy controleert het.
 `preview` geeft hooguit 100 rijen per aanroep.
@@ -84,11 +89,13 @@ Een fout in een OEAPI-route komt terug als `application/problem+json`, zonder de
 - Moet de OEAPI-API een sleutel bij Zitadel ophalen en mislukt dat, ook door een mislukte TLS-controle, dan weigert zij de aanvraag met 503: `test_unreachable_keys_is_503` en `test_tls_failure_is_503` in `tests/oeapi/test_auth.py`.
 - Het adres van de sleutels begint met `https://`: `test_non_https_jwks_url_is_rejected` in `tests/oeapi/test_auth.py`.
 - De tekst van een fout in de bron staat niet in het antwoord en niet in de log: `tests/oeapi/test_router.py:test_source_error_text_stays_hidden`.
+- Rijen uit het lake vragen een geldig token met de rol van die tabel: `tests/api/test_access.py` en `tests/projects/oeapi/test_app.py`.
 - De lijsten van de catalogus-API tonen het technische schema `_lake` niet: `tests/api/test_main.py:test_catalog_lists_skip_technical_schema`.
 
 ## Waar je begint met lezen
 
 - `src/srdp/api/main.py` bevat de catalogus-API en `create_app`.
+- `src/srdp/api/access.py` bevat de rolcontrole van de catalogus-API en `GET /authorize`.
 - `src/srdp/oeapi/router.py` bevat de OEAPI-routes, en `src/srdp/oeapi/source.py` het protocol voor een domein.
 - `projects/oeapi/src/api/app.py` voegt de router, de tokencontrole en de HR-bron samen.
 - `projects/hr/src/hr_model/oeapi_source.py` leest de ODS.
@@ -116,6 +123,7 @@ Een fout in een OEAPI-route komt terug als `application/problem+json`, zonder de
 - Een `changed_since` zonder tijdzone telt als UTC.
 - Moet de OEAPI-API een sleutel bij Zitadel ophalen en mislukt dat, dan geeft zij 503 en geen 401.
   Zo lijkt een geldig token tijdens een herstart van Zitadel niet ongeldig.
-- Zonder de verplichte `OEAPI_*`-instellingen start de app niet.
+- Zonder de verplichte `OEAPI_*`-instellingen start de OEAPI-app niet.
+  De app van `projects/cbs-example` start wel zonder project-id, en weigert dan elke rolcontrole met 503.
   Zonder bereikbare ODS start hij wel, want de verbindingen ontstaan pas bij de eerste opvraging.
 - De docstrings in `src/srdp/api/main.py` noemen alleen DuckLake, terwijl de code het ingestelde tabelformaat gebruikt.

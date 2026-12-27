@@ -1,0 +1,18 @@
+# kind cluster config for local SRDP testing on Linux with rootless Podman, chosen by env.sh.
+#
+# Same cluster as ../kind-config.yaml, on an own loopback address. Another stack on the host can then keep
+# 127.0.0.1:80 and 127.0.0.1:443.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: srdp
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 80
+        listenAddress: "127.0.0.2"
+        protocol: TCP
+      - containerPort: 30443
+        hostPort: 443
+        listenAddress: "127.0.0.2"
+        protocol: TCP

@@ -2,9 +2,9 @@
 
 Demo-scoped implementation of ADR-0002's "Level 1" unified API surface: enough
 to browse what's in the catalog and what Dagster has been doing, without the
-capability-token/JWT validation machinery ADR-0002/0008 describe for a
-production deployment. Sits behind the same Traefik/oauth2-proxy edge gate as
-every other service, same as Marimo/Streamlit (ADR-0007 Tier A read path).
+capability tokens ADR-0002/0008 describe for a production deployment. Sits
+behind the same Traefik/oauth2-proxy edge gate as every other service. The
+routes that read a table also check a role, see `srdp.api.access`.
 
 Only the platform's own, tenant-agnostic endpoints live here. A project adds
 its own endpoints (e.g. `projects/cbs-example/api/app.py`) by building an
@@ -20,11 +20,13 @@ from html import escape
 
 import duckdb
 import httpx
-from fastapi import APIRouter, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from srdp.api.access import CatalogAccess, require_table_role
+from srdp.api.access import router as access_router
 from srdp.io.lake import LAKE_ALIAS, TECHNICAL_SCHEMA, LakeSettings, get_lake_catalog
 from srdp.io.storage import sql_identifier
 
@@ -217,7 +219,7 @@ def list_tables(schema: str | None = None) -> dict:
     return {"tables": [{"schema": r[0], "table": r[1]} for r in rows]}
 
 
-@router.get("/catalog/tables/{schema}/{table}")
+@router.get("/catalog/tables/{schema}/{table}", dependencies=[Depends(require_table_role)])
 def table_info(schema: str, table: str) -> dict:
     """Return column schema and row count for one DuckLake table.
 
@@ -248,7 +250,7 @@ def table_info(schema: str, table: str) -> dict:
     }
 
 
-@router.get("/catalog/tables/{schema}/{table}/preview")
+@router.get("/catalog/tables/{schema}/{table}/preview", dependencies=[Depends(require_table_role)])
 def table_preview(schema: str, table: str, limit: int = 10) -> dict:
     """Return a row preview for one DuckLake table.
 
@@ -328,13 +330,14 @@ async def dagster_assets() -> dict:
     return {"assets": [n["key"]["path"] for n in nodes]}
 
 
-def create_app(extra_routers: Iterable[APIRouter] = ()) -> FastAPI:
+def create_app(extra_routers: Iterable[APIRouter] = (), access: CatalogAccess | None = None) -> FastAPI:
     """Build the SRDP API: the platform's own endpoints plus any tenant add-ons.
 
     Args:
         extra_routers: Tenant-owned routers to mount alongside the core
             platform endpoints, each behind the same auth edge and appearing
             in the same OpenAPI docs.
+        access: The role check of the lake tables. Without it nobody reads a table.
 
     Returns:
         A configured FastAPI app.
@@ -343,7 +346,9 @@ def create_app(extra_routers: Iterable[APIRouter] = ()) -> FastAPI:
         title="SRDP API",
         description="Basic read-only info on the DuckLake catalog and Dagster.",
     )
+    app.state.access = access or CatalogAccess(None)
     app.include_router(router)
+    app.include_router(access_router)
     for extra_router in extra_routers:
         app.include_router(extra_router)
     return app
