@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 """The local kind recipes on rootless Podman: docker shim, kind config and detection."""
 
+import re
 import shutil
 import socket
 import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -22,6 +24,24 @@ PODMAN = '[{"Name":"Podman Engine"}]'
 DOCKER = '[{"Name":"Engine"}]'
 ROOTLESS_OPTIONS = '["name=seccomp,profile=default","name=rootless"]'
 ROOTFUL_OPTIONS = '["name=seccomp,profile=default"]'
+
+KIND_ENV = ". deploy/kubernetes/rootless-podman/env.sh && "
+CLUSTER_CALL = re.compile(
+    r"(?<![\w./-])(?:docker|kind|kubectl|helm (?:upgrade|uninstall)) |local_secrets\.py|just _traefik-crds"
+)
+KIND_RECIPES = [
+    "kind-load-project-images",
+    "kind-up",
+    "kind-down",
+    "kind-load-images",
+    "local-tls",
+    "local-secrets",
+    "local-oidc",
+    "local-demo-accounts",
+    "local-admin-password",
+    "local-deploy",
+    "local-delete",
+]
 
 
 class OtherHost(NamedTuple):
@@ -191,3 +211,96 @@ def test_cluster_uses_its_own_loopback_address() -> None:
     ]
     assert {m["listenAddress"] for m in mappings} == {"127.0.0.2"}
     assert "containerdConfigPatches" not in podman
+
+
+def run_just(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run just with only the stubs, uv and the system directories on PATH."""
+    uv = tmp_path / "uv" / "uv"
+    if not uv.exists():
+        uv.parent.mkdir()
+        uv.symlink_to(shutil.which("uv") or "uv")
+    env = {
+        "PATH": f"{tmp_path / 'stubs'}:{uv.parent}:{SYSTEM_PATH}",
+        "HOME": str(tmp_path / "home"),
+        "XDG_RUNTIME_DIR": str(tmp_path / "run"),
+        "UV_PYTHON": sys.executable,
+    }
+    result = subprocess.run(  # noqa: PLW1510, S603
+        [shutil.which("just") or "just", *args], cwd=REPO_ROOT, env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    return result
+
+
+def recipe_calls(tmp_path: Path, host: OtherHost | None, recipe: str) -> list[str]:
+    """Run a recipe against stubs of every host tool, on rootless Podman when no host is given.
+
+    Each call is logged as ``<tool> <arguments> | <KUBECONFIG> | <first PATH entry>``.
+    """
+    host = host or OtherHost("Linux", PODMAN, ROOTLESS_OPTIONS)
+    stubs = tmp_path / "stubs"
+    log = f'echo "$(basename "$0") $* | ${{KUBECONFIG:-}} | ${{PATH%%:*}}" >> "{tmp_path / "calls.log"}"'
+    write_stub(stubs, "uname", f"echo {host.system}")
+    write_stub(
+        stubs,
+        "docker",
+        f"{log}\ncase \"$1\" in version) echo '{host.components}' ;; info) echo '{host.options}' ;; esac",
+    )
+    for tool in ("kind", "kubectl", "helm", "mkcert"):
+        write_stub(stubs, tool, log)
+    run_just(tmp_path, recipe)
+    return (tmp_path / "calls.log").read_text().splitlines()
+
+
+def test_kind_up_uses_the_podman_setup(tmp_path: Path) -> None:
+    """Rootless Podman gets its own kind config and kubeconfig, and the docker shim."""
+    calls = recipe_calls(tmp_path, None, "kind-up")
+
+    setup = f"{tmp_path}/home/.kube/srdp-kind.yaml | {ROOTLESS / 'bin'}"
+    assert f"kind create cluster --config {PODMAN_CONFIG} | {setup}" in calls
+    assert f"kubectl config use-context kind-srdp | {setup}" in calls
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        pytest.param(OtherHost("Darwin", PODMAN, ROOTLESS_OPTIONS), id="macos"),
+        pytest.param(OtherHost("Linux", DOCKER, ROOTFUL_OPTIONS), id="docker"),
+    ],
+)
+def test_kind_up_is_unchanged_elsewhere(tmp_path: Path, host: OtherHost) -> None:
+    """MacOS and Docker Engine keep the default config, kubeconfig and docker."""
+    calls = recipe_calls(tmp_path, host, "kind-up")
+
+    # An empty field between the bars means that KUBECONFIG is not set.
+    assert [call.rsplit(" | ", 1)[0] for call in calls if call.startswith(("kind create", "kubectl"))] == [
+        f"kind create cluster --config {DEFAULT_CONFIG} | ",
+        "kubectl config use-context kind-srdp | ",
+    ]
+    assert str(ROOTLESS / "bin") not in [call.rsplit(" | ", 1)[1] for call in calls]
+
+
+def test_kind_down_uses_the_podman_setup(tmp_path: Path) -> None:
+    """The cluster is deleted through the own kubeconfig."""
+    calls = recipe_calls(tmp_path, None, "kind-down")
+
+    setup = f"{tmp_path}/home/.kube/srdp-kind.yaml | {ROOTLESS / 'bin'}"
+    assert f"kind delete cluster --name srdp | {setup}" in calls
+
+
+@pytest.mark.parametrize("recipe", KIND_RECIPES)
+def test_every_cluster_call_loads_the_kind_env(tmp_path: Path, recipe: str) -> None:
+    """Each recipe line that reaches the cluster starts with env.sh, also the lines of its dependencies."""
+    script = run_just(tmp_path, "--dry-run", recipe).stderr.replace("\\\n", " ")
+    calls = [line for line in script.splitlines() if not line.startswith("#") and CLUSTER_CALL.search(line)]
+
+    assert calls
+    assert [line for line in calls if not line.removeprefix("@").startswith(KIND_ENV)] == []
+
+
+def test_traefik_crds_keeps_the_callers_cluster(tmp_path: Path) -> None:
+    """The prod recipes share this recipe, so it must not select the kind cluster."""
+    script = run_just(tmp_path, "--dry-run", "_traefik-crds").stderr
+
+    assert "kubectl apply" in script
+    assert "env.sh" not in script
