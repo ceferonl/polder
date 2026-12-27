@@ -53,7 +53,7 @@ Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan ee
 |---|---|---|
 | Beheerde Harbor als registry voor het cluster | Een nieuwe pod start ook als een publieke registry uitvalt of een image verdwijnt | #439 |
 | Eén schakelaar voor hoge beschikbaarheid | De API, de hub en de login blijven werken als één node uitvalt. Dat vraagt een cluster met meer nodes, en bij voorkeur meer zones | #411 |
-| Iceberg met Lakekeeper als standaard, en daarna DuckLake eruit | Meer engines lezen het lake, dus een opvolger of tweede tool kan erbij | [de spikes met tabelformaten](tabelformaten.md) |
+| DuckLake eruit, nadat Iceberg de standaard is geworden (#639) | Eén tabelformaat om te bouwen, te testen en te beheren | [de spikes met tabelformaten](tabelformaten.md) |
 | Tijdelijke toegang tot de opslag per tabel, uitgegeven door de catalogus | Een gelekte sleutel opent minder. Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB | [S3-toegang op OVHcloud](ovhcloud-s3-toegang.md) |
 | Een historietabel voor de vorige stand van het rapport | De vorige stand hangt niet meer af van de opslag van de tabel en van de bewaartermijn van het lake | [het dashboard van HR](../architecture/hr.md#het-dashboard) |
 | Eén ontsluitingslaag, ook voor SaaS, webhooks en bestanden | Elke bron wordt één keer ontsloten voor lakehouse, servicebus en API | [wat niet gebouwd is](ontsluitingslaag.md#wat-niet-gebouwd-is) |
