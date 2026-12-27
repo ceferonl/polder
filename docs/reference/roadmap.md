@@ -46,7 +46,8 @@ Het antwoord van OVHcloud staat in #264.
 
 ## 3. Een instelling neemt het platform in productie
 
-Deze lijst volgt de richting stabiel en beheerd: de meest gangbare oplossing per onderdeel, en waar het kan een beheerde dienst.
+Deze lijst volgt de richting stabiel en beheerd.
+Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan een beheerde dienst.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
@@ -54,9 +55,10 @@ Deze lijst volgt de richting stabiel en beheerd: de meest gangbare oplossing per
 | Eén schakelaar voor hoge beschikbaarheid | De API, de hub en de login blijven werken als één node uitvalt. Dat vraagt een cluster met meer nodes, en bij voorkeur meer zones | #411 |
 | Iceberg met Lakekeeper als standaard, en daarna DuckLake eruit | Meer engines lezen het lake, dus een opvolger of tweede tool kan erbij | [de spikes met tabelformaten](tabelformaten.md) |
 | Tijdelijke toegang tot de opslag per tabel, uitgegeven door de catalogus | Een gelekte sleutel opent minder. Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB | [S3-toegang op OVHcloud](ovhcloud-s3-toegang.md) |
-| Een historietabel voor de vorige stand van het rapport | De vorige stand hangt niet meer af van de bewaartermijn van het lake | [het dashboard van HR](../architecture/hr.md#het-dashboard) |
+| Een historietabel voor de vorige stand van het rapport | De vorige stand hangt niet meer af van de opslag van de tabel en van de bewaartermijn van het lake | [het dashboard van HR](../architecture/hr.md#het-dashboard) |
 | Eén ontsluitingslaag, ook voor SaaS, webhooks en bestanden | Elke bron wordt één keer ontsloten voor lakehouse, servicebus en API | [wat niet gebouwd is](ontsluitingslaag.md#wat-niet-gebouwd-is) |
-| Een eigen integratiecluster per omgeving op een andere cloud dan OVHcloud | De integratielaag staat ook daar los van het lakehouse | #523, #541, #351 en [de integratielaag op een andere cloud](../architecture/integration.md#integratielaag-op-een-andere-cloud) |
+| Managed Kafka of een eigen cluster met minstens drie nodes | De uitval van één node kost geen berichten | [de broker op OVHcloud](kafka-keuzes.md#broker-op-ovhcloud) |
+| Een eigen integratiecluster per omgeving op een andere cloud dan OVHcloud | De integratielaag staat ook daar los van het lakehouse, met managed Kafka waar de cloud die met mTLS en ACL's levert | #523, #541, #351 en [de integratielaag op een andere cloud](../architecture/integration.md#integratielaag-op-een-andere-cloud) |
 | Flink van Kafka tot en met Silver, zodra Gold binnen seconden actueel moet zijn en het lake op Iceberg staat | De wachttijd van de batch verdwijnt | [wanneer Flink wel past](kafka-keuzes.md#wanneer-wel) |
 | APISIX als gateway, zodra de portal uit een ander product komt | Een lichtere gateway met de configuratie als bestand in git | [de afgewezen aanpakken van integratie](../architecture/integration.md#afgewezen-aanpakken) |
 | Apicurio Registry met JSON Schema en de regel `BACKWARD` | Een brekende wijziging valt op voordat een afnemer stukgaat | [het advies voor productie](kafka-keuzes.md#advies-voor-productie) |
@@ -129,7 +131,7 @@ De deelscores voor dataresidentie en sleutels laten wij weg, omdat wij de softwa
 
 | Onderwerp | Europese kandidaat | J / L / B | Past | Wat het vraagt of kost |
 |---|---|---|---|---|
-| Dataplatform als geheel | [Stackable](https://eusovereigntyscore.eu/nl/vendors/stackable), Duitsland | 100 / 90 / 100 | Ja | Dekt van onze stack alleen Kafka en Trino, en vraagt Kubernetes. Het advies is Stackable [niet als basis te nemen](kafka-keuzes.md#waarom-stackable-afviel) |
+| Dataplatform als geheel | [Stackable](https://eusovereigntyscore.eu/nl/vendors/stackable), Duitsland | 100 / 90 / 100 | Ja | Dekt op papier van onze stack alleen Kafka en Trino, en vraagt Kubernetes. Het advies is Stackable [niet als basis te nemen](kafka-keuzes.md#waarom-stackable-afviel) |
 | Engine en tabelformaat | [DuckDB](https://eusovereigntyscore.eu/nl/vendors/duckdb) met DuckLake, Nederland | 100 / 100 / 100 | Ja | Dit draait nu al, en DuckLake heeft geen eigen score. Apache Iceberg scoort 10 / 80 / 65, omdat de stichting Amerikaans is |
 | Catalogus van de tabellen | Lakekeeper, Duitsland | Geen score | Onbekend | Alleen nodig bij Iceberg, en een keuze per deploy sinds #382. Apache Polaris scoort 10 / 80 / 65 |
 | Opslag | [Garage](https://eusovereigntyscore.eu/nl/vendors/garage), Frankrijk | 100 / 95 / 100 | Ja | Zit al in SRDP. In productie beheert de instelling dan zelf de opslag en de back-up |

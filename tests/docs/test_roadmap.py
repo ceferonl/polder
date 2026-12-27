@@ -82,6 +82,7 @@ def test_overview_names_each_moment() -> None:
     """The overview has one sentence for each moment, in order."""
     parts = sections(roadmap())
     lines = OVERVIEW_LINE.findall(parts.get("Overzicht", ""))
+    assert lines
     assert [number + title for number, title, _, _ in lines] == [name for name in parts if MOMENT.match(name)]
     assert [anchor for _, _, anchor, _ in lines] == [slug(number + title) for number, title, _, _ in lines]
     assert [sentences(description) for *_, description in lines] == [1] * len(lines)
@@ -89,7 +90,10 @@ def test_overview_names_each_moment() -> None:
 
 def test_topics_are_in_a_moment() -> None:
     """Every table lies under a moment or in the European part."""
-    parts = sections(roadmap())
+    text = roadmap()
+    intro = re.split(r"^## ", text, flags=re.MULTILINE)[0]
+    assert topic_rows(intro) == []
+    parts = sections(text)
     outside = [name for name, body in parts.items() if topic_rows(body) and name != EUROPE and not MOMENT.match(name)]
     assert outside == []
 

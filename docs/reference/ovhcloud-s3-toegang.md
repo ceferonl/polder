@@ -43,6 +43,11 @@ Bij DuckLake bleef de data van silver dicht voor de sleutel van bronze, ook als 
 Volgens de IAM-gids geldt een impliciete weigering niet voor de eigenaar van de bucket.
 Deze spike heeft die regel niet zelf getest.
 
+Het advies is tijdelijke toegang per tabel, uitgegeven door de catalogus.
+Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB, en tot dan blijven eigen sleutels per laag of per rol.
+Voor DuckLake is het advies uit spike #164 een S3-gebruiker per laag met een policy op zijn prefix.
+Voor een gelekte sleutel verwijdert de operator de hele gebruiker.
+
 ## Een sleutel intrekken
 
 Een nieuwe sleutel naast de oude werkte binnen ongeveer een minuut, en de controle van de prefix-policy gaf daarmee 35 keer `werkt`.
