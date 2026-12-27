@@ -14,7 +14,7 @@ Trekt de klant die toegang in, dan werkt OpenBao door tot de volgende herstart.
 De beheerder van OpenBao kan de sleutel alsnog exporteerbaar maken, dus deze opzet garandeert niet dat de sleutel de kluis nooit verlaat.
 De gegevens blijven na de bewerking persoonsgegevens.
 
-Deze notitie hoort bij #380 en bij de rij "Pseudonimisering" in [keuzes nu en later](../reference/keuzes-nu-en-later.md).
+Deze notitie hoort bij #380 en bij [Pseudonimisering](../architecture/lakehouse.md#pseudonimisering).
 De vraag en de acceptatiecriteria van de spike staan in [issue #380](https://github.com/ceferonl/polder/issues/380).
 De uitkomsten komen uit twee runs van `just spike-openbao-run` op 24 december 2026.
 Beide runs eindigden met exitcode 0 en gaven 118 regels `RESULT`, namelijk 100 keer `ok`, 18 keer `measured` en geen enkele keer `fails`.

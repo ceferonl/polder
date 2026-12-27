@@ -20,7 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE = REPO_ROOT / "spikes" / "schema-registry"
 COMPOSE = SPIKE / "compose.yml"
 SPIKE_DOCKERFILE = SPIKE / "connect" / "Dockerfile"
-CHOICES = REPO_ROOT / "docs" / "reference" / "keuzes-nu-en-later.md"
+ROADMAP = REPO_ROOT / "docs" / "reference" / "roadmap.md"
 RUNNER = SPIKE / "runner"
 FIXTURES = SPIKE / "fixtures"
 DEMO_CONNECT = REPO_ROOT / "deploy" / "docker" / "kafka-connect" / "Dockerfile"
@@ -286,12 +286,8 @@ def test_note_names_versions() -> None:
     assert "4.4.0" in text
 
 
-def test_schema_row_links_the_note() -> None:
-    """The Berichtschema's row of the Integratie table links the note and is no longer untested."""
-    row = next(
-        line
-        for line in CHOICES.read_text().splitlines()
-        if line.startswith("| Berichtschema's | JSON met het schema in elk bericht")
-    )
-    assert note().name in row
-    assert "Niet getest" not in row
+def test_roadmap_links_the_registry_advice() -> None:
+    """The Apicurio Registry row of the roadmap links the advice for production."""
+    lines = ROADMAP.read_text(encoding="utf-8").splitlines()
+    row = next(line for line in lines if line.startswith("| Apicurio Registry"))
+    assert "kafka-keuzes.md#advies-voor-productie" in row

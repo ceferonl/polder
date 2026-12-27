@@ -9,7 +9,7 @@ Die tweede route vraagt dat de HR-keten op Iceberg draait.
 
 De uitkomsten hieronder komen uit losse spikes met synthetische data en 212 contractrijen.
 Ze zeggen niets over grote tabellen, snelheid of het gedrag van het platform.
-Wat de demo nu doet en wat beter past in productie staat in [keuzes nu en later](keuzes-nu-en-later.md).
+Wanneer een semantische laag aan de beurt komt, staat in [de roadmap](roadmap.md).
 
 ## Versies en datum
 

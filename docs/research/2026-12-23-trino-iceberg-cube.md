@@ -541,7 +541,7 @@ Het advies is om de definities nu in Qlik te laten, zoals HHs wil.
 De definities in Qlik gelden alleen voor Qlik, en dat is genoeg zolang Qlik de enige afnemer van de metingen is.
 Een gedeelde semantische laag is pas nodig als een tweede afnemer dezelfde definities moet gebruiken, zoals een API, een notebook of een tweede BI-tool.
 Kies dan Cube op Trino op Iceberg als de metingen ook historie of platinum moeten geven.
-Die route vraagt dat de HR-keten op Iceberg draait, en de rij "Tabelformaat" in [de keuzelijst](../reference/keuzes-nu-en-later.md) noemt Iceberg al als latere keuze.
+Die route vraagt dat de HR-keten op Iceberg draait, en [de roadmap](../reference/roadmap.md) noemt Iceberg al als latere keuze.
 Vraagt de tweede afnemer alleen de actuele stand, dan blijft het advies van #155 geldig, want Cube op de ODS is lichter en vraagt geen nieuwe dienst.
 Qlik leest de definities uit de SQL API van Cube met een laadscript, zoals [de Qlik-test](2026-12-24-qlik-cube-voorbereiding.md) later mat.
 Of Qlik rechtstreeks op Trino kan lezen, met de historie van Iceberg en de definities nog in Qlik, is niet getest.

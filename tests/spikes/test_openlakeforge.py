@@ -32,7 +32,7 @@ PROFILES = SPIKE / "dbt" / "profiles.yml"
 SCRIPT = SPIKE / "spike.sh"
 KIND_CONFIG = SPIKE / "kind-config.yaml"
 NOTE = REPO_ROOT / "docs" / "reference" / "openlakeforge.md"
-CHOICES = REPO_ROOT / "docs" / "reference" / "keuzes-nu-en-later.md"
+ROADMAP = REPO_ROOT / "docs" / "reference" / "roadmap.md"
 PIN = "6f96d68a3e0afe935805f47f24fb13b6bc18748f"
 PROJECT = "srdp-openlakeforge-spike"
 LIST_NODES = f"docker ps -aq --filter label=io.x-k8s.kind.cluster={PROJECT}"
@@ -1812,7 +1812,6 @@ def test_advice_judges_every_part() -> None:
     assert all("/issues/" in issue for _, verdict, _, issue in rows[2:] if verdict == "overnemen")
 
 
-def test_choices_link_the_note() -> None:
-    """The row about the table format links the note."""
-    row = next(line for line in CHOICES.read_text().splitlines() if line.startswith("| Tabelformaat |"))
-    assert "openlakeforge.md" in row
+def test_roadmap_links_the_advice() -> None:
+    """The roadmap links the advice of the spike for each part."""
+    assert "openlakeforge.md#advies-per-onderdeel" in ROADMAP.read_text(encoding="utf-8")

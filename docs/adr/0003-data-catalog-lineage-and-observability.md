@@ -121,7 +121,7 @@ The dlt load into bronze opens its own connection, and since issue #434 that con
 dlt has no setting for `META_SECRET`, so its `statements` setting attaches the catalog first, and the catalog URL that dlt gets holds no password.
 dlt then runs its own `ATTACH IF NOT EXISTS`, which finds the attached catalog and does nothing.
 
-The sovereignty score of Grafana is 10 / 60 / 65 (see `docs/reference/keuzes-nu-en-later.md`).
+The sovereignty score of Grafana is 10 / 60 / 65 (see `docs/reference/roadmap.md`).
 Loki and Alloy come from the same company, Grafana Labs, so they carry the same score.
 They are open source under AGPL and the platform hosts them itself.
 Alloy runs with `--disable-reporting`, so it sends no usage statistics to Grafana Labs and no data leaves the platform.

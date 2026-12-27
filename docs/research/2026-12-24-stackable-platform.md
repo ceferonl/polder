@@ -219,7 +219,7 @@ Bij LDAP en OIDC krijgen alle gebruikers dezelfde rol uit `userRegistrationRole`
 Airflow is een reële terugval als Dagster van licentie verandert, met een Europese partij achter de operator.
 De omweg is groot.
 De pijplijnen van de demo zijn assets van Dagster met de IO-manager voor DuckLake, en die moeten om naar DAG's van Airflow.
-Dat geldt ook voor Kestra in [de keuzelijst](../reference/keuzes-nu-en-later.md).
+Dat geldt ook voor Kestra in [de roadmap](../reference/roadmap.md#volledig-europees).
 De spike toetste niet hoeveel van de code van de assets mee kan.
 Een login via Zitadel kan bij Airflow alleen met Keycloak ertussen of met LDAP, en dat is niet getest.
 De keuzelijst noemt als eerste terugval een fork van Dagster, als die er komt.

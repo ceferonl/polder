@@ -499,7 +499,6 @@ SCALEWAY_ALLOWED_FILES = {
     "docs/adr/0021-ovhcloud-production-deployment.md",
     "docs/demo/testrun-scaleway.md",
     "docs/demo/testset-cloudrun.md",
-    "docs/reference/keuzes-nu-en-later.md",
     "src/srdp/io/storage.py",
     "tests/deploy/test_integration_in_cluster.py",
     "tests/deploy/test_justfile_scaleway_integration.py",

@@ -52,14 +52,14 @@ Een bucket blijft in de zone waar hij staat, en Exoscale verplaatst geen data ([
 
 Het advies is `de-fra-1`.
 Frankfurt ligt in de EU en van de EU-zones het dichtst bij Nederland, als eigen afleiding uit de kaart, zonder meting van de latentie.
-Een testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/reference/keuzes-nu-en-later.md`, rij "Regio").
+Een testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/architecture/deploy.md`).
 Een SKS-cluster hangt toch altijd aan één zone ([SKS-limieten](https://community.exoscale.com/product/compute/containers/service-boundaries/limits-and-quotas/)).
 
 ## Score in "Later: volledig Europees"
 
 [EU Sovereignty Score](https://eusovereigntyscore.eu/en/vendors/exoscale) geeft Exoscale een totaal van 63 van 100, laatst gecontroleerd op 9 oktober 2026.
 De deelscores zijn jurisdictie 50, dataresidentie 90, sleutelsoevereiniteit 60, vrijheid van lock-in 60 en soevereiniteit van broncode en runtime 55.
-In de termen van de tabel ["Later: volledig Europees"](../reference/keuzes-nu-en-later.md#later-volledig-europees) is dat J 50, L 60 en B 55.
+In de termen van de tabel ["Volledig Europees"](../reference/roadmap.md#volledig-europees) is dat J 50, L 60 en B 55.
 Exoscale past dus niet, want de grens van die tabel is J 100 en L en B elk minstens 80.
 OVHcloud staat in dezelfde tabel op 100 / 60 / 55, dus Exoscale scoort op J lager dan OVHcloud en op L en B gelijk.
 
@@ -92,10 +92,10 @@ De voorwaarden van Exoscale staan afgifte toe als de wet die afdwingt, ook aan b
 De compliancepagina zegt niets over de CLOUD Act of over toegang vanuit het buitenland ([compliance](https://www.exoscale.com/compliance/)).
 
 De controlelaag van DBaaS komt van Aiven in Finland ([DBaaS](https://community.exoscale.com/product/dbaas/overview/)).
-Aiven als bedrijf scoort 70 / 60 / 35 (`docs/reference/keuzes-nu-en-later.md`, rij "Berichtschema's").
+Aiven als bedrijf scoort 70 / 60 / 35 (`docs/reference/roadmap.md#volledig-europees`).
 
 Voor de rij in de tabel geldt daarom 50 / 60 / 55 met de aantekening "Zwitserse vestiging, Mexicaanse moeder".
-De rij voor Exoscale in `docs/reference/keuzes-nu-en-later.md` volgt met de vergelijking van #351.
+De vergelijking van #351 voor Exoscale volgt in `docs/reference/roadmap.md`.
 
 Exoscale noemt ISO/IEC 27001:2022, 27017 en 27018, BSI C5, SOC 2 en HDS ([compliance](https://www.exoscale.com/compliance/)).
 De certificaten zelf zijn niet ingezien.
@@ -133,7 +133,7 @@ De laatste kolom zegt wat een testrun anders bouwt dan de OVHcloud-stack.
 | Onderdeel van SRDP-HHs | Dienst van Exoscale | Beheerd of zelf | Wijkt af van OVHcloud | Wat moet anders |
 |:---|:---|:---|:---|:---|
 | Kafka | [DBaaS for Kafka](https://community.exoscale.com/product/dbaas/service-specific/kafka/overview/), op techniek van Aiven | beheerd (advies) | deels | OVHcloud levert een managed Kafka met een certificaat en ACL's per gebruiker (spike #165), en Exoscale ook. Exoscale biedt Kafka 3.9, 4.2 en 4.3, en de demo draait 4.4 (`deploy/docker/docker-compose.hhs.yml`, regel 112). Zie [Advies voor de broker](#advies-voor-de-broker). |
-| Kafka Connect met Debezium | geen bruikbare dienst | zelf | nee | De geïntegreerde Kafka Connect van Exoscale vraagt een Business- of Premium-plan ([changelog](https://changelog.exoscale.com/integrated-kafka-connect/)), staat geen eigen JAR's toe ([Kafka-limieten](https://community.exoscale.com/product/dbaas/service-specific/kafka/service-boundaries/limits-and-quotas/)), en Debezium staat niet in de documentatie van Exoscale. Connect draait daarom in het cluster, met het image uit `deploy/docker/hhs-kafka-connect/`, zoals het advies voor OVHcloud (`docs/reference/keuzes-nu-en-later.md`, rij "Broker"). |
+| Kafka Connect met Debezium | geen bruikbare dienst | zelf | nee | De geïntegreerde Kafka Connect van Exoscale vraagt een Business- of Premium-plan ([changelog](https://changelog.exoscale.com/integrated-kafka-connect/)), staat geen eigen JAR's toe ([Kafka-limieten](https://community.exoscale.com/product/dbaas/service-specific/kafka/service-boundaries/limits-and-quotas/)), en Debezium staat niet in de documentatie van Exoscale. Connect draait daarom in het cluster, met het image uit `deploy/docker/hhs-kafka-connect/`, zoals het advies voor OVHcloud (`docs/reference/kafka-keuzes.md#de-keuze-voor-dev`). |
 | Camel (UC3 en SOAP), SFTP-ontvanger en SOAP-stub | geen | zelf | nee | Deze draaien in het cluster volgens de manifesten van #105. |
 | Gateway (Gravitee) en de database van Gravitee | geen eigen dienst; de database kan in DBaaS | zelf | nee | Op Compose heeft Gravitee een eigen `postgres:18-alpine` (`deploy/docker/docker-compose.pad-d.yml`, regel 52). Op Exoscale kan dat een extra database in de DBaaS-instantie zijn. |
 | Gold-ODS | DBaaS for PostgreSQL | beheerd | nee | Een extra database in dezelfde instantie, aangemaakt door `srdp-setup`. |
@@ -201,7 +201,7 @@ Een API-sleutel hoort bij één rol, en die rol kan niet meer wijzigen ([sleutel
 Een wijziging aan een policy werkt mogelijk niet direct, en Exoscale raadt aan sleutels te roteren in plaats van rollen te wijzigen ([IAM](https://community.exoscale.com/product/security/iam/overview/)).
 Een organisatie heeft ten hoogste 100 API-sleutels ([IAM-limieten](https://community.exoscale.com/product/security/iam/service-boundaries/limits-and-quotas/)) en 20 buckets ([SOS-limieten](https://community.exoscale.com/product/storage/object-storage/service-boundaries/limits-and-quotas/)).
 STS of tijdelijke sleutels voor SOS zijn niet gevonden.
-Dat is gelijk aan OVHcloud, waar STS faalt (spike #164, rij "Toegang tot de opslag" in `docs/reference/keuzes-nu-en-later.md`).
+Dat is gelijk aan OVHcloud, waar STS faalt (spike #164, `docs/reference/ovhcloud-s3-toegang.md`).
 
 Het advies is SOS met `url_style` `path`, één bucket zonder punt in de naam, en een IAM-rol met een eigen API-sleutel voor de schrijver en voor de lezer.
 De reden is dat de testset dan de S3-belofte van ADR-0017 op een beheerde opslag test, zonder wijziging aan `src/srdp/`, net als op OVHcloud.
@@ -259,7 +259,7 @@ Er zijn twee opties.
 | Beheer | Door Exoscale | Door het team, met upgrades van Strimzi en Kafka, zoals [#165](2026-12-23-managed-kafka-ovhcloud.md#vraag-5-eigen-cluster) beschrijft |
 
 Het advies is DBaaS for Kafka met een eigen Kafka Connect in SKS.
-De reden is dat dit dezelfde opzet is als het advies voor OVHcloud (`docs/reference/keuzes-nu-en-later.md`, rij "Broker"), op dezelfde techniek van Aiven.
+De reden is dat dit dezelfde opzet is als het advies voor OVHcloud (`docs/reference/kafka-keuzes.md#de-keuze-voor-dev`), op dezelfde techniek van Aiven.
 Wat spike #165 voor Debezium, de Python-client en Camel liet zien, geldt hier daarom naar verwachting ook.
 Een testrun op Exoscale meet dan vooral het verschil in netwerk, met het IP-filter en de publieke adressen van de nodes.
 

@@ -2,6 +2,8 @@
 """docs/reference/roadmap.md orders all later work by moment and keeps its links whole."""
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +18,8 @@ HEADING = re.compile(r"^#{1,6} (.+)$", re.MULTILINE)
 OVERVIEW_LINE = re.compile(r"^(\d+\. )\[([^\]]+)\]\(#([^)]+)\)\. (.+)$", re.MULTILINE)
 MOMENT = re.compile(r"\d+\. ")
 EUROPE = "Volledig Europees"
+# Split, so that this module does not name the removed file itself.
+OLD_LIST = "keuzes-nu-" + "en-later"
 
 
 def roadmap() -> str:
@@ -110,3 +114,20 @@ def test_sentences_counts() -> None:
     assert sentences("Een zin. Nog een zin.") == 2
     assert sentences("Eén ding. `x` wist niets. [Spike](x) toont dat. 3 nodes zijn nodig.") == 4
     assert sentences("Versie 2.0.1 op [a](b. C.md)") == 1
+
+
+def test_old_list_is_gone() -> None:
+    """No tracked file names the removed list of choices."""
+    git = shutil.which("git")
+    assert git
+    # Fixed argv, no shell: every argument comes from this test module.
+    result = subprocess.run(  # noqa: S603
+        [git, "grep", "--files-with-matches", "-e", OLD_LIST],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # git grep exits 1 without a match, and higher on an error.
+    assert result.returncode in (0, 1), result.stderr
+    assert result.stdout.splitlines() == []

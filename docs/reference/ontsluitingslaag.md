@@ -428,7 +428,7 @@ Deze lijst noemt wat niet of deels gebouwd is, wat geen test heeft en wat nog op
 - De plek van Debezium en het integratieplatform in productie is open in #105.
 - Managed Kafka en Kafka Connect van OVHcloud zijn een spike in #165.
 - Een schema registry voor de berichten op Kafka is getest in een spike (#166).
-  De uitkomst staat in [de keuzes nu en later](keuzes-nu-en-later.md).
+  De uitkomst staat in [de keuzes rond Kafka](kafka-keuzes.md#schema-registry).
   De demo heeft er geen.
 
 ### Open vragen
