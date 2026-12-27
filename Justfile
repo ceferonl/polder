@@ -42,7 +42,7 @@ prod_traefik_only_args := "--set zitadel.enabled=false --set zitadel-db.enabled=
 prod_auth_only_args := "--set zitadel.enabled=true --set oauth2-proxy.enabled=true " + prod_apps_off
 kubeconfig := justfile_directory() + "/deploy/opentofu/ovhcloud/kubeconfig.yaml"
 # Prefix of every recipe line that reaches the kind cluster. On rootless Podman it selects the docker shim,
-# kind config and kubeconfig, and it changes nothing else elsewhere.
+# kind config and kubeconfig. On any other host it only sets SRDP_KIND_CONFIG.
 _kind_env := ". deploy/kubernetes/rootless-podman/env.sh"
 
 default: help

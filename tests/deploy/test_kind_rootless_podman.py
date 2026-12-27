@@ -184,6 +184,17 @@ def test_working_docker_wins_from_podman_socket(tmp_path: Path, podman_socket: s
     assert "DOCKER_HOST" not in env
 
 
+def test_preset_docker_host_keeps_its_value(tmp_path: Path, podman_socket: str) -> None:
+    """The server answers only on the preset DOCKER_HOST, and the Podman socket stays unused."""
+    preset = "unix:///preset/podman.sock"
+    stub_host(tmp_path, "Linux", PODMAN, ROOTLESS_OPTIONS, host=preset)
+
+    env = source_env(tmp_path, extra={"DOCKER_HOST": preset})
+
+    assert env["DOCKER_HOST"] == preset
+    assert env["SRDP_KIND_CONFIG"] == PODMAN_CONFIG
+
+
 def test_sourcing_twice_adds_one_path_entry(tmp_path: Path) -> None:
     stub_host(tmp_path, "Linux", PODMAN, ROOTLESS_OPTIONS)
 
@@ -232,9 +243,10 @@ def run_just(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return result
 
 
-def recipe_calls(tmp_path: Path, host: OtherHost | None, recipe: str) -> list[str]:
+def recipe_calls(tmp_path: Path, host: OtherHost | None, recipe: str, clusters: str = "") -> list[str]:
     """Run a recipe against stubs of every host tool, on rootless Podman when no host is given.
 
+    ``kind get clusters`` prints ``clusters``.
     Each call is logged as ``<tool> <arguments> | <KUBECONFIG> | <first PATH entry>``.
     """
     host = host or OtherHost("Linux", PODMAN, ROOTLESS_OPTIONS)
@@ -246,7 +258,8 @@ def recipe_calls(tmp_path: Path, host: OtherHost | None, recipe: str) -> list[st
         "docker",
         f"{log}\ncase \"$1\" in version) echo '{host.components}' ;; info) echo '{host.options}' ;; esac",
     )
-    for tool in ("kind", "kubectl", "helm", "mkcert"):
+    write_stub(stubs, "kind", f'{log}\ncase "$1 $2" in "get clusters") echo "{clusters}" ;; esac')
+    for tool in ("kubectl", "helm", "mkcert"):
         write_stub(stubs, tool, log)
     run_just(tmp_path, recipe)
     return (tmp_path / "calls.log").read_text().splitlines()
@@ -269,7 +282,7 @@ def test_kind_up_uses_the_podman_setup(tmp_path: Path) -> None:
     ],
 )
 def test_kind_up_is_unchanged_elsewhere(tmp_path: Path, host: OtherHost) -> None:
-    """MacOS and Docker Engine keep the default config, kubeconfig and docker."""
+    """Hosts with macOS or Docker Engine keep the default config, kubeconfig and docker."""
     calls = recipe_calls(tmp_path, host, "kind-up")
 
     # An empty field between the bars means that KUBECONFIG is not set.
@@ -278,6 +291,15 @@ def test_kind_up_is_unchanged_elsewhere(tmp_path: Path, host: OtherHost) -> None
         "kubectl config use-context kind-srdp | ",
     ]
     assert str(ROOTLESS / "bin") not in [call.rsplit(" | ", 1)[1] for call in calls]
+
+
+def test_kind_up_reuses_an_existing_cluster(tmp_path: Path) -> None:
+    """``kind get clusters`` prints srdp, so no cluster is created and the context is still selected."""
+    calls = [call.split(" | ", 1)[0] for call in recipe_calls(tmp_path, None, "kind-up", clusters="srdp")]
+
+    assert "kind get clusters" in calls
+    assert not [call for call in calls if call.startswith("kind create")]
+    assert "kubectl config use-context kind-srdp" in calls
 
 
 def test_kind_down_uses_the_podman_setup(tmp_path: Path) -> None:
