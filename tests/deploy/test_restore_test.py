@@ -2600,7 +2600,7 @@ class FakeShell(rt_shell.Shell):
         world = self._world
         volumes = [{"spec": {"csi": {"volumeHandle": item}}} for item in world.pvs]
         if world.lost and "apply --server-side" in text and text.endswith("-f -"):
-            for item in load_yaml_all(call.stdin):
+            for item in load_yaml_all(call.stdin.decode()):
                 if item["kind"] == "Secret":
                     world.events.append(f"secret {item['metadata']['name']}")
                     world.secrets[item["metadata"]["name"]] = item["data"]
@@ -4808,7 +4808,7 @@ def test_nightly_key_comes_from_tofu(ctx: "rt_cluster.Context", world: World) ->
         item
         for call in world.calls
         if "apply --server-side" in " ".join(call.argv) and call.stdin
-        for item in load_yaml_all(call.stdin)
+        for item in load_yaml_all(call.stdin.decode())
         if item["metadata"]["name"] == "srdp-backup-s3-writer"
     ]
     assert [{key: base64.b64decode(value) for key, value in item["data"].items()} for item in applied] == [expected]
