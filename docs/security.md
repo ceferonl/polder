@@ -262,8 +262,14 @@ The recipe builds a sandbox from `deploy/pentest/Dockerfile` that relays `127.0.
 The stack does not change for a run.
 
 **Deep run (step 2).**
-The deep run did not run yet, and `strix_deep_budget` stays at its default of 25.
-It first needs instructions that give a working login and tokens with roles.
+On 2026-12-27 `just demo-host-pentest deep` ran against the live stack at commit `344621c5`.
+The instructions now give the role token request and the viewer browser login, so the run could test the roles and the pages behind the login.
+The run used the same version of Strix, base image and model as the quick run.
+The ChatGPT subscription reached its usage limit after about 21 minutes, within a 5-hour window, so the run stopped before it finished its plan.
+The run filed one finding of medium severity.
+The finding is an open weakness of the running stack, so this page holds no detail, and it went to a private security advisory as `SECURITY.md` describes.
+A capped run continues with `just demo-host-pentest resume <run>`, which resumes the scan instead of starting it again.
+A later run on a pay-per-token model, such as Azure AI Foundry, has no such window.
 [Issue #618](https://github.com/ceferonl/polder/issues/618) tracks this work.
 
 **Coverage per goal.**
