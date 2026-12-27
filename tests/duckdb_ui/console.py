@@ -2,6 +2,7 @@
 
 import http.client
 import socket
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 
@@ -64,12 +65,31 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
+def _wait_until_open(port: int) -> None:
+    """Wait for the UI server, because ``start_ui_server`` returns before the server listens.
+
+    Raises:
+        TimeoutError: If the server does not listen within 10 seconds.
+    """
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            socket.create_connection(("::1", port), timeout=1).close()
+        except ConnectionRefusedError:
+            time.sleep(0.01)
+        else:
+            return
+    msg = f"the UI server does not listen on port {port}"
+    raise TimeoutError(msg)
+
+
 @contextmanager
 def running_console(catalog: LakeCatalog) -> Generator[Console]:
     """Start the UI server on ``catalog`` and stop it afterwards."""
     port = _free_port()
     conn = start_ui(catalog, port)
     try:
+        _wait_until_open(port)
         yield Console(port)
     finally:
         conn.execute("CALL stop_ui_server()")
