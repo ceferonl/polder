@@ -84,6 +84,12 @@ Met Iceberg houdt Lakekeeper eigen rechten op de tabellen bij.
 In de meting gaf een rol uit het token van Zitadel daar geen recht, en een synchronisatie bestaat niet.
 [Login en rechten in Lakekeeper](../reference/lakekeeper-rechten.md#rollen) beschrijft die meting.
 
+### Toegang voor operators
+
+Headscale draait op een eigen VM, met een mesh-router per omgeving, zoals [Operator Mesh](../11-operator-mesh.md) beschrijft.
+Eén VM met een SQLite-database is een enkel punt van uitval, en een versie-upgrade is handwerk.
+[Secrets en mesh](../reference/ovhcloud-lakehouse.md#23-december-secrets-en-mesh) geeft de meting op dev.
+
 ### Aparte sleutels voor schrijven en lezen
 
 Dagster schrijft in het lake, en de apps lezen alleen.
@@ -91,6 +97,7 @@ Daarom heeft de catalogus twee databaserollen, en de opslag een schrijfsleutel e
 De ODS, de PostgreSQL-database met de actuele goudrijen voor de OEAPI-API, heeft op dezelfde manier een schrijfrol en een leesrol.
 Met Iceberg krijgen Dagster en de apps ook elk een eigen account in Lakekeeper.
 `deploy/secrets.toml` noemt elk secret met zijn sleutels.
+In Compose staan de secrets in bestanden op de machine, en op pad C in Secret Manager met External Secrets ([#127](https://github.com/ceferonl/polder/issues/127)), voor rotatie en controle op toegang.
 
 Op pad C heeft elk van de zes diensten een eigen S3-gebruiker met rechten op de bestanden van alleen zijn eigen lagen.
 [De tabel in het runbook](../12-leaked-s3-key.md#find-the-service) noemt de lagen per dienst.
@@ -101,6 +108,8 @@ Zijn sleutel gaat niet naar Secret Manager en staat alleen in de state en de out
 De twee databaserollen van de catalogus blijven op pad C gedeeld.
 Elke dienst met een login op de catalogus ziet daarom de namen, de kolommen en de statistieken van alle tabellen.
 Zo'n dienst kan ook de rijen van kleine tabellen lezen, want [die staan in de catalogus zelf](../12-leaked-s3-key.md#what-an-s3-key-does-not-open).
+Dev gebruikt de sleutels per dienst sinds 25 december 2026, na de bucketwissel van [#388](https://github.com/ceferonl/polder/issues/388), en de sleutelcontrole slaagde daar.
+Stage en prod zijn niet live getest.
 
 ### Rechten voor de uitrol op OVHcloud
 

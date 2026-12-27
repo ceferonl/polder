@@ -15,7 +15,7 @@ Daar is geen sleutel en geen fout in de inrichting voor nodig.
 Niemand mag dus beide lezen.
 Gold bevat na de splitsing nog steeds persoonsgegevens, en heeft dus toegangsbeheer nodig.
 
-Deze notitie hoort bij [#421](https://github.com/ceferonl/polder/issues/421) en bij de rij "Pseudonimisering" in [keuzes nu en later](../reference/keuzes-nu-en-later.md).
+Deze notitie hoort bij [#421](https://github.com/ceferonl/polder/issues/421) en bij [Pseudonimisering](../architecture/lakehouse.md#pseudonimisering).
 Ze bouwt voort op [de spike van #380](2026-12-24-pseudonimisering-openbao.md), die de HMAC uit OpenBao testte.
 De vraag en de acceptatiecriteria van de spike staan in [issue #421](https://github.com/ceferonl/polder/issues/421).
 
@@ -46,7 +46,7 @@ De vraag en de acceptatiecriteria van de spike staan in [issue #421](https://git
 | Gold is na sleutelrotatie opnieuw te bouwen zonder nieuwe laadbeurt | Gehaald voor batch. Voor CDC is rotatie niet getest |
 | De notitie eindigt met een advies voor één plek per route, en legt uit waarom O, T en A simulatiedata gebruiken | Zie [het advies](#advies) en [O, T en A](#o-t-en-a) |
 | De spike is met een recept te herhalen en raakt de demo-stack niet | `just spike-pseudo-split-run`, in een eigen Compose-project zonder gepubliceerde poorten |
-| De rij over pseudonimisering in de keuzes noemt de uitkomst | Zie de rij "Pseudonimisering" in [keuzes nu en later](../reference/keuzes-nu-en-later.md) |
+| De rij over pseudonimisering in de keuzes noemt de uitkomst | Zie [Pseudonimisering](../architecture/lakehouse.md#pseudonimisering) |
 
 ## Versies en omgeving
 

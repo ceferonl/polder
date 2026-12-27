@@ -33,19 +33,19 @@ De EU Data Boundary houdt klantdata, persoonsgegevens en data van professionele 
 Regionale diensten in een EU-regio vallen eronder, en niet-regionale diensten vragen extra instellingen.
 
 Het advies is West Europe, omdat die regio in Nederland ligt en de instellingen daar vaak al hun omgeving hebben.
-De testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/reference/keuzes-nu-en-later.md`, rij "Regio").
+De testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/architecture/deploy.md`).
 De testrun controleert of elke gekozen dienst in West Europe beschikbaar is, voordat OpenTofu iets aanmaakt.
 
 ## Score in "Later: volledig Europees"
 
 [EU Sovereignty Score](https://eusovereigntyscore.eu/nl/vendors/azure) geeft Microsoft Azure een totaal van 27 van 100, laatst nagekeken op 1 oktober 2026.
-In de termen van de tabel ["Later: volledig Europees"](../reference/keuzes-nu-en-later.md#later-volledig-europees) is dat J 10, L 40 en B 15.
+In de termen van de tabel ["Volledig Europees"](../reference/roadmap.md#volledig-europees) is dat J 10, L 40 en B 15.
 De site noemt voor J het hoofdkantoor in de VS, de CLOUD Act en FISA 702.
 Azure past dus niet, want de grens van die tabel is J 100 en L en B elk minstens 80.
 OVHcloud staat in dezelfde tabel op 100 / 60 / 55 en past ook niet.
 Een instelling die Azure kiest, wint aan aansluiting op haar huidige omgeving en verliest op alle drie de deelscores.
 Open software op AKS houdt een overstap mogelijk, zoals de tabel ook voor OVHcloud zegt.
-De rij voor Azure in `docs/reference/keuzes-nu-en-later.md` volgt met de vergelijking van #351.
+De vergelijking van #351 voor Azure volgt in `docs/reference/roadmap.md`.
 
 ## Onderdelen
 
@@ -107,7 +107,7 @@ Er zijn twee opties.
 | dlt | Gelijk aan nu, met `s3://` | Alleen `abfss://` via fsspec, dus een account met hiërarchische namespace |
 | Lees- en schrijfrol | Gelijk aan nu, met twee sleutels | Rollen op het account of een service principal per rol, met een nieuwe regel in `deploy/secrets.toml` |
 | Duurzaamheid en back-up | Garage draait met één replica op één PVC (`templates/garage.yaml:47`), en de chart noemt het "Not for production" | Beheerd door Azure, met soft delete van 1 tot 365 dagen ([soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview)). Met hiërarchische namespace beschermt soft delete alleen tegen verwijderen en niet tegen overschrijven, en versiebeheer werkt niet ([feature support](https://learn.microsoft.com/en-us/azure/storage/blobs/storage-feature-support-in-storage-accounts)) |
-| Score | Garage scoort 100 / 95 / 100 (`docs/reference/keuzes-nu-en-later.md`) | Azure scoort 10 / 40 / 15 |
+| Score | Garage scoort 100 / 95 / 100 (`docs/reference/roadmap.md#volledig-europees`) | Azure scoort 10 / 40 / 15 |
 
 Het advies voor de testrun #345 is Garage in AKS, op een PVC van een Azure Disk.
 De reden is dat de testrun dan de belofte van ADR-0017 test zonder de kern te wijzigen, en dat de controles van de lees- en schrijfrol in de testset gelijk blijven aan OVHcloud.
@@ -146,7 +146,7 @@ De demo werkt zo al sinds #15 en #28, en #167 leidt de rollen in Zitadel af uit 
 Direct inloggen met Entra kan met de provider `entra-id` van oauth2-proxy ([oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/configuration/providers/ms_entra_id)).
 Maar de OEAPI-router valideert het token zelf ([OEAPI](../architecture/api.md#oeapi)), en dan veranderen de issuer, de audience en de claim met de rollen.
 Dat vraagt een wijziging aan de API.
-Zitadel scoort bovendien 100 / 100 / 90, en Entra ID 10 / 40 / 15 (`docs/reference/keuzes-nu-en-later.md`), dus Zitadel houdt de login los van de cloud.
+Zitadel scoort bovendien 100 / 100 / 90, en Entra ID 10 / 40 / 15 (`docs/reference/roadmap.md#volledig-europees`), dus Zitadel houdt de login los van de cloud.
 
 ## Wat een testrun nodig heeft
 

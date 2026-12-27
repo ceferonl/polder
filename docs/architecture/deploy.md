@@ -112,6 +112,30 @@ De [netwerkproeven](../reference/ovhcloud-netwerkproeven.md) leggen uit waarom d
 [ADR-0018](../adr/0018-deployment-target-support.md) is een voorstel over de doelen zelf.
 Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één vertrouwde host, en Kubernetes is de aanbeveling voor productie.
 
+### Omgeving, regio en domein
+
+De demo is één Compose-stack op één machine, met één container per dienst.
+De databases van het platform delen één PostgreSQL (`srdp-postgres`).
+De HR-bron, Gravitee en OpenMetadata hebben elk een eigen PostgreSQL-container.
+Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)), voor back-up, herstel en minder gedeelde uitval.
+Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
+
+Pad B en zijn testruns liepen in Gravelines (`GRA11`), met één zone.
+De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors).
+De uitval van een zone of datacenter is niet getest.
+
+Op pad C komt het domein uit `padc_zone` in de `Justfile`.
+Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
+Een delegatie vanuit een domein bij een andere partij is niet getest ([#171](https://github.com/ceferonl/polder/issues/171)).
+
+### Images, code en beschikbaarheid
+
+Images komen uit publieke registries, met onze eigen images op `ghcr.io`.
+Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
+Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
+De code staat op GitHub.
+Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
+
 ### Flux
 
 In pad C en op Scaleway installeert Flux het platform.
@@ -128,12 +152,23 @@ Op Azure installeert `just azure-up` de chart met Helm.
 
 `src/srdp/hub` maakt bij de start één pagina met links naar de onderdelen die aanstaan.
 Monitoring is optioneel en bestaat onder meer uit Prometheus, Loki, Alloy en Grafana.
+De bewaartijd is 7 dagen, en de dashboards tonen de API, het platform, de host en de logs.
+De demo gebruikt Grafana omdat het Prometheus direct leest ([#147](https://github.com/ceferonl/polder/issues/147)).
+Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien op het platform zelf ([#377](https://github.com/ceferonl/polder/issues/377)).
+
+Dev draait de monitoring sinds 25 december 2026, met een agent en node-exporter per cluster ([#378](https://github.com/ceferonl/polder/issues/378)).
+Op de managed Postgres kan `avnadmin` de rol `pg_monitor` niet doorgeven, dus de exporter leest met [een rol zonder `pg_monitor`](../06-deployment.md#postgres-metrics-on-ovhcloud).
+Het [endpoint voor Prometheus van de databasedienst van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) op poort 9273 is alleen uit de gids bekend en niet getest.
+Er draait geen Alertmanager, en runs en checks staan in Dagster.
+Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 72% en 80%, met een korte piek van 86% als Dagster-runs overlappen ([#577](https://github.com/ceferonl/polder/issues/577)).
 
 ### Back-up en herstel
 
 `src/srdp/backup` kopieert elke nacht een Postgres-dump en de DuckLake-bestanden naar een andere bucket.
 De taak bestaat alleen in de chart en staat standaard uit.
 Zij vraagt DuckLake op S3 en de meegeleverde Postgres.
+De chart weigert deze kopie buiten het cluster bij Iceberg.
+Zonder die kopie gaat de dump van de chart bij verlies van het cluster mee verloren.
 Het herstel is handwerk en staat in [Restore in an empty environment](../06-deployment.md#restore-in-an-empty-environment).
 De [hersteltest](../reference/hersteltest.md) geeft de gemeten tijden en het dataverlies.
 

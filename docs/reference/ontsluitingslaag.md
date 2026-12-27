@@ -44,7 +44,8 @@ De demo kent geen teams.
 Alle onderdelen staan in één repo en draaien in één Compose-stack, dus de demo bewijst deze verdeling niet.
 [ADR-0022](../adr/0022-integratiecluster-per-omgeving.md) noemt het integratieplatform de integratielaag.
 Die ADR geeft het integratieplatform in productie een eigen cluster per omgeving, en dat past bij deze verdeling.
-Waar Debezium in productie draait, blijft open in #105.
+In productie draait Debezium in een eigen Kafka Connect op het integratiecluster, met de managed Kafka van OVHcloud als broker ([de keuzes rond Kafka](kafka-keuzes.md#debezium-in-een-eigen-kafka-connect)).
+Dev is gebouwd in #105, en stage en prod staan in #280.
 
 ## Overzicht
 
@@ -425,21 +426,18 @@ Deze lijst noemt wat niet of deels gebouwd is, wat geen test heeft en wat nog op
 - Een synchrone aanroep van een bron via de gateway bestaat niet.
 - Een koppeling die meer bronnen combineert, is niet gebouwd, omdat de demo één bron heeft.
 - Het herstel na een vervallen replicatieslot is handwerk, en geen test dekt het.
-- De plek van Debezium en het integratieplatform in productie is open in #105.
-- Managed Kafka en Kafka Connect van OVHcloud zijn een spike in #165.
+- De integratielaag van stage en prod is niet gebouwd en staat in #280.
 - Een schema registry voor de berichten op Kafka is getest in een spike (#166).
-  De uitkomst staat in [de keuzes nu en later](keuzes-nu-en-later.md).
+  De uitkomst staat in [de keuzes rond Kafka](kafka-keuzes.md#schema-registry).
   De demo heeft er geen.
 
 ### Open vragen
 
 Deze vragen blijven open, omdat ze geld, beveiliging of dataverlies raken.
 
-- O1. Waar draaien Debezium en Kafka in productie?
-  De keuze kost geld en hoort bij #105 en #165.
-- O2. Mag een tweede afnemer de ruwe CDC-topics lezen?
+- O1. Mag een tweede afnemer de ruwe CDC-topics lezen?
   Dat verruimt de toegang tot alle kolommen van de HR-tabellen.
   Deze pagina beveelt een canoniek topic aan en kent geen rechten toe.
-- O3. Hoe lang bewaren CDC-topics en landing-topics persoonsgegevens in productie?
+- O2. Hoe lang bewaren CDC-topics en landing-topics persoonsgegevens in productie?
   De demo bewaart synthetische berichten zonder tijdslimiet.
   Een kortere termijn gooit data weg en beperkt het herstel na een storing.

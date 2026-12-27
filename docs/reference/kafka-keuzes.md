@@ -15,6 +15,9 @@ Dev gebruikt de managed Kafka van OVHcloud, met plan `production` en 3 nodes `b3
 De code staat in `deploy/opentofu/ovhcloud/integration/envs/dev-kafka`.
 Het alternatief is een eigen cluster met Strimzi op Managed Kubernetes (MKS), uit het profiel `deploy/kubernetes/kafka-profile/`.
 
+Voor productie is het advies managed Kafka of een eigen cluster met minstens drie nodes, omdat de uitval van één node geen berichten mag kosten.
+Voor de managed Kafka is die uitval niet gemeten.
+
 ### Managed tegen Strimzi
 
 De managed Kafka is gemeten op 2026-12-23, en ging daarbij van 4.2 naar 4.3.
@@ -112,7 +115,7 @@ Een nieuwe opbouw geeft nieuwe certificaten en lege topics.
 
 - Het certificaat van een broker noemt bij een listener van het type `nodeport` niet het IP van de node.
   De controle van de hostname slaagt pas met `advertisedHost` per broker en de IP's als `alternativeNames` bij de bootstrap.
-- Het MKS-plan `standard` bestaat alleen in de regio's met drie zones, zoals Roubaix.
+- Het MKS-plan `standard` bestaat alleen in de regio's met drie zones, in Mumbai en in Roubaix.
   In `GRA11` gaf OVHcloud `plan is not compatible with this region`.
 - De overlay `ovhcloud` zet Kafka vast op 4.3.2.
   Na een upgrade vraagt een nieuwe uitrol van die overlay dus om een oudere versie, en die terugkeer is niet getest.
@@ -335,6 +338,20 @@ Elke Kafka-gebruiker heeft daarvoor een eigen ACL nodig, en zonder die ACL geeft
 De software, de formaten, de regels en de prijs staan niet in die documentatie, en hij is niet getest.
 Test dan eerst of hij een gesloten JSON Schema onder `BACKWARD` net zo beoordeelt.
 
+## Events en mislukte berichten
+
+Dit advies komt uit [#446](https://github.com/ceferonl/polder/issues/446) en is alleen op papier getoetst.
+
+- Het [NL GOV-profiel voor CloudEvents](https://gitdocumentatie.logius.nl/publicatie/notificatieservices/cloudevents-nl/1.1/) eist een `type` in omgekeerde domeinnotatie, en raadt voor `source` een URN met `nld` aan.
+  Onze `type` is `srdp.asset.materialized` en onze `source` is `/srdp/hr`.
+  Aanpassen is nu klein, en breekt later elke externe afnemer.
+- AsyncAPI beschrijft de topics zonder nieuwe dienst.
+  De API heeft een OpenAPI-beschrijving, en de topics hebben niets.
+- `just uc3-dlt` en `just uc3-replay` tonen mislukte berichten en spelen ze opnieuw af, en vragen toegang tot de host.
+  De [replay](camel-aflevering.md#dead-letter-en-replay) is veilig te herhalen.
+- Voor productie is het advies een lijst met mislukte berichten die een beheerder opnieuw kan afspelen.
+  Voor dead letters past een Kafka-exporter of de metrics van de managed Kafka beter dan de telling in Camel.
+
 ## Flink
 
 De demo gebruikt geen Flink.
@@ -372,6 +389,10 @@ Kies Flink als een afnemer Gold binnen seconden nodig heeft en het platform al o
 Zet Flink dan naast Dagster.
 Flink doet het deel van Kafka tot en met Silver, en Dagster houdt Platinum, de rapporten en het onderhoud.
 Flink vervangt de integratie-engine niet, dus SFTP en SOAP blijven daar.
+
+RisingWave is een mogelijk alternatief voor Flink.
+Het is niet getest en krijgt nu geen spike.
+Het verwerkt streams in SQL en ruimt volgens [de maker](https://risingwave.com/blog/risingwave-vs-flink-iceberg-ingestion/) zelf kleine bestanden op Iceberg op.
 
 ### Valkuilen
 

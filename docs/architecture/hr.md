@@ -58,6 +58,7 @@ Brons, zilver, quarantaine en de ODS houden de echte waarden.
 `projects/hr/src/report` is een Streamlit-app die `platinum.fte_per_ou` toont.
 De app vergelijkt de huidige stand met een eerdere stand uit de geschiedenis van het lake.
 Voor die vergelijking bewaart het [onderhoud](lakehouse.md#onderhoud) van deze tabel ook na de bewaartermijn de nieuwste 145 versies.
+Een historietabel zou de vorige stand los van de bewaartermijn bewaren, en is niet gebouwd.
 Een gebruiker kan de cijfers downloaden als CSV of Parquet.
 
 ## Hoofdstromen

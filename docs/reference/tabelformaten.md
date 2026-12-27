@@ -4,7 +4,7 @@ DuckLake is het standaardformaat van het platform.
 Iceberg met Lakekeeper is de andere keuze, en een deploy zet die met `LAKE_FORMAT=iceberg` of `lake.format: iceberg`.
 Polaris is de terugvaloptie als catalogus voor Iceberg.
 De werking van beide formaten staat in [de architectuur](../04-architecture.md#lake-catalog-and-table-format).
-Het advies voor een platform in productie staat in [keuzes nu en later](keuzes-nu-en-later.md).
+Wanneer Iceberg de standaard wordt, staat in [de roadmap](roadmap.md).
 
 De uitkomsten hieronder komen uit losse spikes met synthetische data.
 Ze zeggen niets over de prestaties of het gedrag van het platform onder belasting.
@@ -119,6 +119,8 @@ DuckDB doet via Unity Catalog geen DELETE of UPDATE op Delta.
 Zet `static-key-vending=static-key` niet aan, want dan krijgt elke lezer de sleutel met schrijfrecht op de hele locatie.
 Unity Catalog geeft een Delta-tabel alleen via de Iceberg-REST-API als die UniForm-metadata heeft, en anders HTTP 404.
 Als datacatalogus voor data stewards voldoet het niet, omdat glossary, tags en lineage in de API van 0.8.0 ontbreken.
+Delta Lake en Unity Catalog OSS zijn open source, maar alleen lezen is los van Databricks te combineren.
+Schrijven buiten delta-rs en de koppeling met Iceberg vragen Databricks-tools zoals Spark of de gehoste Unity Catalog.
 
 ## Rechten in Lakekeeper
 

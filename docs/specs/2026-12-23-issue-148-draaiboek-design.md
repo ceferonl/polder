@@ -147,7 +147,7 @@ De bridge leidt per asset een eigen run-UUID af (`src/srdp/lineage/openlineage_b
 De presentator zegt bij ML-1 dus "langs deze weg", en verwijst voor het run-id naar ML-2.
 
 SB-1 volgt een tweede weg uit dezelfde bronwijziging.
-CDC stopt nu in zilver, en goud leest de keten op `mutatiedatum` (`docs/reference/keuzes-nu-en-later.md:25`).
+CDC stopt nu in zilver, en goud leest de keten op `mutatiedatum`.
 De presentator zegt dat hardop, zodat niemand denkt dat de API op CDC draait.
 
 ## 6. De stappen
@@ -458,14 +458,14 @@ De licenties zijn op 23 december 2026 opgevraagd bij de GitHub-API voor de repos
 | Traefik en oauth2-proxy | alle | open source, MIT |
 | Microsoft Entra ID | alle | propriëtair, alleen als bron van accounts |
 | Basisimages van `dhi.io` | alle | dienst van een leverancier met een login; de voorwaarden zoekt de schrijver van het draaiboek op |
-| OVHcloud | alleen als omgeving | propriëtaire clouddienst (`docs/reference/keuzes-nu-en-later.md:87`) |
+| OVHcloud | alleen als omgeving | propriëtaire clouddienst (`docs/reference/roadmap.md#volledig-europees`) |
 
 Wat de demo niet dekt, per usecase:
 
 - **Usecase 1:** een echte HR-bron, want de bron is een Postgres-database met fictieve data (`docs/reference/hr-model.md:351`). Verwijderde records komen niet in goud (#150). OpenMetadata is er als opt-in catalogus, staat standaard uit en komt in de demo niet in beeld (`docs/reference/srdp.md:71`).
 - **Usecase 2:** een afnemer die zichzelf aanmeldt, want de portal is alleen-lezen en de setup maakt het abonnement (`docs/demo/api-gateway.md:14`, `:27`). Het dashboard heeft geen alerting en bewaart 24 uur aan metrics (`docs/demo/api-gateway.md:86`).
 - **Usecase 3:** de levering zelf zolang #98 open is, een schema registry (#166) en monitoring van berichten (#203). De SOAP-koppeling draait, en de demo toont haar alleen als terugval van SB-V.
-- **Alle usecases:** hoge beschikbaarheid, back-up en herstel, en scheiding tussen dev, stage en prod, want de demo draait als één stack op één machine (`docs/reference/keuzes-nu-en-later.md:46`).
+- **Alle usecases:** hoge beschikbaarheid, back-up en herstel, en scheiding tussen dev, stage en prod, want de demo draait als één stack op één machine (`docs/architecture/deploy.md`).
 
 Bij het schrijven en vlak voor de demo controleert de uitvoerder de status van elk genoemd issue.
 

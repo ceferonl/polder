@@ -632,7 +632,7 @@ De licenties zijn op 23-12-2026 opgevraagd bij de GitHub-API voor de repository 
 | Traefik en oauth2-proxy | alle | open source, MIT |
 | Microsoft Entra ID | alle | propriëtair, alleen als bron van accounts |
 | Basisimages van `dhi.io` | alle | dienst met een login<br>De kern is gratis onder Apache 2.0, met de betaalde abonnementen Select en Enterprise (docs.docker.com/dhi, 23-12-2026) |
-| OVHcloud | alleen als omgeving | propriëtaire clouddienst (zie `docs/reference/keuzes-nu-en-later.md`) |
+| OVHcloud | alleen als omgeving | propriëtaire clouddienst (zie `docs/reference/roadmap.md`) |
 
 Wat de demo niet dekt, per usecase:
 
@@ -651,7 +651,7 @@ Wat de demo niet dekt, per usecase:
   De SOAP-koppeling draait, en de demo toont haar niet.
   De panels van UC3 tellen een replay niet mee.
 - **Alle usecases:** De demo heeft geen hoge beschikbaarheid, back-up en herstel, en geen scheiding tussen dev, stage en prod.
-  De demo draait als één stack op één machine (zie `docs/reference/keuzes-nu-en-later.md`).
+  De demo draait als één stack op één machine (zie `docs/architecture/deploy.md`).
 - **Toegang tot de opslag:** De demo op Compose heeft één schrijf- en één leessleutel voor de opslag.
   De code van pad C geeft elke dienst een eigen sleutel, die alleen de lagen van die dienst opent.
   Dev gebruikt deze sleutels sinds 25 december 2026, en de sleutelcontrole slaagde daar.

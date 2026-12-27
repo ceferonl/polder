@@ -40,7 +40,7 @@ DEBEZIUM_VERSION = re.compile(r"^ARG DEBEZIUM_VERSION=.*$", re.MULTILINE)
 DEBEZIUM_CHECKSUM = re.compile(r"--checksum=sha256:([0-9a-f]{64}) https://repo1\.maven\.org/\S*debezium")
 CONTROL_PLANE = "node-role.kubernetes.io/control-plane"
 NOTE = REPO_ROOT / "docs" / "research" / "2026-12-24-stackable-platform.md"
-CHOICES = REPO_ROOT / "docs" / "reference" / "keuzes-nu-en-later.md"
+ROADMAP = REPO_ROOT / "docs" / "reference" / "roadmap.md"
 QUESTIONS = range(1, 8)
 
 
@@ -364,8 +364,9 @@ def test_note_ends_with_the_advice() -> None:
     assert headings[-1] == "## Samenvatting en advies"
 
 
-def test_choice_rows_link_the_note() -> None:
-    """The Stackable and Broker rows of keuzes-nu-en-later link the note."""
-    lines = CHOICES.read_text().splitlines()
-    for prefix in ("| Dataplatform als geheel |", "| Broker | Apache Kafka via Stackable"):
-        assert "2026-12-24-stackable-platform.md" in next(line for line in lines if line.startswith(prefix))
+def test_roadmap_links_the_stackable_verdict() -> None:
+    """The data platform and broker rows of the roadmap link why Stackable is not the base."""
+    lines = ROADMAP.read_text(encoding="utf-8").splitlines()
+    for prefix in ("| Dataplatform als geheel |", "| Broker |"):
+        row = next(line for line in lines if line.startswith(prefix))
+        assert "kafka-keuzes.md#waarom-stackable-afviel" in row, prefix

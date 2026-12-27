@@ -146,6 +146,22 @@ Elke `just integration-up` draait `gravitee-setup` opnieuw.
 `just demo-host-up` doet dat alleen met de integratielaag.
 De dienst werkt dan het plan en de specificatie van elke versie bij.
 
+## Valkuilen van de gateway
+
+- De JVM van de gateway kent de lokale CA niet, dus het startcommando in Compose voegt die toe aan een kopie van de truststore.
+- De DNS-resolver van Vert.x zet elke naam op `*.localhost` op loopback.
+  `vertx.disableDnsResolver=true` laat de JVM de resolver van het systeem gebruiken.
+- `clientIdClaim` moet `client_id` zijn, omdat een token van Zitadel geen `azp` heeft.
+- De standaardconfig van de management-API heeft vier gebruikers met bekende wachtwoorden.
+  `config/gravitee/management-api.yml` vervangt die config, dus houd die mount in stand.
+- De reporter naar Elasticsearch moet uit staan.
+  Anders blokkeert de gateway zijn event-loop, en bleef de scrape hangen (gemeten op 2026-12-23 met 4.14.17).
+- De metrics hebben geen label voor de API en geen `_bucket`-reeksen, dus een dashboard toont alleen de gemiddelde responstijd over beide versies samen.
+- De eerste aanroep van een nieuwe reeks telt niet mee in `rate`, omdat Gravitee de reeks pas bij die aanroep maakt.
+- UC3 heeft dezelfde limiet van zestig aanroepen per minuut als elke andere client.
+  Een grotere populatie kan een eigen plan vragen.
+- Een pod van de integratielaag kan `Running` blijven terwijl de Java-heap vol is, zoals [Troubleshooting](../07-troubleshooting.md#a-pod-restarts-with-oomkilled) beschrijft.
+
 ## Versies
 
 `VERSIONS` in `scripts/gravitee_setup.py` bepaalt welke versies de gateway publiceert.

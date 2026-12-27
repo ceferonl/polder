@@ -219,10 +219,10 @@ Bij LDAP en OIDC krijgen alle gebruikers dezelfde rol uit `userRegistrationRole`
 Airflow is een reële terugval als Dagster van licentie verandert, met een Europese partij achter de operator.
 De omweg is groot.
 De pijplijnen van de demo zijn assets van Dagster met de IO-manager voor DuckLake, en die moeten om naar DAG's van Airflow.
-Dat geldt ook voor Kestra in [de keuzelijst](../reference/keuzes-nu-en-later.md).
+Dat geldt ook voor Kestra in [de roadmap](../reference/roadmap.md#volledig-europees).
 De spike toetste niet hoeveel van de code van de assets mee kan.
 Een login via Zitadel kan bij Airflow alleen met Keycloak ertussen of met LDAP, en dat is niet getest.
-De keuzelijst noemt als eerste terugval een fork van Dagster, als die er komt.
+De roadmap noemt als eerste terugval een fork van Dagster, als die er komt.
 
 ## Vraag 5: Zitadel en de secret-operator tegenover External Secrets
 
@@ -430,4 +430,4 @@ Deze punten zijn niet live gemeten.
 
 Zet voor een herhaling `Delegate=yes` voor `user@.service`, zoals [Hostinstelling voor een herhaling](#hostinstelling-voor-een-herhaling) beschrijft, op een moment dat de demo-stack en de lopende runs mogen stoppen.
 Zet `productVersion` van Trino op 483 of 477.
-Draai dan `just spike-stackable-run` en `just spike-stackable-down`, en werk deze notitie en de rijen in de keuzelijst bij met de `RESULT`-regels.
+Draai dan `just spike-stackable-run` en `just spike-stackable-down`, en werk deze notitie en de rijen in de roadmap bij met de `RESULT`-regels.

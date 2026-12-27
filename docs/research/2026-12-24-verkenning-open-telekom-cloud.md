@@ -40,14 +40,14 @@ De endpointlijst noemt voor `eu-nl` onder meer CCE, RDS, OBS, DMS, DNS, ELB, NAT
 CCE Turbo is in `eu-nl` sinds mei 2025 ([release note](https://www.t-cloud-public.com/en/support/release-notes/cloud-container-engine-turbo-cce-turbo-is-released-in-eu-nl-region)).
 
 Het advies is `eu-nl`, omdat die regio in Nederland ligt.
-Een testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/reference/keuzes-nu-en-later.md`, rij "Regio").
+Een testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/architecture/deploy.md`).
 Een OTC-gids voor de Gateway API noemt voor een automatisch gemaakte ELB in `eu-nl` alleen de zones `eu-nl-01` en `eu-nl-02` ([gids](https://github.com/opentelekomcloud/docs-next/blob/main/docs/best-practices/containers/cloud-container-engine/enabling-external-traffic-with-gateway-api.mdx)).
 Kies daarom `eu-nl-01`.
 
 ## Score in "Later: volledig Europees"
 
 [EU Sovereignty Score](https://eusovereigntyscore.eu/nl/vendors/open-telekom-cloud) geeft "T Cloud Public (formerly Open Telekom Cloud)" een totaal van 73 van 100, laatst gecontroleerd op 9 oktober 2026.
-In de termen van de tabel ["Later: volledig Europees"](../reference/keuzes-nu-en-later.md#later-volledig-europees) is dat J 100, L 60 en B 55.
+In de termen van de tabel ["Volledig Europees"](../reference/roadmap.md#volledig-europees) is dat J 100, L 60 en B 55.
 OTC past dus niet, want de grens van die tabel is J 100 en L en B elk minstens 80.
 OVHcloud staat in dezelfde tabel op 100 / 60 / 55, dus op de drie deelscores die wij gebruiken scoort OTC gelijk aan OVHcloud.
 
@@ -68,7 +68,7 @@ Een Duitse beperking op Huawei-onderdelen in OTC is ook niet gevonden, want de r
 Onze eigen afleiding is dat J 100 de jurisdictie van de exploitant meet, en niet de herkomst van de software.
 De stack onder CCE komt van een Chinese leverancier, en die afhankelijkheid zit hooguit in B 55.
 Voor de rij in de tabel geldt daarom 100 / 60 / 55 met de aantekening "stack van Huawei".
-De rij voor OTC in `docs/reference/keuzes-nu-en-later.md` volgt met de vergelijking van #351.
+De vergelijking van #351 voor OTC volgt in `docs/reference/roadmap.md`.
 
 OTC heeft volgens zijn eigen opgave BSI C5:2020 type 2, ISO/IEC 27001, 27017, 27018 en 27701, SOC 2 type 2 en TISAX niveau 3 ([facts](https://www.t-cloud-public.com/en/facts)).
 De certificaten zelf zijn niet ingezien.
@@ -165,7 +165,7 @@ OBS is een globale dienst, dus een IAM-recht op OBS geldt niet per project ([IAM
 De bucket policy is daarom de grens tussen de schrijf- en de leesgebruiker.
 Elke IAM-gebruiker heeft ten hoogste twee vaste sleutels ([access keys](https://github.com/opentelekomcloud-docs/identity-access-management/blob/main/doc/mycredential/source/how_do_i_manage_access_keys.rst)).
 OTC geeft ook tijdelijke sleutels met een security token uit, voor 15 minuten tot 24 uur ([tijdelijke AK/SK](https://github.com/opentelekomcloud-docs/identity-access-management/blob/main/api-ref/source/apis/access_key_management/obtaining_a_temporary_ak_sk.rst)).
-Dat raakt de rij "Toegang tot de opslag" van `docs/reference/keuzes-nu-en-later.md`, waar STS op OVHcloud faalt (spike #164).
+Dat raakt de toegang tot de opslag in `docs/reference/ovhcloud-s3-toegang.md`, waar STS op OVHcloud faalt (spike #164).
 
 Het advies is OBS met `url_style` `vhost`, één bucket zonder punt in de naam, en een bucket policy voor de schrijf- en de leesgebruiker.
 De reden is dat de testset dan de S3-belofte van ADR-0017 op een beheerde opslag test, zonder wijziging aan `src/srdp/`, net als op OVHcloud.

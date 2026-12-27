@@ -1,16 +1,29 @@
 # Roadmap: later werk en het moment waarop het nodig is
 
-Deze roadmap bewaart werk dat nu niet nodig is, en zegt wanneer het aan de beurt komt.
-[Keuzes: nu in de demo en later op een platform](keuzes-nu-en-later.md) beschrijft per onderwerp wat later beter past, waarom, en wat wij hebben getest.
+Deze roadmap is de enige plek voor werk dat nu niet nodig is, en zegt wanneer het aan de beurt komt.
+Wat het platform nu doet, staat in [de gebiedsdocumenten](../architecture/README.md).
+
+## Overzicht
 
 De roadmap is ingedeeld op het moment dat het werk nodig maakt, en noemt geen datums.
 Het kan zijn dat een later moment eerder komt.
+
+1. [OVHcloud verhoogt het quotum](#1-ovhcloud-verhoogt-het-quotum). Stage en prod krijgen een eigen project, met een eigen integratielaag.
+2. [Een eerste klant tekent of betaalt](#2-een-eerste-klant-tekent-of-betaalt). Het Startup Program geeft tegoed en hulp in het eerste jaar.
+3. [Een instelling neemt het platform in productie](#3-een-instelling-neemt-het-platform-in-productie). Het platform krijgt wat een demo niet nodig heeft, zoals herstel, bewaking, beschikbaarheid en toegang per rol.
+4. [Een tweede instelling of een extern team komt op hetzelfde platform](#4-een-tweede-instelling-of-een-extern-team-komt-op-hetzelfde-platform). Teams delen één platform zonder elkaar te raken.
+5. [Een tweede domein, zoals onderwijsdata, komt op hetzelfde lakehouse](#5-een-tweede-domein-zoals-onderwijsdata-komt-op-hetzelfde-lakehouse). Een tweede domein staat los van HR.
+6. [Er komt een nieuwe manier om het lake te lezen of te beheren](#6-er-komt-een-nieuwe-manier-om-het-lake-te-lezen-of-te-beheren). Andere tools lezen het lake met dezelfde rechten en definities.
+7. [Een voorwaarde uit de spike met OpenLakeForge treedt in](#7-een-voorwaarde-uit-de-spike-met-openlakeforge-treedt-in). Onderdelen van OpenLakeForge vullen een gat dat dan pas telt.
+
+[Volledig Europees](#volledig-europees) is een richting naast deze momenten, voor een instelling die daarvoor kiest.
 
 ## Zo werkt de roadmap
 
 - Een regel verwijst naar een gesloten issue met de uitwerking, of naar een notitie als er nog geen uitwerking is.
 - Komt het moment, dan gaat het issue weer open en verdwijnt de regel.
 - Een regel zonder issue krijgt pas dan een issue.
+- Een onderwerp zonder eigen moment staat onder moment 3.
 - Werk met een vaste datum of een lopende vraag bij een ander blijft een open issue, want een roadmap waarschuwt niet op tijd.
 
 De regels voor de labels staan in [Labels](../developer/labels.md#later-work).
@@ -23,6 +36,7 @@ Het antwoord van OVHcloud staat in #264.
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | Stage en prod in een eigen project | Een test raakt productie niet | De genoemde milestone |
+| Integratielaag met managed Kafka in stage en prod | Verwijderde records verdwijnen ook daar uit Gold en de API | #280 |
 
 ## 2. Een eerste klant tekent of betaalt
 
@@ -32,10 +46,33 @@ Het antwoord van OVHcloud staat in #264.
 
 ## 3. Een instelling neemt het platform in productie
 
+Deze lijst volgt de richting stabiel en beheerd.
+Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan een beheerde dienst.
+
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | Beheerde Harbor als registry voor het cluster | Een nieuwe pod start ook als een publieke registry uitvalt of een image verdwijnt | #439 |
 | Eén schakelaar voor hoge beschikbaarheid | De API, de hub en de login blijven werken als één node uitvalt. Dat vraagt een cluster met meer nodes, en bij voorkeur meer zones | #411 |
+| Iceberg met Lakekeeper als standaard, en daarna DuckLake eruit | Meer engines lezen het lake, dus een opvolger of tweede tool kan erbij | [de spikes met tabelformaten](tabelformaten.md) |
+| Tijdelijke toegang tot de opslag per tabel, uitgegeven door de catalogus | Een gelekte sleutel opent minder. Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB | [S3-toegang op OVHcloud](ovhcloud-s3-toegang.md) |
+| Een historietabel voor de vorige stand van het rapport | De vorige stand hangt niet meer af van de opslag van de tabel en van de bewaartermijn van het lake | [het dashboard van HR](../architecture/hr.md#het-dashboard) |
+| Eén ontsluitingslaag, ook voor SaaS, webhooks en bestanden | Elke bron wordt één keer ontsloten voor lakehouse, servicebus en API | [wat niet gebouwd is](ontsluitingslaag.md#wat-niet-gebouwd-is) |
+| Een eigen integratiecluster per omgeving op een andere cloud dan OVHcloud | De integratielaag staat ook daar los van het lakehouse, met managed Kafka waar de cloud die met mTLS en ACL's levert | Eerst komen de live runs van de opzet met één cluster, in #523 en #541. Daarna volgen #351 en [de integratielaag op een andere cloud](../architecture/integration.md#integratielaag-op-een-andere-cloud) |
+| Flink van Kafka tot en met Silver, zodra Gold binnen seconden actueel moet zijn en het lake op Iceberg staat | De wachttijd van de batch verdwijnt | [wanneer Flink wel past](kafka-keuzes.md#wanneer-wel) |
+| APISIX als gateway, zodra de portal uit een ander product komt | Een lichtere gateway met de configuratie als bestand in git | [de afgewezen aanpakken van integratie](../architecture/integration.md#afgewezen-aanpakken) |
+| Apicurio Registry met JSON Schema en de regel `BACKWARD` | Een brekende wijziging valt op voordat een afnemer stukgaat | [het advies voor productie](kafka-keuzes.md#advies-voor-productie) |
+| Events volgens het NL GOV-profiel voor CloudEvents, en topics beschreven met AsyncAPI | Een afnemer kent de vorm van een event zonder uitleg van ons. Dit advies is alleen op papier getoetst | [events en mislukte berichten](kafka-keuzes.md#events-en-mislukte-berichten) (#446) |
+| Een subdomein van de instelling, met een delegatie naar de DNS van het platform | Gebruikers herkennen de naam, en de instelling houdt hem bij een andere leverancier | #171 en [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
+| Een regio met drie zones, zoals Parijs | De dienst overleeft de uitval van een datacenter | [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
+| De nachtelijke kopie buiten het cluster aan, de geheimen apart bewaard en elk jaar een hersteltest | Het platform komt ook terug na het verlies van het hele cluster | [het advies van de hersteltest](hersteltest.md#advies) |
+| Pseudoniemen voor analisten in Gold | Zie het issue | #474 |
+| Een beheerde dienst voor de operatortoegang, of Headscale met hoge beschikbaarheid | Operators kunnen erbij als één VM uitvalt | [toegang voor operators](../architecture/access.md#toegang-voor-operators) |
+| Rollen afgeleid uit groepen in Entra ID | Wie uit dienst gaat, verliest de toegang zonder handwerk in Zitadel | [rollen uit groepen in Entra](zitadel-entra.md#rollen-uit-groepen-in-entra) |
+| OpenMetadata met rollen uit Zitadel, datacontracten en asset checks | Data stewards zoeken en beschrijven data zonder Dagster | [wat nog ontbreekt in de datacatalogus](datacatalogus.md#wat-nog-ontbreekt) |
+| Monitoring op stage en prod, met een ontvanger voor Alertmanager en met tracing | Een storing is zichtbaar voordat een afnemer belt | [de alerts bij deployment](../06-deployment.md#alerts) |
+| Metrics van de beheerde Postgres via het endpoint van OVHcloud op poort 9273, en kubelet-certificaten van een CA | De metrics zijn volledig zonder rol in de database, en de agent controleert met welke node hij praat. Het endpoint is alleen uit de [gids](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) bekend | [Postgres-metrics op OVHcloud](../06-deployment.md#postgres-metrics-on-ovhcloud) |
+| Metrics en logs op S3, met een langere bewaartijd en dashboards voor servicebus en platform samen | Een beheerder kan een storing ook na een week nog onderzoeken | [startpagina en monitoring](../architecture/deploy.md#startpagina-en-monitoring) |
+| Een lijst met mislukte berichten die een beheerder opnieuw kan afspelen, met metrics uit Kafka zelf | Een mislukte levering vraagt geen commando op de host. Dit advies is alleen op papier getoetst | [events en mislukte berichten](kafka-keuzes.md#events-en-mislukte-berichten) (#446) |
 
 ## 4. Een tweede instelling of een extern team komt op hetzelfde platform
 
@@ -55,12 +92,13 @@ De uitwerking van deze drie onderwerpen staat in [de vergelijking met een gedeel
 
 ## 6. Er komt een nieuwe manier om het lake te lezen of te beheren
 
-Beide onderwerpen zijn kandidaten voor een spike uit #446, en elk heeft een eigen moment.
+Elk onderwerp heeft een eigen moment, en de twee spikes zijn kandidaten uit #446.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | Spike met [Quack on Demand](https://github.com/starlake-ai/qod), zodra SQL-clients of BI-tools direct op DuckLake moeten lezen | Rechten per tabel, rij en kolom boven DuckLake, zonder eigen bouw | Nog geen issue |
 | Spike met het [beheerde Lakehouse van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-getting-started) op Iceberg, zodra het uit de alpha is | Duidelijkheid of een beheerde dienst past bij de keuze voor Iceberg uit #382. DuckDB kan op Iceberg geen `CREATE OR REPLACE`, dus neem dat mee in de test | Nog geen issue |
+| Cube als semantische laag, zodra een tweede afnemer dezelfde definities nodig heeft | Elke BI-tool gebruikt dezelfde definitie. Cube leest de ODS voor de actuele stand, en Trino op Iceberg als ook historie nodig is | [de spikes met een semantische laag](semantische-laag.md) |
 
 ## 7. Een voorwaarde uit de spike met OpenLakeForge treedt in
 
@@ -72,3 +110,77 @@ Elk onderwerp heeft een eigen moment, en de redenen staan in [het advies van spi
 | dbt op Iceberg met de plugin `duckdb_iceberg`, zodra een project dbt wil draaien met `LAKE_FORMAT=iceberg` | Een team dat SQL kent, kan dbt ook op Iceberg gebruiken | Nog geen issue |
 | Projectcode uitrollen als vaste revisie, zodra een team dat wil zonder een release van het hele platform | Een wijziging in projectcode staat sneller op een omgeving | Nog geen issue |
 | Geheugen per run naast de limiet tonen, zodra runs op Kubernetes tegen hun limiet lopen en Prometheus het verbruik per pod bewaart | Een limiet volgt uit gemeten verbruik | Nog geen issue |
+
+## Volledig Europees
+
+Voor later werk zijn er twee richtingen, [stabiel en beheerd](#3-een-instelling-neemt-het-platform-in-productie) en volledig Europees.
+Volledig Europees kiest per onderdeel software van een Europese maker, met open broncode en weinig lock-in.
+Een instelling kan de richtingen per onderdeel mengen.
+
+De scores komen van [EU Sovereignty Score](https://eusovereigntyscore.eu/nl), opgehaald op 23 december 2026.
+Drie deelscores tellen hier mee, elk van 0 tot 100.
+
+- **J** is de jurisdictie van de maker en zijn eigenaren.
+- **L** is de vrijheid van lock-in.
+- **B** is de soevereiniteit van broncode en runtime.
+
+Een kandidaat past als J 100 is en L en B elk minstens 80 zijn.
+Die grens is onze eigen keuze.
+De deelscores voor dataresidentie en sleutels laten wij weg, omdat wij de software zelf draaien.
+
+| Onderwerp | Europese kandidaat | J / L / B | Past | Wat het vraagt of kost |
+|---|---|---|---|---|
+| Dataplatform als geheel | [Stackable](https://eusovereigntyscore.eu/nl/vendors/stackable), Duitsland | 100 / 90 / 100 | Ja | Dekt op papier van onze stack alleen Kafka en Trino, en vraagt Kubernetes. Het advies is Stackable [niet als basis te nemen](kafka-keuzes.md#waarom-stackable-afviel) |
+| Engine en tabelformaat | [DuckDB](https://eusovereigntyscore.eu/nl/vendors/duckdb) met DuckLake, Nederland | 100 / 100 / 100 | Ja | Dit draait nu al, en DuckLake heeft geen eigen score. Apache Iceberg scoort 10 / 80 / 65, omdat de stichting Amerikaans is |
+| Catalogus van de tabellen | Lakekeeper, Duitsland | Geen score | Onbekend | Alleen nodig bij Iceberg, en een keuze per deploy sinds #382. Apache Polaris scoort 10 / 80 / 65 |
+| Opslag | [Garage](https://eusovereigntyscore.eu/nl/vendors/garage), Frankrijk | 100 / 95 / 100 | Ja | Zit al in SRDP. In productie beheert de instelling dan zelf de opslag en de back-up |
+| PostgreSQL | [PostgreSQL](https://eusovereigntyscore.eu/nl/vendors/postgresql-selfhost), zelf gehost | 100 / 100 / 100 | Ja | Back-up en herstel worden eigen werk. De operator CloudNativePG scoort 10 / 80 / 65 |
+| Ontsluiting van bronnen | [dlt](https://eusovereigntyscore.eu/nl/vendors/dlthub), Duitsland | 100 / 70 / 90 | Net niet | Dit draait nu al. Voor CDC is geen Europese vervanger van Debezium (10 / 80 / 65) gevonden |
+| Orkestratie | [Kestra](https://eusovereigntyscore.eu/nl/vendors/kestra), Frankrijk | 100 / 80 / 90 | Ja | Kent geen assets zoals Dagster (10 / 80 / 75), dus alle pijplijnen moeten om |
+| Broker | Apache Kafka via Stackable, Duitsland | 100 / 90 / 100 voor Stackable | Ja, voor de leverancier | De code van Kafka blijft van een Amerikaanse stichting en scoort 10 / 80 / 75. Stackable [valt af als basis](kafka-keuzes.md#waarom-stackable-afviel) |
+| Integratie-engine | [Frank!Framework](https://eusovereigntyscore.eu/nl/vendors/frank-framework), Nederland | 100 / 95 / 100 | Ja | Heeft onderdelen voor Kafka, SFTP en SOAP. Pad D kiest Apache Camel (10 / 80 / 65), dus de koppelingen van #98 en #103 moeten dan om |
+| Gateway | [Otoroshi](https://eusovereigntyscore.eu/nl/vendors/otoroshi), Frankrijk | 100 / 100 / 100 | Ja | Controleert JWT's tegen een externe login, en de portal is een apart product, Daikoku. Gravitee scoort 10 / 60 / 65 |
+| Berichtschema's | Karapace van Aiven, Finland | Geen score | Onbekend | Open broncode, met ondersteuning voor Avro, JSON Schema en Protobuf. Aiven als bedrijf scoort 70 / 60 / 35 |
+| Inlogdienst | [Zitadel](https://eusovereigntyscore.eu/nl/vendors/zitadel), Zwitserland | 100 / 100 / 90 | Ja | Dit draait nu al |
+| Bron van de accounts | [Nubus](https://eusovereigntyscore.eu/nl/vendors/nubus) van Univention, Duitsland | 100 / 95 / 100 | Ja | Vervangt Entra ID (10 / 40 / 15), en dat besluit gaat over de hele instelling. Zolang Entra ID blijft, staat Zitadel ertussen |
+| Datacatalogus | [EntryScape Catalog](https://eusovereigntyscore.eu/nl/vendors/entryscape-catalog), Zweden | 100 / 80 / 100 | Ja | Beschrijft datasets volgens DCAT-AP, en lineage uit de pijplijn is niet nagegaan. OpenMetadata scoort 10 / 80 / 75 |
+| Monitoring | [Prometheus](https://eusovereigntyscore.eu/nl/vendors/prometheus), Europese gemeenschap | 100 / 95 / 100 | Ja | Voor dashboards is geen passende kandidaat gevonden. Grafana, Loki en Alloy scoren 10 / 60 / 65, en [het deploymentdocument](../architecture/deploy.md#startpagina-en-monitoring) legt uit waarom de demo ze toch gebruikt |
+| Kubernetes | [Gardener](https://eusovereigntyscore.eu/nl/vendors/gardener), Duitsland, of [K3s](https://eusovereigntyscore.eu/nl/vendors/k3s) van SUSE, Luxemburg | 100 / 95 / 100 en 100 / 80 / 100 | Ja | De instelling of een partner beheert de clusters zelf |
+| Cloud | [OVHcloud](https://eusovereigntyscore.eu/nl/vendors/ovhcloud), Frankrijk | 100 / 60 / 55 | Nee | Europees met gesloten software, en met open software erop blijft een overstap mogelijk. Hetzner en Aruba Cloud hebben dezelfde totaalscore van 75 |
+| Code en images | [Forgejo](https://eusovereigntyscore.eu/nl/vendors/forgejo) met [Woodpecker CI](https://eusovereigntyscore.eu/nl/vendors/woodpecker-ci), Duitsland | 100 / 95 / 100 en 100 / 85 / 100 | Ja | Vervangt GitHub. Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft |
+| Secrets | Geen kandidaat gevonden | Geen | Nee | OpenBao is open en zelf te draaien, en scoort 10 / 80 / 65. De secret manager van STACKIT is Duits en gesloten, en scoort 100 / 40 / 55 |
+| Semantische laag | Geen kandidaat gevonden | Geen | Nee | Cube scoort 10 / 80 / 75. Definities als views in DuckDB of PostgreSQL vermijden een extra product |
+
+### Welk risico telt
+
+De maintainer accepteert Dagster, Kafka en Debezium als keuze, ook met een lage score voor jurisdictie.
+Alle drie hebben een Apache 2.0-licentie en draaien op eigen servers.
+Een versie die wij al gebruiken, blijft onder die licentie beschikbaar.
+Het risico zit in nieuwe versies en in de images.
+
+| Onderdeel | Wie erachter zit | Risico op een andere licentie | Terugval |
+|---|---|---|---|
+| Kafka | Apache Software Foundation | Laag, want geen bedrijf bezit het project | Ondersteuning van een Europese partij, zoals Stackable |
+| Debezium | Commonhaus Foundation | Laag, om dezelfde reden | Periodiek ophalen met dlt, zonder verwijderde records |
+| Dagster | Dagster Labs. Prefect kondigde in juli 2026 de overname aan | Hoger, want één bedrijf bepaalt de koers | Een fork als die er komt, en anders Airflow of Kestra |
+
+GitHub is een ander soort risico.
+Dat is een dienst die een ander beheert, dus een fork of een oude versie helpt niet.
+
+### Hoe je de scores leest
+
+De twee richtingen botsen vooral bij beheerde diensten.
+Een beheerde dienst van een Europese cloud scoort goed op jurisdictie en laag op lock-in en broncode.
+Volledig Europees betekent dus meer zelf beheren, of ondersteuning inkopen bij de maker, zoals bij Stackable.
+
+De J van 10 bij Apache- en CNCF-projecten volgt uit het land van de stichting.
+De site geeft die score ook als je de software zelf in Europa draait.
+De broncode blijft dan open en vrij te gebruiken.
+
+EU Sovereignty Score is een private catalogus van Accans B.V. en geen keurmerk.
+Een aanbesteding vraagt een eigen toets, bijvoorbeeld met het instrument van DICTU.
+[ADR-0021](../adr/0021-ovhcloud-production-deployment.md) past dat instrument toe op de diensten van OVHcloud.
+
+Van de Europese kandidaten draaien nu DuckDB met DuckLake, dlt, PostgreSQL en Zitadel in de demo.
+Lakekeeper is getest in spike #94 en is een keuze per deploy (#382).
+De andere kandidaten zijn alleen op papier vergeleken.

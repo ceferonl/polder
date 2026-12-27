@@ -69,6 +69,13 @@ Het lake heeft een instelbaar tabelformaat, met DuckLake als standaard en Iceber
 Beide formaten voeren dezelfde basisklasse `LakeCatalog` uit, en DuckDB koppelt de catalogus altijd onder de naam `ducklake`.
 [Lake catalog and table format](../04-architecture.md#lake-catalog-and-table-format) beschrijft de modules en de grenzen van Iceberg.
 
+Met `LAKE_FORMAT=iceberg` is Lakekeeper met OpenFGA de catalogus.
+De keuze per deploy is klaar in [#382](https://github.com/ceferonl/polder/issues/382).
+Op 25 december 2026 gaf `just lake-parity` twee keer gelijke Gold- en Platinum-tabellen, zoals [Comparing both formats](../04-architecture.md#comparing-both-formats) beschrijft.
+Die runs draaiden op de Compose-stack van `demo-host`, en dat was geen verse installatie.
+Iceberg als standaard is [later werk](../reference/roadmap.md).
+Een run op Kubernetes met Iceberg is niet getest.
+
 Op DuckLake hoort een snapshot bij de hele catalogus, en op Iceberg heeft elke tabel eigen snapshots.
 Een versie op Iceberg is de laatste snapshot van één schrijfactie, en het technische schema `_lake` houdt een register van die versies bij voor elke tabel die `LakeIOManager` schrijft.
 dlt schrijft brons via een eigen destination, dus die tabellen hebben geen register.
@@ -90,6 +97,7 @@ De controle `no_rejected_rows` waarschuwt als er rijen in staan, en houdt de ket
 
 De ODS is een PostgreSQL-database met alleen de actuele goudrijen.
 De OEAPI-API leest daaruit, zoals [API](api.md) beschrijft.
+De ODS vangt veel gelijktijdige aanroepen op, los van de analytische verwerking.
 
 ### Pseudonimisering
 

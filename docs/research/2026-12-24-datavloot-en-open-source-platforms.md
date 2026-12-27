@@ -174,10 +174,10 @@ S is een klein issue, M is een issue met een ontwerpkeuze, en L is meer dan éé
 | 6 | Draai de keten elke week in CI | overnemen | `ci.yml` start alleen bij een pull request of een push. Een verdwenen image (#198) of een storing bij een registry (#331) valt in een stille week dan niet op. Laat de run daarom ook de images ophalen | S | `.github/workflows/ci.yml` |
 | 7 | Geef beheerders een lijst met mislukte berichten, met opnieuw afspelen | later, bij de eerste productie | Wij hebben `just uc3-dlt` en `just uc3-replay`, en die vragen toegang tot de host. De replay is al veilig te herhalen ([spike #95](../reference/camel-aflevering.md)) | M | #105, `docs/demo/uc3.md` |
 | 8 | Dwing rechten per project of tabel af | later, vóór echte gegevens | Alle vijf platforms met SQL-toegang hierboven doen dit, van OpenLakeForge tot Egret. Begin met een kleine versie, want rollen staan ook op de [planning van DuckLake 2.0](https://ducklake.select/roadmap) | L | [ADR-0005](../adr/0005-authorization-and-data-access.md), [ADR-0008](../adr/0008-identity-propagation-and-data-contracts.md), srdp#55 |
-| 9 | Meld een mislukte run aan een mens | later | De sensor schrijft alleen naar het log (`projects/hr/src/etl/orchestration.py`), en Alertmanager staat al als later werk genoteerd | S | #378, [keuzes](../reference/keuzes-nu-en-later.md#beheer-en-beveiliging) |
+| 9 | Meld een mislukte run aan een mens | later | De sensor schrijft alleen naar het log (`projects/hr/src/etl/orchestration.py`), en Alertmanager staat al als later werk genoteerd | S | #378, [roadmap](../reference/roadmap.md) |
 | 10 | Beschrijf onze topics met [AsyncAPI](https://github.com/asyncapi/spec/releases) | later, samen met het schemaregister | De API heeft een OpenAPI-beschrijving en de topics hebben niets. Het vraagt geen nieuwe dienst | S | #105, [spike #166](2026-12-24-schema-registry-apicurio.md) |
 | 11 | Maak een commando voor een nieuw project | later, na #359 | Nu kopieert iemand `projects/cbs-example`. Neem een versietag en een lockbestand mee, en vraag bevestiging bij code van een ander, omdat een project met schrijfrechten draait | M | [ADR-0011](../adr/0011-project-onboarding-and-extension.md), srdp#54 |
-| 12 | Leg vast welke licenties in de standaardinstallatie mogen | later | lakeFS en EventCatalog wisselden van licentie. Een lijst maakt zo'n wissel zichtbaar | S | [Welk risico telt](../reference/keuzes-nu-en-later.md#welk-risico-telt) |
+| 12 | Leg vast welke licenties in de standaardinstallatie mogen | later | lakeFS en EventCatalog wisselden van licentie. Een lijst maakt zo'n wissel zichtbaar | S | [Welk risico telt](../reference/roadmap.md#welk-risico-telt) |
 | 13 | Maak een koppelstap met directe test, en een kolom voor herkomst | later, bij de eerste echte bron | Onze seed loopt al door de echte keten. De kolom is pas nodig als echte en synthetische rijen samenkomen | S | `projects/hr/src/seed`, #430 |
 | 14 | Geef elke tabel één schrijver met een pool, en zet het run-id op de snapshot | later | Spike #368 adviseert de pool al. Datavloot moest ook [vastgehouden plekken](https://github.com/datavloot/datavloot-toolkit/issues/126) van afgebroken runs vrijgeven | S | `config/dagster/dagster.yaml`, `src/srdp/io/io_manager.py` |
 | 15 | Bied agents een MCP-server die alleen leest | later, na les 8 en #421 | Hij hoort op de API en de contracten te steunen, met de rol van de gebruiker | M | `src/srdp/api/` |
@@ -194,7 +194,7 @@ De keten draait hooguit elke tien minuten, dus 144 versies beslaan minstens 24 u
 Een bewaartermijn van zeven dagen, zoals bij datavloot en Limnos, dekt dat zolang de keten draait.
 Staat de keten langer stil dan de termijn, dan verlopen versies die het rapport nog zoekt.
 Het rapport telt in versies en DuckLake ruimt op naar leeftijd, dus een termijn in dagen is geen garantie.
-Kies daarom eerst tussen een termijn met marge en de historietabel uit [de keuzelijst](../reference/keuzes-nu-en-later.md#opslag-en-data).
+Kies daarom eerst tussen een termijn met marge en de historietabel uit [de roadmap](../reference/roadmap.md).
 
 Losse stappen verdienen de voorkeur boven `CHECKPOINT`.
 Een open melding beschrijft dat `CHECKPOINT` op Azure-paden actieve bestanden wist ([#1105](https://github.com/duckdb/ducklake/issues/1105)).
