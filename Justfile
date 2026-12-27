@@ -5372,8 +5372,9 @@ scaleway-up:
 	uv run --no-project python src/srdp/setup/local_secrets.py kind srdp
 	echo "== HelmRelease srdp"
 	# The install failed without the generated Secrets. forceAt with the same value as requestedAt makes helm-controller run it again.
+	# Flux removes an annotation of kubectl, unless it has the field manager flux-client-side-apply.
 	requested="$(date +%s)"
-	kubectl -n srdp annotate --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
+	kubectl -n srdp annotate --field-manager=flux-client-side-apply --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
 	# A Ready from before the request does not count, so also wait until helm-controller has handled this request.
 	hr_wait=1200
 	deadline=$((SECONDS + hr_wait))
