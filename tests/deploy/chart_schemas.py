@@ -1,5 +1,7 @@
 """Check chart values against the JSON schemas of the charts without network."""
 
+import functools
+import hashlib
 import json
 import os
 import shutil
@@ -28,12 +30,34 @@ def offline_env() -> dict[str, str]:
     return {**env, "HTTP_PROXY": CLOSED_PROXY, "HTTPS_PROXY": CLOSED_PROXY}
 
 
-def helm_template(*args: str, stdin: str | None = None) -> str:
-    """Run `helm template` without network and return the manifests.
+def _content_digest(arg: str) -> str:
+    """Return the sha256 of the file or chart folder that an argument names, or "" when it names neither."""
+    value = arg.rpartition("=")[2]
+    if not value:
+        return ""
+    path = Path(value)
+    try:
+        if path.is_file():
+            files = [path]
+        elif (path / "Chart.yaml").is_file():
+            # The chart reaches its dashboards through a symlink to a folder.
+            files = sorted(file for file in path.rglob("*", recurse_symlinks=True) if file.is_file())
+        else:
+            return ""
+    except OSError:
+        # A value can be longer than a file name can be.
+        return ""
+    digest = hashlib.sha256()
+    for file in files:
+        content = file.read_bytes()
+        digest.update(f"{file.relative_to(path)}\0{len(content)}\0".encode())
+        digest.update(content)
+    return digest.hexdigest()
 
-    Raises:
-        subprocess.CalledProcessError: If the render fails, with Helm's error as a note, so pytest prints it.
-    """
+
+@functools.cache
+def _render(args: tuple[str, ...], stdin: str | None, digests: tuple[str, ...]) -> str:
+    """Run `helm template` one time for each combination of arguments, input and file content."""
     try:
         # No shell: every argument comes from a test module or the repository.
         result = subprocess.run(  # noqa: S603
@@ -48,6 +72,17 @@ def helm_template(*args: str, stdin: str | None = None) -> str:
         err.add_note(err.stderr)
         raise
     return result.stdout
+
+
+def helm_template(*args: str, stdin: str | None = None) -> str:
+    """Run `helm template` without network and return the manifests.
+
+    Equal arguments, input and file content share one render in a process.
+
+    Raises:
+        subprocess.CalledProcessError: If the render fails, with Helm's error as a note, so pytest prints it.
+    """
+    return _render(args, stdin, tuple(map(_content_digest, args)))
 
 
 def unpack_chart(archive: Path, target: Path) -> None:
