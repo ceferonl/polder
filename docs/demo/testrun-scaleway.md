@@ -8,10 +8,9 @@ Daarna voegt hij de integratielaag toe aan hetzelfde Kapsule-cluster.
 De integratielaag bestaat uit Kafka met Strimzi, Kafka Connect met Debezium, UC3, de SOAP-koppeling en Gravitee.
 Voor een run met alleen het lakehouse sla je [Integratielaag toevoegen](#integratielaag-toevoegen) over.
 
-Het lakehouse draaide op 24 december 2026 live op Scaleway, zie [Uitkomst van de testrun](#uitkomst-van-de-testrun-van-24-december-2026).
-De integratielaag op Scaleway is alleen offline getest, met renders en stubs (#350).
-De live run staat in issue #541.
-Lees de stappen voor de integratielaag dus als nog niet bewezen op een echte omgeving.
+Het lakehouse draaide op 24 december 2026 voor het eerst live op Scaleway, zie [de uitkomst van die run](#uitkomst-van-de-testrun-van-24-december-2026).
+Op 27 december 2026 draaide ook de integratielaag live, op drie nodes `PRO2-S` (#541).
+De testset met profiel `integratie` was groen, zie [de uitkomst van die run](#uitkomst-van-de-testrun-van-27-december-2026).
 
 De run kost geld zolang hij draait.
 Breek de omgeving daarom dezelfde dag af.
@@ -116,12 +115,16 @@ Zonder geverifieerde identiteit is het quotum 0 voor de meeste types, ook voor `
 De stack start daarom met drie nodes `DEV1-L` en schaalt tot vijf.
 Met de integratielaag vraagt de stack standaard vijf nodes.
 Vijf nodes `DEV1-L` gebruiken het hele quotum.
-De live run van #541 moet uitwijzen of alles op vijf nodes `DEV1-L` past.
 
-Voor grotere nodes doe je deze stappen vóór `just scaleway-up`.
+Gebruik voor een run met de integratielaag drie nodes `PRO2-S`.
+`DEV1-L` deelt zijn processor met andere klanten, en was daardoor op 27 december 2026 te traag voor het lakehouse.
+[De uitkomst van die run](#te-trage-nodes-van-type-dev1-l) geeft de metingen.
+Of de integratielaag op vijf nodes `DEV1-L` past, is niet getest.
 
-1. Verifieer de identiteit in de console.
-2. Controleer of het quotum voor `PRO2-S` minstens 3 is.
+Doe deze stappen vóór `just scaleway-up`.
+
+1. Verifieer de identiteit in de console, en rond dat binnen 15 minuten af.
+2. Wacht tot de status `Verified` is.
 3. Zet deze regels in `~/.config/platform/scaleway.secrets`.
 
 ```bash
@@ -199,6 +202,7 @@ Het recept doet deze stappen.
 12. Het installeert de `integration-chart` met platformversie `0.1.0-rc.14`.
 13. Het wacht tot de connector van Debezium draait.
 14. Het wist de oude CDC-tabellen in het lakehouse en herstart `hr`.
+15. Het herstart de twee webservers van Dagster, zodat zij de CDC-assets kennen.
 
 Faalt een controle in stap 1 of 2, dan stopt het recept voordat er iets verandert in de omgeving.
 Het bestand `scaleway-integration.on` zorgt dat een latere `just scaleway-up` de integratielaag aan laat staan.
@@ -212,7 +216,7 @@ kubectl --kubeconfig ~/.config/platform/kubeconfig-scaleway.yaml get nodes
 De lijst moet vijf nodes tonen, of het aantal uit `TF_VAR_integration_node_count`.
 De provider van Scaleway negeert een nieuwe `size` op een bestaande pool met autoscaling.
 Alleen `min_size` verandert dus.
-De live run van #541 moet uitwijzen of Kapsule de pool dan meteen vergroot.
+Of Kapsule de pool dan meteen vergroot, is niet getest, want de run van 27 december 2026 bleef op drie nodes.
 Controleer de pool in de console van Scaleway als er nodes ontbreken.
 
 Stopt het recept na stap 3, dan waarschuwt het dat de extra nodes aan kunnen staan en geld kosten.
@@ -266,6 +270,23 @@ Stopt de testset tussen `seed reset` en `seed init`, dan zijn de tabellen van de
 ## Omgeving afbreken
 
 Maak eerst de demo-video, zoals de sectie "Demo-video van de run" in `docs/demo/testset-cloudrun.md` beschrijft.
+Voor een omgeving met de integratielaag neemt dit recept de video op in drie delen.
+Het tweede deel zet de demodata terug, wijzigt een achternaam in de HR-bron en duurt rond 13 minuten.
+
+```bash
+just demo-record-scaleway platform
+```
+
+```bash
+just demo-record-scaleway change
+```
+
+```bash
+just demo-record-scaleway finish
+```
+
+De bestanden staan daarna in `~/.local/share/platform/opname/<YYYYMMDD-HHMMSS>/`.
+Bekijk de hele video voordat je de omgeving afbreekt.
 
 `just scaleway-down` zet de ACL van de Kubernetes-API eerst op het huidige publieke IP.
 Het recept werkt dus ook vanaf een ander IP dan `just scaleway-up`.
@@ -309,6 +330,114 @@ Verwijder het daar.
 3. Noteer het domein, de versie van Kubernetes, de versie van PostgreSQL en de revisie van `flux2-sync` in het issue.
 
 Zet `IAMManager` vóór de volgende run terug op de policy.
+
+## Uitkomst van de testrun van 27 december 2026
+
+Op 27 december 2026 draaide de integratielaag voor het eerst live op Scaleway (#541).
+
+| Onderwerp | Waarde |
+|:---|:---|
+| Provider en regio | Scaleway, regio `nl-ams`, zone `nl-ams-1` |
+| Soort installatie | Verse installatie, geen upgrade |
+| Kubernetes | Kapsule 1.37.4 |
+| Nodes | Drie keer `PRO2-S`, zonder publiek IP |
+| PostgreSQL | Managed Database for PostgreSQL 17.12, alleen op het Private Network |
+| Kafka | 4.4.0, met Strimzi 1.4.0 en drie brokers |
+| Camel | 4.22.3 |
+| Platformversie | `0.1.0-rc.14` voor `srdp-chart` en `integration-chart` |
+| Commit van het lakehouse | `977cf988` |
+| Commit van de integratielaag en de testset | `4760c4a8` |
+| Testset | Profiel `integratie`, target `kubernetes`: 20 geslaagd, 0 mislukt, 3 overgeslagen, in 30 minuten en 34 seconden |
+| Data | Alleen synthetisch |
+
+`just scaleway-up` duurde bijna 11 minuten en `just scaleway-integration-up` bijna 9 minuten.
+Een tweede run van `just scaleway-integration-up` duurde 3 minuten en slaagde ook.
+
+### Te trage nodes van type DEV1-L
+
+De eerste installatie draaide op drie nodes `DEV1-L` en is na de meting afgebroken.
+De codeservers van Dagster en de loginpagina van Zitadel werden daar niet gezond.
+De readiness-probe van een codeserver heeft een limiet van 10 seconden.
+
+| Meting in een codeserver | `DEV1-L` | `PRO2-S` |
+|:---|:---|:---|
+| Processortijd die naar andere klanten gaat (steal) | 25 tot 28% | 0,2% |
+| Duur van de health check, twee keer gemeten | 16 tot 28 seconden | 7,0 en 2,7 seconden |
+| Rekenlus in Python, per seconde | rond 7.000 | rond 50.000 |
+
+De metingen op `DEV1-L` zijn van één moment.
+Op 24 december 2026 werd het lakehouse op hetzelfde type node wel gezond.
+Met de integratielaag gebruikte een node `PRO2-S` in rust hooguit 9% van zijn processor en 10% van zijn geheugen.
+
+### Fouten in de recepten
+
+| Fout | Oorzaak | Aanpassing |
+|:---|:---|:---|
+| `scaleway-up` stopte na 1200 seconden, terwijl de HelmRelease al `Ready` was. | Flux wist een annotatie van `kubectl` op een object dat het beheert, en het recept wachtte op die annotatie. | Het recept zet de annotatie met `--field-manager=flux-client-side-apply`. |
+| `test_step_1_init` vond 0 personen in plaats van 200. | De webserver van Dagster houdt de assets vast van zijn eigen start en kende de CDC-assets niet. De testset sloeg daardoor het publiceren van de nieuwe brontabellen over. | `_cluster-integration-up` herstart de twee webservers na `hr`. |
+
+Beide aanpassingen draaiden daarna live.
+De tweede zit in het gedeelde recept en geldt dus ook voor Azure.
+
+### Instellingen van de database
+
+- `wal_level` staat op `logical` na de apply van `scaleway-integration-up`.
+- De database accepteert `rdb.enable_logical_replication`, `hot_standby_feedback` en `sync_replication_slots` met de waarde `on`.
+- `srdp_admin` heeft het replicatierecht zonder superuser te zijn, en kan de rol `hr_cdc` met dat recht maken.
+- De Job `hr-cdc-role` logt daarbij de fout `cannot use special role specifier in ALTER ROLE` en gaat door, zoals bedoeld.
+
+Het blok `settings` van `scaleway_rdb_instance` vervangt de instellingen die Scaleway zelf zet.
+Deze waarden veranderden daardoor.
+
+| Instelling | Zonder integratielaag | Met integratielaag |
+|:---|:---|:---|
+| `effective_cache_size` | 1300 MB | 4 GB |
+| `maintenance_work_mem` | 150 MB | 64 MB |
+| `max_parallel_workers` | 0 | 8 |
+| `max_parallel_workers_per_gather` | 0 | 2 |
+
+`work_mem` en `max_connections` hielden dezelfde waarde.
+De testset liet geen gevolg zien.
+Zet deze waarden zelf in `settings` als de database langer blijft draaien.
+
+### Wat de testset liet zien
+
+| Controles | Uitslag |
+|:---|:---|
+| Stap 0 tot en met 6 van het demoscript, van reset tot en met CDC | geslaagd |
+| De acht controles van het lakehouse op certificaten, login, schrijfrechten en lineage | geslaagd |
+| CDC-keten aanwezig, en de ODS is gelijk aan gold | geslaagd |
+| Toegangsregels van Kafka, met mTLS | geslaagd |
+| Levering van UC3 met lineage | geslaagd |
+| De gateway geeft OEAPI v2 | geslaagd |
+| Eén SOAP-bericht komt aan op `srdp.hr.contract.changed` | geslaagd |
+| Certificaat van `gateway` en `portal` | overgeslagen, want de gateway heeft geen publieke host (#444) |
+| Metrics van de gateway in Prometheus | overgeslagen, want die Prometheus bestaat alleen met Compose |
+
+De brokers kregen elk een schijf van 20 GiB met StorageClass `sbs-default`, op drie verschillende nodes.
+
+### Niet getest in deze run
+
+- Of Kapsule een bestaande pool vergroot na een nieuwe `min_size`.
+- Of het replicatieslot van Debezium verdwijnt na 24 uur stilstand.
+  De run duurde korter dan een dag, en PostgreSQL 17 kent de instelling `idle_replication_slot_timeout` niet.
+- De login met Entra, want dat is een handmatige test (#28).
+
+### Video en afbraak van 27 december
+
+De video heet `integratielaag-scaleway.webm` en duurt 37,2 seconden.
+De ondertitels staan los in `integratielaag-scaleway.srt`.
+Beide bestanden staan buiten git, op de machine van de maintainer.
+De video toont een nieuwe achternaam in de HR-bron, die 273 seconden later in het antwoord van de gateway staat.
+Het wachten is uit de video geknipt, en een ondertitel zegt dat.
+
+![Beelden uit het begin, het midden en het einde van de video over de integratielaag](images/testrun-scaleway-integratie.jpg)
+
+`just scaleway-down` eindigde na vijf minuten met code 0.
+Geen finalizer hield de integratielaag of de ExternalSecrets tegen.
+OpenTofu verwijderde 39 onderdelen van de stack en 3 van de bootstrap.
+De telling na afloop gaf 0 voor clusters, databases, netwerken, load balancers, volumes, gateways, IP-adressen en buckets.
+De drie schijven van Kafka zijn dus ook weg.
 
 ## Uitkomst van de testrun van 24 december 2026
 
@@ -451,7 +580,7 @@ In IAM stond alleen nog de applicatie `platform-tofu` met haar sleutel, voor de 
 
 De tabel noemt per koppeling het adres, de login en de bron van het certificaat op Scaleway.
 De laatste kolom noemt het verschil met dev bij OVHcloud.
-De tabel beschrijft de code en is alleen offline getest.
+De testset van 27 december 2026 gebruikte deze koppelingen live, op drie nodes `PRO2-S`.
 De kolommen voor Compose en OVHcloud staan in [het draaiboek voor Azure](testrun-azure.md#koppelingen-per-omgeving).
 
 Deze afkortingen staan in de tabel.
