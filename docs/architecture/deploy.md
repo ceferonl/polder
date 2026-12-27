@@ -90,7 +90,8 @@ In de chart voegt de platformlaag alleen het image en de instellingen van de OEA
 `just kind-up` en `just local-deploy` zetten de chart op een lokaal cluster.
 Op Linux met rootless Podman kiezen de kind-recepten zelf een aanpassing voor `docker`, een eigen kind-config en een eigen kubeconfig, uit `deploy/kubernetes/rootless-podman`.
 Het cluster luistert dan op poort 80 en 443 van `127.0.0.2`, zodat een Compose-stack op `127.0.0.1` kan blijven draaien.
-Een eigen adres is gekozen boven een eigen poort, omdat de login [een hogere poort in de URL niet verdraagt](#bekende-valkuilen).
+Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat van poort 443 zonder poort in de URL.
+Bij Compose is bekend dat [een hogere poort de login breekt](#bekende-valkuilen).
 Op de demo-host stond het aantal sleutelringen van de gebruiker op 82 vóór de proef, met een piek van 144 tijdens `just local-deploy`, bij een limiet van 200.
 [Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening.
 De integratielaag heeft eigen charts, en [Integratie](integration.md) beschrijft wat die doen.
