@@ -157,10 +157,13 @@ local-oidc:
 	kubectl config use-context kind-srdp
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-kind {{namespace}} '{{domain}}'
 
-# Give the API the mkcert CA, then set the demo project, roles and service accounts in the kind Zitadel and the project ID ConfigMap
-local-demo-accounts secrets_dir="~/.config/platform":
-	kubectl config use-context kind-srdp
+# Give the API the mkcert CA in a ConfigMap, because it reads the keys of auth.<domain> for the role check.
+_local-api-ca: local-secrets
 	kubectl create configmap srdp-oeapi-ca --namespace {{namespace}} --from-file=ca.pem="$(mkcert -CAROOT)/rootCA.pem" --dry-run=client -o yaml | kubectl apply -f -
+
+# Give the API the mkcert CA, then set the demo project, roles and service accounts in the kind Zitadel and the project ID ConfigMap
+local-demo-accounts secrets_dir="~/.config/platform": _local-api-ca
+	kubectl config use-context kind-srdp
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py demo-accounts-kind {{namespace}} '{{domain}}' '{{secrets_dir}}'
 
 # Deploy the full stack plus the platform and HR layers (OEAPI, HR source, code location hr, HR dashboard) to local kind
@@ -178,7 +181,7 @@ _traefik-crds chart='deploy/kubernetes/srdp-chart':
 	helm show crds {{quote(chart)}} | kubectl apply --server-side --force-conflicts -f -
 
 # Deploy the full stack to local kind via Helm (extra args go to helm, e.g. -f srdp-chart/values-local-s3.yaml)
-local-deploy *args: kind-load-images chart-deps local-tls local-secrets
+local-deploy *args: kind-load-images chart-deps local-tls local-secrets _local-api-ca
 	just _traefik-crds
 	cd deploy/kubernetes && helm upgrade --install srdp srdp-chart --namespace {{namespace}} --create-namespace -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{args}}
 	@echo "Reading Traefik's assigned ClusterIP to wire it into oauth2-proxy's hostAliases..."
@@ -213,10 +216,26 @@ docker-up-release version *args: docker-tls docker-secrets
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose pull
 	cd deploy/docker && SRDP_UID=$(id -u) SRDP_GID=$(id -g) SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose up {{args}}
 
-# Create or update the oauth2-proxy app in the Compose Zitadel and recreate oauth2-proxy. srdp-setup takes this over in #60.
-docker-oidc:
+# Create or update the oauth2-proxy app and the role platform-admin in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
+docker-oidc: && _api-restart
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-compose deploy/docker/.env '{{domain}}'
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose up -d --no-deps oauth2-proxy
+
+# Give a running API the project ID of .env, which its role check needs. The files and the image tag come from the running stack.
+_api-restart:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	id=$(docker ps -aq --filter label=com.docker.compose.project=srdp --filter label=com.docker.compose.service=api)
+	if [ -z "$id" ]; then echo "The API does not run, so nothing restarts."; exit 0; fi
+	want=$(sed -n 's/^SRDP_PROJECT_ID=//p' deploy/docker/.env)
+	have=$(docker inspect --format '{{{{range .Config.Env}}{{{{println .}}{{{{end}}' "$id" | sed -n 's/^OEAPI_PROJECT_ID=//p')
+	if [ "$want" = "$have" ]; then echo "The API already has the project ID."; exit 0; fi
+	files=$(docker inspect --format '{{{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")
+	image=$(docker inspect --format '{{{{.Config.Image}}' "$id")
+	export COMPOSE_FILE="${COMPOSE_FILE:-${files//,/:}}" SRDP_VERSION="${image##*:}" SRDP_REGISTRY='{{registry}}'
+	export SRDP_UID="$(id -u)" SRDP_GID="$(id -g)" SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}'
+	cd deploy/docker
+	docker compose up -d --no-deps --no-build api
 
 # Create the project and the service accounts of Lakekeeper in the Compose Zitadel and store them in .env.
 # When Lakekeeper runs, start srdp-setup, Lakekeeper, lakekeeper-init and the clients of the lake again with them.
@@ -5118,7 +5137,7 @@ prod-demo-accounts secrets_dir="~/.config/platform/ovhcloud":
 	domain="$(helm get values srdp --namespace {{namespace}} -o json | jq -r .global.domain)"
 	uv run --no-project python src/srdp/setup/local_secrets.py demo-accounts-kind {{namespace}} "$domain" "$dir"
 
-# Create the Zitadel user demo-viewer for demo-record-install on the OVHcloud cluster, without admin rights
+# Create the Zitadel user demo-viewer for demo-record-install on the OVHcloud cluster, with platform-admin and without admin rights in Zitadel
 prod-demo-viewer secrets_dir="~/.config/platform/ovhcloud":
 	#!/usr/bin/env bash
 	set -euo pipefail

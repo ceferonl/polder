@@ -4,6 +4,7 @@
 import threading
 
 from hr_model.oeapi_source import HrOeapiSource
+from srdp.api.access import CatalogAccess, TableRule
 from srdp.api.main import create_app
 from srdp.ods.reader import POOL_SIZE, OdsReader, open_pool
 from srdp.ods.tables import OdsSettings
@@ -11,7 +12,12 @@ from srdp.oeapi.auth import OeapiAuthSettings, TokenValidator, jwks_client
 from srdp.oeapi.router import build_router
 
 REQUIRED_ROLE = "hr-reader"
+TABLE_RULES = (
+    TableRule(schema_name="gold", table="hr_*", role=REQUIRED_ROLE),
+    TableRule(schema_name="platinum", table="fte_per_ou", role=REQUIRED_ROLE),
+)
 
 settings = OeapiAuthSettings()
+validator = TokenValidator(settings, jwks_client(settings), REQUIRED_ROLE)
 source = HrOeapiSource(OdsReader(open_pool(OdsSettings()), threading.BoundedSemaphore(POOL_SIZE)))
-app = create_app(extra_routers=[build_router(TokenValidator(settings, jwks_client(settings), REQUIRED_ROLE), source)])
+app = create_app(extra_routers=[build_router(validator, source)], access=CatalogAccess(validator, TABLE_RULES))
