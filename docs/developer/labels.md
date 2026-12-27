@@ -31,7 +31,8 @@ Such an event is a first customer, an institution in production or a second inst
 - Write an issue only when the work needs details that do not fit in that line.
 - Close that issue as `not planned`, and add a comment with a link to the roadmap.
 - Reopen the issue when the event happens, and remove the line from the roadmap.
-- Write the evidence of a spike in `docs/reference/`, and the resulting choice in the document of the area in `docs/architecture/`.
+- Write the evidence of a spike in `docs/reference/`.
+  Write the resulting choice in the area document in `docs/architecture/`.
 
 Keep an issue open with `blocked-external` in these cases:
 

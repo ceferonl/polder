@@ -37,7 +37,7 @@ Voor een platform in productie gelden nog drie voorwaarden.
 Het platform heeft een eigen Cube-image op `dhi.io` nodig (vraag 4).
 Power BI is niet getest, en de DAX API voor Power BI zit alleen in het Enterprise-plan (vraag 2 en 3).
 Cube scoort 10 / 80 / 75 op Europese soevereiniteit ([roadmap](../reference/roadmap.md#volledig-europees)), en de maintainer weegt dat los van deze technische uitkomst.
-Vraagt HHs metingen over historie, dan past Cube op de ODS niet, en zijn views in DuckDB op platinum het alternatief dat de keuzelijst al noemt.
+Vraagt HHs metingen over historie, dan past Cube op de ODS niet, en zijn views in DuckDB op platinum het alternatief dat de roadmap al noemt.
 
 ## Versies
 

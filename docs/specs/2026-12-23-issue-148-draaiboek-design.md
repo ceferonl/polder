@@ -147,7 +147,7 @@ De bridge leidt per asset een eigen run-UUID af (`src/srdp/lineage/openlineage_b
 De presentator zegt bij ML-1 dus "langs deze weg", en verwijst voor het run-id naar ML-2.
 
 SB-1 volgt een tweede weg uit dezelfde bronwijziging.
-CDC stopt nu in zilver, en goud leest de keten op `mutatiedatum` (`docs/reference/roadmap.md`).
+CDC stopt nu in zilver, en goud leest de keten op `mutatiedatum`.
 De presentator zegt dat hardop, zodat niemand denkt dat de API op CDC draait.
 
 ## 6. De stappen

@@ -133,7 +133,7 @@ De laatste kolom zegt wat een testrun anders bouwt dan de OVHcloud-stack.
 | Onderdeel van SRDP-HHs | Dienst van Exoscale | Beheerd of zelf | Wijkt af van OVHcloud | Wat moet anders |
 |:---|:---|:---|:---|:---|
 | Kafka | [DBaaS for Kafka](https://community.exoscale.com/product/dbaas/service-specific/kafka/overview/), op techniek van Aiven | beheerd (advies) | deels | OVHcloud levert een managed Kafka met een certificaat en ACL's per gebruiker (spike #165), en Exoscale ook. Exoscale biedt Kafka 3.9, 4.2 en 4.3, en de demo draait 4.4 (`deploy/docker/docker-compose.hhs.yml`, regel 112). Zie [Advies voor de broker](#advies-voor-de-broker). |
-| Kafka Connect met Debezium | geen bruikbare dienst | zelf | nee | De geïntegreerde Kafka Connect van Exoscale vraagt een Business- of Premium-plan ([changelog](https://changelog.exoscale.com/integrated-kafka-connect/)), staat geen eigen JAR's toe ([Kafka-limieten](https://community.exoscale.com/product/dbaas/service-specific/kafka/service-boundaries/limits-and-quotas/)), en Debezium staat niet in de documentatie van Exoscale. Connect draait daarom in het cluster, met het image uit `deploy/docker/hhs-kafka-connect/`, zoals het advies voor OVHcloud (`docs/reference/kafka-keuzes.md#de-keuze-voor-dev`). |
+| Kafka Connect met Debezium | geen bruikbare dienst | zelf | nee | De geïntegreerde Kafka Connect van Exoscale vraagt een Business- of Premium-plan ([changelog](https://changelog.exoscale.com/integrated-kafka-connect/)), staat geen eigen JAR's toe ([Kafka-limieten](https://community.exoscale.com/product/dbaas/service-specific/kafka/service-boundaries/limits-and-quotas/)), en Debezium staat niet in de documentatie van Exoscale. Connect draait daarom in het cluster, met het image uit `deploy/docker/hhs-kafka-connect/`, zoals het advies voor OVHcloud (`docs/reference/kafka-keuzes.md#debezium-in-een-eigen-kafka-connect`). |
 | Camel (UC3 en SOAP), SFTP-ontvanger en SOAP-stub | geen | zelf | nee | Deze draaien in het cluster volgens de manifesten van #105. |
 | Gateway (Gravitee) en de database van Gravitee | geen eigen dienst; de database kan in DBaaS | zelf | nee | Op Compose heeft Gravitee een eigen `postgres:18-alpine` (`deploy/docker/docker-compose.pad-d.yml`, regel 52). Op Exoscale kan dat een extra database in de DBaaS-instantie zijn. |
 | Gold-ODS | DBaaS for PostgreSQL | beheerd | nee | Een extra database in dezelfde instantie, aangemaakt door `srdp-setup`. |
@@ -259,7 +259,7 @@ Er zijn twee opties.
 | Beheer | Door Exoscale | Door het team, met upgrades van Strimzi en Kafka, zoals [#165](2026-12-23-managed-kafka-ovhcloud.md#vraag-5-eigen-cluster) beschrijft |
 
 Het advies is DBaaS for Kafka met een eigen Kafka Connect in SKS.
-De reden is dat dit dezelfde opzet is als het advies voor OVHcloud (`docs/reference/kafka-keuzes.md#de-keuze-voor-dev`), op dezelfde techniek van Aiven.
+De reden is dat dit dezelfde opzet is als het advies voor OVHcloud (`docs/reference/kafka-keuzes.md#debezium-in-een-eigen-kafka-connect`), op dezelfde techniek van Aiven.
 Wat spike #165 voor Debezium, de Python-client en Camel liet zien, geldt hier daarom naar verwachting ook.
 Een testrun op Exoscale meet dan vooral het verschil in netwerk, met het IP-filter en de publieke adressen van de nodes.
 

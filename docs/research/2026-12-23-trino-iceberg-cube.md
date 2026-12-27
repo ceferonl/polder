@@ -260,7 +260,7 @@ Het geval van een onderdeel zonder actieve contracten op de eerdere peildatum kw
 
 Voor een peildatum in het bedrijf, zoals "hoeveel FTE op 1 juni", past de historietabel.
 Time travel beantwoordt een andere vraag, namelijk wat het rapport op een eerder moment liet zien.
-Die vraag staat in de rij "Vorige stand van het rapport" van de keuzelijst.
+Die vraag staat in de roadmap.
 
 De view `workforce_history` vraagt een filter op `as_of`.
 Zonder dat filter maakte `FILTER_PARAMS` er `(1 = 1)` van, en Trino weigerde de SQL met `mismatched input '='`.
