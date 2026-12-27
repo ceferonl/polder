@@ -10,8 +10,8 @@ description = "IPv4 address"
 # `\b` sees `_` as a word character. The group holds the bare value for the exceptions.
 regex = '''(?:\b|_)((?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d))(?:\b|_)'''
 [[rules.allowlists]]
-description = "Loopback and the any address point to no machine."
-regexes = ['''^127\.0\.0\.1$''', '''^0\.0\.0\.0$''']
+description = "These loopback addresses and the any address point to no machine."
+regexes = ['''^127\.0\.0\.1$''', '''^127\.0\.0\.2$''', '''^0\.0\.0\.0$''']
 [[rules.allowlists]]
 description = "RFC 5737 reserves these ranges for documentation."
 regexes = ['''^192\.0\.2\.\d+$''', '''^198\.51\.100\.\d+$''', '''^203\.0\.113\.\d+$''']

@@ -196,7 +196,7 @@ Het recept doet deze stappen.
 9. Het maakt de Secrets van UC3 en SOAP in de namespace `integration`.
 10. Het installeert Gravitee.
 11. Het publiceert de brontabellen voor Debezium met `seed cdc-publication`.
-12. Het installeert de `integration-chart` met platformversie `0.1.0-rc.14`.
+12. Het installeert de `integration-chart` met platformversie `0.1.0-rc.15`.
 13. Het wacht tot de connector van Debezium draait.
 14. Het wist de oude CDC-tabellen in het lakehouse en herstart `hr`.
 
@@ -243,7 +243,7 @@ Het recept leest het domein uit de state en het project-ID uit de ConfigMap `srd
 Het zet de ACL van de Kubernetes-API eerst op het huidige publieke IP.
 Tot aan de volgende kop geldt alles alleen voor het profiel `integratie`.
 Dit profiel vraagt in `scaleway_platform_version` een release met #516, want de toegangscontrole van Kafka draait met het image van `hr` uit die release.
-De huidige waarde `0.1.0-rc.14` heeft de controle met mTLS.
+De huidige waarde `0.1.0-rc.15` heeft de controle met mTLS.
 Met een oudere release wordt de testset rood bij `test_kafka_access_rules` en stopt ze daar.
 De gateway heeft op Scaleway geen publieke route (#444).
 Het recept opent daarom een port-forward op poort 18082 van de eigen machine.
@@ -345,7 +345,7 @@ De leaf geeft de job `PGOPTIONS` met `createrole_self_grant=set,inherit`, via ee
 Scaleway biedt deze instelling niet aan op de database zelf.
 De testrun op Azure (#401) liep op dezelfde fout, en de chart heeft daarvoor de waarde `setup.pgOptions`.
 De chart van de run, 0.1.0-rc.7, had die waarde nog niet.
-De nu gepinde chart 0.1.0-rc.14 heeft haar wel, en de leaf gebruikt nog de `postRenderer`.
+De nu gepinde chart 0.1.0-rc.15 heeft haar wel, en de leaf gebruikt nog de `postRenderer`.
 De extra stap van Azure voor het schema `public` was op Scaleway niet nodig.
 
 ### API-sleutels met een einddatum

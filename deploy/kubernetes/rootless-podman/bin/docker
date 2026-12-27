@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# docker for kind on rootless Podman, put on PATH by ../env.sh.
+# Podman reports CPUShares=false in `docker info`, although the cpu controller is delegated, and kind then refuses to
+# start. This shim changes only that field.
+# BuildKit builds in a separate container that does not return the image, so this shim always selects the builder of
+# Podman.
+set -euo pipefail
+
+own_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+real=
+IFS=: read -r -a dirs <<<"$PATH"
+for dir in "${dirs[@]}"; do
+	[ -x "$dir/docker" ] && [ ! -d "$dir/docker" ] || continue
+	[ "$(cd -P -- "$dir" && pwd -P)" != "$own_dir" ] || continue
+	real=$dir/docker
+	break
+done
+if [ -z "$real" ]; then
+	echo "docker shim: no other docker on PATH" >&2
+	exit 127
+fi
+
+export DOCKER_BUILDKIT=0
+if [ "${1:-}" = info ]; then
+	"$real" "$@" | sed 's/"CPUShares":false/"CPUShares":true/'
+else
+	exec "$real" "$@"
+fi
