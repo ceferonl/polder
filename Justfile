@@ -5711,6 +5711,11 @@ _cluster-integration-up kubeconfig overlay domain accounts version:
 	# hr reads the Kafka Secrets only at its start.
 	kubectl rollout restart "$hr" --namespace {{namespace}}
 	kubectl rollout status "$hr" --namespace {{namespace}} --timeout=600s
+	# The web servers can keep the assets from before this restart, without the CDC tables. The test set then takes the path without CDC.
+	kubectl rollout restart deployment/srdp-dagster-webserver deployment/srdp-dagster-webserver-read-only --namespace {{namespace}}
+	for name in srdp-dagster-webserver srdp-dagster-webserver-read-only; do
+		kubectl rollout status "deployment/$name" --namespace {{namespace}} --timeout=300s
+	done
 
 # Remove the integration layer from a cluster and wait until its volumes are gone. The lakehouse stays, and a second run is safe.
 # It exits 1 when the cluster does not answer or when something is left.
