@@ -12,7 +12,7 @@ DataHub gebruikte ongeveer 5,3 GiB in vijf diensten, OpenMetadata ongeveer 3,6 G
 Beide hebben de licentie Apache-2.0 en een Amerikaanse leverancier.
 Het advies is OpenMetadata te houden als datacatalogus voor #31 en #117.
 
-Deze notitie hoort bij #168 en bij de rij "Datacatalogus" in [keuzes nu en later](../reference/keuzes-nu-en-later.md).
+Deze notitie hoort bij #168 en bij [de roadmap](../reference/roadmap.md).
 De laatste runs zijn gedaan op 24 december 2026 op de lokale machine (de Beelink), elk vanaf een verse installatie van de spike-stack, op commit `df1b19b`.
 De uitkomsten komen uit de regels `RESULT` van die twee runs, `just spike-catalog-run openmetadata` en `just spike-catalog-run datahub`.
 Eerdere ontwikkelruns van dezelfde nacht staan alleen in de bevindingen, en de tekst zegt dan dat het om een eerdere run gaat.

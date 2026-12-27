@@ -19,6 +19,7 @@ Everything SRDP builds can be traced to its source.
 
 - Pre-commit hooks run before each commit.
   They look for secrets and private keys and check code style, types and YAML.
+  They also look for IPv4 addresses, home paths, email addresses and cloud account numbers in the docs.
 - `just test` runs the tests that keep Docker Compose, the Helm chart and `srdp.toml` consistent.
 - Contributors and AI assistants follow a review checklist for injection, least privilege, state consistency and failure order.
 
@@ -93,7 +94,7 @@ A manifest setting alone does not demonstrate enforcement on a running host or c
 | Sign-in and TLS | Traefik and OAuth2-Proxy protect app routes, but base proxy flags skip issuer verification and TLS certificate verification for the OIDC provider. | The base chart also sets both proxy verification skips. | Verify the issuer and certificate on both targets, including with a trusted development CA. |
 | First administrator | The base configuration requires the first password change of the admin, and local development waives it. | The base chart and the production example require the first password change, and `values-local.yaml` waives it. | Require the first password change on both targets. |
 | Self-registration | Compose creates the instance with self-registration off. | The chart creates the instance with self-registration off. | Nobody registers through the login page, on both targets. An external IdP with creation allowed still adds its own users, as [Who Can Sign In](#who-can-sign-in) describes. The recipes `just demo-accounts` (Compose), `just azure-up` and `just padc-oidc <env>` can add the Entra IdP, and the chart alone adds none. |
-| Secrets and database access | Local credentials come from `.env` and setup provisions database roles. | Consumers reference named Secrets, with distinct DuckLake reader and writer credentials. | Give each workload only its own credentials and verify denied writes to both catalog and data files. |
+| Secrets and database access | Local credentials come from `.env` and setup provisions database roles. | Consumers reference named Secrets, with distinct DuckLake reader and writer credentials. The code of path C gives each service its own S3 key, as [Pad C: one S3 key per service](06-deployment.md#pad-c-one-s3-key-per-service) describes. | Give each workload only its own credentials and verify denied writes to both catalog and data files. |
 | Container permissions | Services use capability drops and privilege restrictions. | Chart helpers and component values set security contexts, including read-only root filesystems and seccomp profiles for selected workloads. | Check effective permissions on every service and run, including writable mounts. |
 | Workload identity | Host and Docker administration remain trusted capabilities. | The setup Job disables automatic ServiceAccount token mounting, and other components have their own settings. | Limit API access to the Kubernetes workloads that need it and verify their effective RBAC grants. |
 | Network isolation | Published ports and Compose networks define reachable services on one host. | The PostgreSQL dependency supplies its own policies, which allow port 5432 from any source. SRDP does not yet supply a least-privilege policy for connections between its workloads. | Core ships policies for connections between SRDP workloads, as [ADR-0013](adr/0013-platform-state-and-network-needs.md) decides. The operator supplies an enforcing network plugin and the flows to external services. Verify a denied connection. |
@@ -106,7 +107,14 @@ Those protections depend on cluster configuration and do not follow from install
 
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
-Every active Zitadel user can therefore open every app behind that forwardAuth, including Dagster and the SQL console.
+Every active Zitadel user can therefore open the apps that ask only for the sign-in.
+Dagster and the SQL console also ask for the role `platform-admin`, and the HR dashboard asks for `hr-reader` or `platform-admin`.
+Traefik asks the API for that check at `GET /authorize`, after the sign-in.
+Traefik refuses the request when the API does not answer.
+The API also asks for a role before it returns the columns, the row count or the rows of a table.
+A table without a rule needs `platform-admin`.
+Marimo, Quarto, Marquez, Grafana, OpenMetadata and the hub ask only for the sign-in.
+SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Three routes of the platform skip the forwardAuth.
 The Gravitee gateway and portal routes run no forwardAuth (`config/traefik/dynamic/gateway.yml`).
 The OEAPI paths `/persons` and `/organisations` of the OEAPI run no forwardAuth, on Compose and on Kubernetes.
@@ -125,7 +133,7 @@ An external IdP with creation allowed still creates a Zitadel user at the first 
 The Compose recipe (`just demo-accounts`) and `just azure-up` add the Entra IdP this way with `entra.secrets` in `~/.config/platform/`, and so does path C (`just padc-oidc <env>`).
 The function `ensure_entra_idp` in `src/srdp/setup/local_secrets.py` sets `isCreationAllowed`.
 The chart itself adds no IdP.
-Every account of that Entra tenant can then sign in and open every app behind the forwardAuth.
+Every account of that Entra tenant can then sign in and open every app that asks for no role.
 The setting `AllowRegister` does not cover this path.
 Without such an IdP, a user exists only when an administrator adds one.
 
@@ -148,6 +156,26 @@ To turn self-registration off on an existing installation:
 2. Open *Login behavior and security*.
 3. Turn off *Register allowed*.
 
+### Give an administrator access
+
+The recipes that create the OIDC client also create the role `platform-admin`.
+These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
+They give the role to the first administrator while nobody has the role.
+[Sign in](03-configuration.md#sign-in) gives the login name of that user.
+
+To give the role to another user:
+
+1. Sign in to the Zitadel console at `https://auth.<domain>/ui/console` as an administrator.
+2. Open *Projects* and select the project `srdp`.
+3. Open *Authorizations*.
+4. Select *New* and select the user.
+5. Select the role `platform-admin`, or `hr-reader` for HR data only.
+6. Select *Save*.
+7. Ask the user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
+
+A new role is only in a new token.
+A removed role works until the current token expires.
+
 ### Least Privilege
 
 Every part of SRDP gets only the access it needs.
@@ -166,10 +194,72 @@ SRDP applies this to what an image contains, who runs it, what it can change and
 - Docker Compose reads them from `.env`.
 - With S3 storage, the apps get a read-only key.
   Only Dagster and the setup service get the key that can write.
+- The code of path C gives each service its own S3 key, which opens only its own layers.
+  Dev uses these keys since 2026-12-25, and `just padc-s3-key-check dev` passed there.
+  Stage and prod did not run live.
+  The key of `hr` opens all layers, because `hr` writes the whole chain and runs the lake maintenance.
+  The key of `duckdb-ui` can read all layers.
+  If a key leaks, follow the [runbook for a leaked key](12-leaked-s3-key.md).
+
+### Penetration Test
+
+On 2026-12-26 an authorized penetration test of the SRDP demo ran with [Strix](https://github.com/usestrix/strix) 1.8.1.
+The sandbox image was `ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759`, pinned by digest.
+The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STRIX_LLM` in `~/.config/platform/strix.secrets`.
+The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
+Only a white-box scan of a clone at that commit ran, and no attack reached the running stack.
+The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
+No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
+
+The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
+The `gpt-5.6` family passes the guardrail, so the test used `gpt-5.6-luna`.
+
+**White-box scan (step 1a).**
+Strix scanned a clone of the repository in `quick` mode with `--max-turns 30`.
+The run took about five and a half minutes.
+The subscription reports no per-call cost, so `--max-turns` bounds the run instead of `--max-budget`.
+The scan recorded 21 surfaces and reached the turn limit before it wrote its final report.
+It filed one finding of severity medium, found no issue on 13 surfaces, ruled out 3 and marked 4 as not applicable.
+Four agents did not finish, so the result is incomplete.
+Strix recorded no result for information disclosure, insecure deserialization and race conditions.
+
+The finding is a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
+The template writes deploy secrets to a `.env` file and then sets the whole checkout to mode 777.
+The GCP module is unowned and not deployed under [ADR-0017](adr/0017-core-platform-and-reference-deployments.md), so the severity stays medium.
+The fix is tracked in [issue #617](https://github.com/ceferonl/polder/issues/617).
+
+Strix ruled out these three suspicions, because they are no real weakness:
+
+| Suspicion | Reason |
+|---|---|
+| SQL injection in the catalog routes of `src/srdp/api/main.py` | `sql_identifier` escapes quotes, the existence checks use bound parameters, and `limit` must be an integer. |
+| Reflected XSS on `/token` in `src/srdp/api/main.py` | `escape()` runs on the header values before they enter the HTML. |
+| SQL injection in the OEAPI routes | The queries use bound parameters, and the routes accept only valid UUIDs and bounded paging. |
+
+**Live runs (steps 1b and 2).**
+The trial run and the deep run against the live stack did not run, so they have no duration and no cost.
+Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
+Every tool in the sandbox resolves `*.srdp.localhost` to loopback under glibc (RFC 6761), where Traefik does not listen inside the sandbox.
+Strix offers no way to override that resolution for its proxy and browser, and host networking fails the Caido port.
+The recipe `just demo-host-pentest` uses host networking, so it starts Strix but cannot complete a live run yet.
+No deep budget was derived, because the deep run did not run, so `strix_deep_budget` stays at its default of 25.
+A live path needs a change beyond the scope of this test and is tracked in [issue #618](https://github.com/ceferonl/polder/issues/618).
+
+**Coverage per goal.**
+
+| Goal | Tested live | Result |
+|---|---|---|
+| Traefik and oauth2-proxy entry | No | Blocked, see issue #618 |
+| Zitadel login, self-registration and tokens | No | Blocked, see issue #618 |
+| OEAPI API JWT check, roles and cross-role access | No | Blocked, see issue #618 |
+| Web interfaces behind the login | No | Blocked, see issue #618 |
+
+The white-box scan read code of the OEAPI API and of the Traefik and oauth2-proxy configuration, and filed no finding there.
+A code scan does not replace the live test of these goals.
 
 ## Reporting and Standards
 
-Report a vulnerability through [GitHub's private vulnerability reporting](https://github.com/srdp-hub/srdp/security/advisories/new).
-The [security policy](https://github.com/srdp-hub/srdp/blob/main/SECURITY.md) has the details.
+Report a vulnerability through [GitHub's private vulnerability reporting](https://github.com/ceferonl/polder/security/advisories/new).
+The [security policy](https://github.com/ceferonl/polder/blob/main/SECURITY.md) has the details.
 SRDP does not claim compliance with a standard.
 The controls on this page can support the supply chain part of an assessment under NEN 7510, ISO 27001, NIS2 or the EU Cyber Resilience Act.

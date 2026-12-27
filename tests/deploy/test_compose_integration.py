@@ -19,7 +19,13 @@ BASE_COMPOSE = REPO_ROOT / "deploy" / "docker" / "docker-compose.yml"
 MANAGEMENT_CONFIG = REPO_ROOT / "config" / "gravitee" / "management-api.yml"
 KAFKA_CONNECT = REPO_ROOT / "deploy" / "docker" / "kafka-connect"
 ROUTING_MOUNT = "../../config/traefik/dynamic/gateway.yml:/etc/traefik/dynamic/gateway.yml:ro"
-GRAVITEE_SECRETS = {"GRAVITEE_DB_PASSWORD", "GRAVITEE_ADMIN_PASSWORD", "GRAVITEE_JWT_SECRET", "GRAVITEE_NODE_PASSWORD"}
+GRAVITEE_SECRETS = {
+    "GRAVITEE_DB_PASSWORD",
+    "GRAVITEE_ADMIN_PASSWORD",
+    "GRAVITEE_JWT_SECRET",
+    "GRAVITEE_NODE_PASSWORD",
+    "GRAVITEE_PROPERTIES_ENCRYPTION_SECRET",
+}
 KAFKA_INIT = REPO_ROOT / "deploy" / "docker" / "kafka-init.sh"
 SECRETS_TOML = REPO_ROOT / "deploy" / "secrets.toml"
 SOAP_SECRETS = {"SOAP_SENDER_KEYSTORE_PASSWORD", "SOAP_TRUSTSTORE_PASSWORD", "KAFKA_CAMEL_SOAP_PASSWORD"}
@@ -77,11 +83,14 @@ def test_every_pad_d_image_is_pinned() -> None:
     assert {name: image for name, image in images.items() if not DIGEST.search(image)} == {}
 
 
-def test_gravitee_routers_run_no_middleware() -> None:
+def test_gravitee_routers_run_no_forward_auth() -> None:
     """The gateway validates the JWT itself and the portal is public."""
     routers = gateway_routing()["routers"]
     assert set(routers) == {"gravitee-gateway", "gravitee-portal", "gravitee-portal-api"}
-    assert [name for name, router in routers.items() if "middlewares" in router or "entryPoints" in router] == []
+    assert {name: router["middlewares"] for name, router in routers.items()} == {
+        name: ["no-encoded-slash"] for name in routers
+    }
+    assert [name for name, router in routers.items() if "entryPoints" in router] == []
 
 
 def test_gravitee_hosts_are_gateway_and_portal() -> None:
@@ -130,6 +139,17 @@ def test_management_config_has_admin_only() -> None:
         "gravitee_jwt_secret": "GRAVITEE_JWT_SECRET",
     }
     assert {key: env[key].removeprefix("${").split(":?")[0] for key in expected} == expected
+
+
+def test_gravitee_shares_the_encryption_secret() -> None:
+    """The management API encrypts the API properties and the gateway decrypts them, so both read one required value."""
+    services = integration_services()
+    values = {
+        name: services[name]["environment"].get("gravitee_api_properties_encryption_secret")
+        for name in ("gravitee-management-api", "gravitee-gateway")
+    }
+    expected = "${GRAVITEE_PROPERTIES_ENCRYPTION_SECRET:?set it in deploy/docker/.env}"
+    assert values == dict.fromkeys(values, expected)
 
 
 def test_gateway_trusts_the_mkcert_ca() -> None:
@@ -206,7 +226,7 @@ def test_soap_secrets_come_from_env() -> None:
 
 
 def test_kafka_init_creates_soap_topics() -> None:
-    """Both topics get the retention of the eventing spec and camel-soap may only write."""
+    """Both topics get the retention of #30 and camel-soap may only write."""
     text = KAFKA_INIT.read_text()
     for topic in SOAP_TOPICS:
         assert f"--topic {topic} " in text or f"--topic {topic}\n" in text, topic
@@ -283,7 +303,7 @@ def test_soap_send_rejects_unknown_case(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(JUST is None, reason="needs just")
 def test_soap_send_passes_known_cases() -> None:
-    """The recipe accepts every case of spec section 10 and passes it to the sender."""
+    """The recipe accepts every sender test case and passes it to the sender."""
     cases = [
         "valid",
         "xsd-invalid",

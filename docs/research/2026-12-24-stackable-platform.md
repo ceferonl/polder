@@ -2,6 +2,7 @@
 
 De praktische delen van deze spike draaiden niet, omdat kind op de Beelink geen rootless cluster wil maken.
 Vraag 1 tot en met 3 staan daarom als "faalt op deze host", met de foutmelding van kind en de cgroup-controllers van de user-manager als oorzaak.
+Spike #602 weerlegde die oorzaak op 26 december 2026: kind start op deze host ook zonder `cpuset`, sudo of herstart, met [een omweg voor `docker info`](../reference/openlakeforge.md#vooraf-toegepast).
 De bestanden van de spike staan klaar, en `just spike-stackable-run` herhaalt de praktische delen op een host met volledige cgroup-delegatie.
 Vraag 4 tot en met 7 zijn op papier beantwoord, met de documentatie van Stackable (opgehaald op 24 december 2026) en de notities van #163, #165, #166 en #226.
 Op papier neemt Stackable Kafka en Trino over.
@@ -218,10 +219,10 @@ Bij LDAP en OIDC krijgen alle gebruikers dezelfde rol uit `userRegistrationRole`
 Airflow is een reële terugval als Dagster van licentie verandert, met een Europese partij achter de operator.
 De omweg is groot.
 De pijplijnen van de demo zijn assets van Dagster met de IO-manager voor DuckLake, en die moeten om naar DAG's van Airflow.
-Dat geldt ook voor Kestra in [de keuzelijst](../reference/keuzes-nu-en-later.md).
+Dat geldt ook voor Kestra in [de roadmap](../reference/roadmap.md#volledig-europees).
 De spike toetste niet hoeveel van de code van de assets mee kan.
 Een login via Zitadel kan bij Airflow alleen met Keycloak ertussen of met LDAP, en dat is niet getest.
-De keuzelijst noemt als eerste terugval een fork van Dagster, als die er komt.
+De roadmap noemt als eerste terugval een fork van Dagster, als die er komt.
 
 ## Vraag 5: Zitadel en de secret-operator tegenover External Secrets
 
@@ -429,4 +430,4 @@ Deze punten zijn niet live gemeten.
 
 Zet voor een herhaling `Delegate=yes` voor `user@.service`, zoals [Hostinstelling voor een herhaling](#hostinstelling-voor-een-herhaling) beschrijft, op een moment dat de demo-stack en de lopende runs mogen stoppen.
 Zet `productVersion` van Trino op 483 of 477.
-Draai dan `just spike-stackable-run` en `just spike-stackable-down`, en werk deze notitie en de rijen in de keuzelijst bij met de `RESULT`-regels.
+Draai dan `just spike-stackable-run` en `just spike-stackable-down`, en werk deze notitie en de rijen in de roadmap bij met de `RESULT`-regels.

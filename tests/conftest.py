@@ -1,8 +1,7 @@
 import fcntl
 import os
-import shutil
 import socket
-import subprocess
+import tempfile
 import time
 import uuid
 from collections.abc import Generator, Iterator
@@ -15,6 +14,8 @@ import dagster as dg
 import polars as pl
 import pytest
 from dagster import DagsterInstance, DagsterRun, RepositoryDefinition
+from tests.containers import docker, remove_orphans
+from tests.host_tools import MARKER, HostToolGuard, blocked_message
 
 from srdp.io.ducklake import DuckLakeSettings
 from srdp.io.lake import LakeSettings, get_lake_catalog
@@ -28,9 +29,53 @@ if TYPE_CHECKING:
 
     from srdp.events.model import GoldEventSettings
 
-DOCKER = shutil.which("docker")
 MAX_AUTO_WORKERS = 8
 WAIT_LINE = "Another pytest run with workers is active in this worktree. Waiting for it to finish."
+GUARD = pytest.StashKey[HostToolGuard]()
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Put the wrapper that blocks the tools of the host in front of ``just``."""
+    folder = tempfile.TemporaryDirectory(prefix="srdp-host-tools-")
+    config.add_cleanup(folder.cleanup)
+    guard = HostToolGuard(Path(folder.name))
+    path = os.environ["PATH"]
+    config.add_cleanup(lambda: os.environ.update(PATH=path))
+    os.environ["PATH"] = guard.install(path)
+    config.stash[GUARD] = guard
+
+
+@contextmanager
+def _fail_on_blocked_calls(item: pytest.Item) -> Generator[None]:
+    """Fail the test when one of its recipes called a blocked tool, also when the recipe ignored that."""
+    try:
+        yield
+    finally:
+        if calls := item.config.stash[GUARD].take_blocked():
+            pytest.fail(blocked_message(calls), pytrace=False)
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> Generator[None]:
+    """Allow only the tools of the host that the marker of the test names, and guard the fixtures."""
+    tools = tuple(tool for marker in item.iter_markers(MARKER) for tool in marker.args)
+    item.config.stash[GUARD].allow(tools)
+    with _fail_on_blocked_calls(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Generator[None]:
+    """Guard the test itself."""
+    with _fail_on_blocked_calls(item):
+        return (yield)
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_teardown(item: pytest.Item) -> Generator[None]:
+    """Guard the end of the fixtures."""
+    with _fail_on_blocked_calls(item):
+        return (yield)
 
 
 @pytest.hookimpl(wrapper=True, optionalhook=True)
@@ -53,8 +98,11 @@ def _try_lock(descriptor: int) -> bool:
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Let a run with pytest-xdist workers wait for the active one in the same worktree."""
+    """Remove the containers of killed runs, and let a run with workers wait for the active one in its worktree."""
     config = session.config
+    # The workers of pytest-xdist leave the cleanup to their controller.
+    if not hasattr(config, "workerinput"):
+        remove_orphans()
     # Only the controller of a run with workers has this plugin.
     if not config.pluginmanager.hasplugin("dsession"):
         return
@@ -76,13 +124,6 @@ def _clean_lake_env(monkeypatch, tmp_path):
     for name in list(os.environ):
         if name.startswith(("DUCKLAKE_", "ICEBERG_")):
             monkeypatch.delenv(name)
-
-
-def docker(*args: str) -> subprocess.CompletedProcess[bytes]:
-    """Run the docker CLI with fixed arguments and capture its output."""
-    if DOCKER is None:
-        pytest.skip("needs Docker for a throwaway Postgres")
-    return subprocess.run([DOCKER, *args], capture_output=True, check=False)  # noqa: S603
 
 
 def _free_port() -> int:

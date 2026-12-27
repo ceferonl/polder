@@ -27,7 +27,13 @@ PAD_D_DIR = REPO_ROOT / "deploy" / "opentofu" / "ovhcloud" / "integration"
 ENVS = ("dev", "stage", "prod")
 IP_LITERAL = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?\b")
 KUSTOMIZATION_ORDER = ("infra", "config", "network", "apps")
-KUSTOMIZATION_DEPENDS = {"infra": [], "config": ["infra"], "network": ["config"], "apps": ["network"]}
+KUSTOMIZATION_DEPENDS = {
+    "infra": [],
+    "config": ["infra"],
+    "network": ["config"],
+    "apps": ["network"],
+    "monitoring": ["config"],
+}
 
 
 def hcl_block(text: str, header: str) -> str:
@@ -174,9 +180,10 @@ def test_padd_roots_hold_no_ip_literal(env: str) -> None:
 
 @pytest.mark.parametrize("env", ENVS)
 def test_padd_kustomization_order(env: str) -> None:
-    """infra, config, network, apps in order; only network substitutes, from integration-network."""
+    """Dev adds monitoring after apps; network and monitoring substitute from integration-network."""
     items = kustomization_items(root_text(env, "main.tf"))
-    assert tuple(items) == KUSTOMIZATION_ORDER
+    dev = env == "dev"
+    assert tuple(items) == KUSTOMIZATION_ORDER + (("monitoring",) if dev else ())
     for name, item in items.items():
         depends = re.search(r"depends_on\s*=\s*\[([^\]]*)\]", item)
         assert (re.findall(r'"([^"]+)"', depends.group(1)) if depends else []) == KUSTOMIZATION_DEPENDS[name]
@@ -184,9 +191,10 @@ def test_padd_kustomization_order(env: str) -> None:
             f"deploy/gitops/clusters/ovhcloud/integration-{env}/{name}"
         ]
     substituting = {name: item for name, item in items.items() if "substitute_from" in item}
-    assert list(substituting) == ["network"]
-    assert substituting["network"].count("substitute_from") == 1
-    assert '{ kind = "Secret", name = "integration-network" }' in substituting["network"]
+    assert list(substituting) == ["network", *(["monitoring"] if dev else [])]
+    for item in substituting.values():
+        assert item.count("substitute_from") == 1
+        assert '{ kind = "Secret", name = "integration-network" }' in item
 
 
 @pytest.mark.parametrize("env", ENVS)
@@ -223,7 +231,7 @@ def test_padd_dev_root_tests_pass() -> None:
     assert init.returncode == 0, init.stderr
     result = run_tofu(stack, "test")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert re.search(r"\b5 passed, 0 failed\b", result.stdout), result.stdout
+    assert re.search(r"\b6 passed, 0 failed\b", result.stdout), result.stdout
 
 
 @pytest.mark.parametrize("env", ENVS)
@@ -398,6 +406,9 @@ case "$*" in
   *"exec padd-kafka-slot"*) [ -n "$SLOT_FAIL" ] && exit 1;;
   *"get helmreleases"*) printf 'flux-system helm-controller\\nexternal-secrets eso\\nintegration demo\\n';;
   *"get namespace"*) [ -n "$NS_FAIL" ] && exit 1;;
+  *"get kustomization.kustomize.toolkit.fluxcd.io monitoring"*)
+    [ -n "$MONITORING_FAIL" ] && exit 1
+    [ -n "$MONITORING_KUSTOMIZATION" ] && echo "$MONITORING_KUSTOMIZATION";;
   *"get svc"*)
     n=$(cat "$LOG.polls" 2>/dev/null || echo 0)
     echo $((n + 1)) > "$LOG.polls"
@@ -461,6 +472,28 @@ def test_padd_down_runs_in_order(down_sandbox: Sandbox) -> None:
         "set TF_VAR_integration_api=false in the secrets file or remove the line, then run just padc-apply dev"
         in result.stdout
     )
+
+
+def test_padd_down_suspends_monitoring(down_sandbox: Sandbox) -> None:
+    """With the Kustomization monitoring in the cluster, padd-down suspends it with the other four."""
+    result = down_sandbox.just(
+        "padd-down",
+        "dev",
+        extra_env={"LB_POLLS": "0", "MONITORING_KUSTOMIZATION": "kustomization.kustomize.toolkit.fluxcd.io/monitoring"},
+    )
+    assert result.returncode == 0, result.stderr
+    log = "\n".join(down_sandbox.log)
+    assert "suspend kustomization infra config network apps monitoring -n flux-system" in log
+
+
+def test_padd_down_stops_on_failed_lookup(down_sandbox: Sandbox) -> None:
+    """A failing lookup of the Kustomization monitoring stops padd-down before Flux and the destroy."""
+    result = down_sandbox.just("padd-down", "dev", extra_env={"LB_POLLS": "0", "MONITORING_FAIL": "1"})
+    assert result.returncode != 0
+    log = "\n".join(down_sandbox.log)
+    assert "get kustomization.kustomize.toolkit.fluxcd.io monitoring" in log
+    assert " suspend kustomization " not in log
+    assert "call=destroy" not in log
 
 
 @pytest.mark.parametrize("state", [{}, {"KAFKA_STATE_MISSING": "1"}])

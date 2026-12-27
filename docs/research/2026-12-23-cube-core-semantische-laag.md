@@ -3,7 +3,8 @@
 Gemeten op 2026-12-23 op een Fedora-host met rootless Podman via `DOCKER_HOST`, met een verse installatie van de spike-stack.
 De laatste volledige run begon met `just spike-cube-down` en draaide daarna `just spike-cube-test -k "not memory"` en `just spike-cube-test -k memory`.
 Alle getallen in deze notitie komen uit die run, tenzij een zin iets anders zegt.
-Het ontwerp staat in [de spec](../specs/2026-12-23-issue-155-cube-core-spike-design.md).
+De uitkomsten zijn verwerkt in [Een semantische laag op het lake](../reference/semantische-laag.md).
+Verwijzingen naar `spec §` gaan over het ontwerp van de spike, dat niet meer in de repo staat.
 De code staat in `spikes/cube-core/`, de test in `tests/spikes/test_cube_core.py`.
 
 ## Samenvatting en advies
@@ -35,8 +36,8 @@ Alleen een vergelijking zoals die in deze spike houdt beide definities gelijk.
 Voor een platform in productie gelden nog drie voorwaarden.
 Het platform heeft een eigen Cube-image op `dhi.io` nodig (vraag 4).
 Power BI is niet getest, en de DAX API voor Power BI zit alleen in het Enterprise-plan (vraag 2 en 3).
-Cube scoort 10 / 80 / 75 op Europese soevereiniteit ([keuzes](../reference/keuzes-nu-en-later.md#later-volledig-europees)), en de maintainer weegt dat los van deze technische uitkomst.
-Vraagt HHs metingen over historie, dan past Cube op de ODS niet, en zijn views in DuckDB op platinum het alternatief dat de keuzelijst al noemt.
+Cube scoort 10 / 80 / 75 op Europese soevereiniteit ([roadmap](../reference/roadmap.md#volledig-europees)), en de maintainer weegt dat los van deze technische uitkomst.
+Vraagt HHs metingen over historie, dan past Cube op de ODS niet, en zijn views in DuckDB op platinum het alternatief dat de roadmap al noemt.
 
 ## Versies
 

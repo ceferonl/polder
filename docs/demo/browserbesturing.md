@@ -4,7 +4,7 @@ Een interactieve Claude Code-sessie bedient Chrome via de extensie Claude in Chr
 Deze pagina beschrijft hoe een sessie de koppeling controleert en wie welke browserstap doet.
 
 De koppeling is op 2026-12-22 getest op de Mac van de maintainer.
-Op de Beelink is de koppeling niet getest.
+Op de demo-host is de koppeling niet getest.
 Controller-runs hebben geen browserbesturing, omdat ze zonder display in de devcontainer draaien.
 
 ## Koppeling maken

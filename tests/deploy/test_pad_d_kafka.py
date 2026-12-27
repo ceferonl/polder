@@ -190,7 +190,7 @@ PRICE = "609,26"
 SLOT_SQL = "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = 'hr_cdc'"
 HR_DEPLOYMENT = "srdp-dagster-user-deployments-hr"
 INTEGRATION_SECRETS = "kafka-cdc-connect kafka-uc3 kafka-camel-soap kafka-verify"
-DATA_SECRETS = "kafka-cdc-reader kafka-publisher kafka-lineage"
+DATA_SECRETS = "kafka-cdc-reader kafka-publisher kafka-lineage kafka-subscriber"
 KAFKA_RESOURCE = "ovh_cloud_project_database.kafka"
 CREATED = "2026-12-24T20:00:00Z"
 CREATED_MS = 1798142400000
@@ -224,11 +224,11 @@ case "$*" in
   *"get externalsecrets"*)
     count "refresh-$cluster"
     [ -n "$STALE_SECRETS" ] && n=0
-    for name in kafka-cdc-connect kafka-uc3 kafka-camel-soap kafka-verify kafka-cdc-reader kafka-publisher kafka-lineage; do
+    for name in kafka-cdc-connect kafka-uc3 kafka-camel-soap kafka-verify kafka-cdc-reader kafka-publisher kafka-lineage kafka-subscriber; do
       case " $* " in *" $name "*) echo "$name=2026-12-24T20:00:0${n}Z";; esac
     done;;
   *"get secrets -o name"*)
-    for name in kafka-cdc-connect kafka-uc3 kafka-camel-soap kafka-verify kafka-cdc-reader kafka-publisher kafka-lineage; do
+    for name in kafka-cdc-connect kafka-uc3 kafka-camel-soap kafka-verify kafka-cdc-reader kafka-publisher kafka-lineage kafka-subscriber; do
       [ "$name" = "$MISSING_SECRET" ] || echo "secret/$name"
     done;;
   *"get secret kafka-verify"*) printf '%s' "$VERIFY_REPLY";;
@@ -355,7 +355,7 @@ def reconcile_call(sandbox: Sandbox) -> str:
 
 
 def test_kafka_up_runs_in_order(chain_sandbox: Sandbox) -> None:
-    """The recipe runs its steps in the order of the design, and gives each cluster only its own names."""
+    """The recipe runs its steps in the order of #105, and gives each cluster only its own names."""
     result = run_chain(chain_sandbox, "padd-kafka-up", "dev", "--yes", "--issue", "105", HEALTH_POLLS="2")
     assert result.returncode == 0, result.stderr
     assert_in_order(
@@ -450,6 +450,7 @@ def test_kafka_up_stops_on_port_mismatch(chain_sandbox: Sandbox, port: str) -> N
         ({"KUBECTL_FAIL": "get secrets"}, "stub kubectl failure", "flux "),
         ({"MISSING_SECRET": "kafka-uc3"}, "kafka-uc3 is not synced", "flux "),
         ({"MISSING_SECRET": "kafka-lineage"}, "kafka-lineage is not synced", "flux "),
+        ({"MISSING_SECRET": "kafka-subscriber"}, "kafka-subscriber is not synced", "flux "),
         ({"STALE_SECRETS": "1"}, "kafka-cdc-connect is not synced", "flux "),
         ({"KUBECTL_FAIL": "apply -f -"}, "stub kubectl failure", "flux "),
         ({"FLUX_FAIL": "1"}, "stub flux failure", "health.sh"),

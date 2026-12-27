@@ -25,6 +25,7 @@ from srdp.io.lake import (
     KnownFileError,
     LakeCatalog,
     LakeFormat,
+    LakeLocations,
     LakeLockedError,
     TableVersion,
     dlt_s3_access,
@@ -376,6 +377,11 @@ class DuckLakeCatalog(LakeCatalog):
         """The maintenance methods work on DuckLake."""
         return True
 
+    @property
+    def locations(self) -> LakeLocations:
+        """The root of the data files."""
+        return LakeLocations(directories=[self._storage.get_base_path()])
+
     def attach(self, conn: duckdb.DuckDBPyConnection, *, writer: bool) -> None:
         """Configure storage and attach the catalog. A writer also applies the tuning options.
 
@@ -506,7 +512,8 @@ class DuckLakeCatalog(LakeCatalog):
 
         Raises:
             LakeLockedError: If the lock is still held after ``timeout``.
-            psycopg2.OperationalError: If the catalog database cannot be reached.
+            psycopg2.OperationalError: If the catalog database cannot be reached,
+                or the session of the lock is lost when the block ends without error.
         """
         settings = self._settings
         connection = psycopg2.connect(
@@ -530,6 +537,8 @@ class DuckLakeCatalog(LakeCatalog):
                     msg = f"the file lock of catalog {settings.pg_db} is still held after {timeout}"
                     raise LakeLockedError(msg) from err
             yield
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
         finally:
             connection.close()
 

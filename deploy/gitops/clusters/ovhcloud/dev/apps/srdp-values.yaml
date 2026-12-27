@@ -4,7 +4,7 @@ metadata:
   name: srdp
   namespace: srdp
 spec:
-  version: "0.1.0-rc.9"
+  version: "0.1.0-rc.14"
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -21,6 +21,8 @@ spec:
     ducklakeStorage:
       s3:
         prefix: dev
+    duckdbUi:
+      enabled: false
     # The Zitadel and oauth2-proxy subcharts cannot template global.domain.
     zitadel:
       zitadel:

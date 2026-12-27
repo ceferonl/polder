@@ -34,7 +34,8 @@ One environment can have two leaves, one for each cluster.
 The leaf `<env>` is the data cluster of pad C.
 The leaf `integration-<env>` is the integration cluster of pad D.
 The leaf of pad D has four folders, `infra`, `config`, `network` and `apps`, and the Kustomizations depend on each other in the order `infra`, `config`, `network`, `apps`.
-Only `network` has `postBuild.substituteFrom`, so a `${...}` in a HelmRelease under `apps` stays as it is.
+The leaf `integration-dev` has a fifth folder, `monitoring`, whose Kustomization depends on `config`.
+Only `network` has `postBuild.substituteFrom`, and in dev also `monitoring`, so a `${...}` in a HelmRelease under `apps` stays as it is.
 In dev, `network` also opens the Kafka port and the traffic inside the namespace `integration`.
 The Kafka port comes from the key `kafka-port` of `integration/network`, which `just padd-apply dev` writes.
 
@@ -44,10 +45,9 @@ Two folders hold the monitoring of dev, and both use `monitoring/base`.
   It turns on the monitoring of the SRDP chart and adds the secrets, the write route, the NetworkPolicies and the agent of dev.
 - `clusters/ovhcloud/integration-dev/monitoring` is a fifth folder in the leaf of the integration cluster.
   It holds the agent that writes the metrics of that cluster to dev.
-  It needs a Flux Kustomization of its own with `postBuild.substituteFrom`, for the variable `OPS_LB_IP`.
+  The Flux Kustomization `monitoring` applies the folder with `postBuild.substituteFrom`, for the variable `OPS_LB_IP`.
 
-No Flux Kustomization applies these folders yet, so no cluster runs them.
-The rollout waits for #356 and #105.
+The leaf of dev lists the component.
 The section "Pad C: monitoring on dev" in `docs/06-deployment.md` gives the steps.
 
 The Flux path of a cluster is `deploy/gitops/clusters/<cloud>/<env>`.
@@ -78,7 +78,7 @@ The HelmChart `srdp` reads the OCI chart `oci://ghcr.io/ceferonl/charts`, merges
 The HelmRelease `srdp` installs that HelmChart through `chartRef`.
 A chart template in the HelmRelease cannot check the signer, because helm-controller does not copy `matchOIDCIdentity` into its HelmChart.
 The HelmRelease sets twelve chart values with `valuesFrom` from seven keys of the Secret `srdp-chart-values`.
-`srdp/ovhcloud` adds the ExternalSecrets for namespace `srdp` and two external-dns releases.
+`srdp/ovhcloud` adds the ExternalSecrets for namespace `srdp`, two external-dns releases and the ConfigMap `kafka-access-check`.
 Each leaf `clusters/ovhcloud/<env>/apps` references both and patches the chart version, the domain and the external-dns owner ids.
 Pad B (`demo`) still installs SRDP with the `just prod-*` recipes.
 
@@ -102,13 +102,28 @@ The leaf folder `clusters/ovhcloud/integration-dev/apps` has these files.
 
 | File | Content |
 |:---|:---|
-| `kustomization.yaml` | The reference to `integration/base`, the ExternalSecrets and the patch |
+| `kustomization.yaml` | The references to `integration/base` and `integration/gateway-edge`, the ExternalSecrets and the patches |
 | `integration-values.yaml` | The patch with the chart version, the domain, the URLs of Gravitee and the parts that only dev runs |
 | `externalsecret-db.yaml` | `integration-db` with the Postgres address, its CA and the passwords of the database roles |
 | `externalsecret-kafka.yaml` | `kafka-cdc-connect`, `kafka-uc3`, `kafka-camel-soap` and `kafka-verify`, each with a client certificate |
-| `externalsecret-gravitee.yaml` | `integration-gravitee` with the admin password, the JWT secret and the node password |
+| `externalsecret-gravitee.yaml` | `integration-gravitee` with the admin password, the JWT secret, the node password and the encryption secret for API properties |
 | `externalsecret-uc3.yaml` | `integration-uc3` with the Zitadel client and the SFTP keys of UC3 |
 | `externalsecret-soap.yaml` | `integration-soap` with the keystores of the SOAP integration and their passwords |
+| `externalsecret-gateway-edge.yaml` | `gateway-edge-tls` with the server certificate of the edge proxy and the CA of its callers |
+| `gateway-edge-values.yaml` | The patch with the domain of dev for the edge proxy |
+| `gravitee-public-urls.yaml` | The patch with the public addresses of dev for Gravitee |
+
+### The edge proxy
+
+`integration/gateway-edge` installs a small Traefik in the namespace `gateway-edge`.
+It listens on NodePort 30445 of each node and accepts only a client certificate of its own CA.
+It routes to the gateway, the portal and the path `/portal/`, and reads these routes from a file.
+Only the leaf `integration-dev` uses it.
+
+The other side is the component `clusters/ovhcloud/dev/apps/integration-gateway` in the leaf `dev`.
+It adds two ExternalSecrets with the node addresses and the client certificate.
+It also patches HelmRelease `srdp`, so the public Traefik forwards both public hosts to the edge.
+[The runbook](../../docs/06-deployment.md#public-entry-of-the-gateway-on-dev) describes how to operate this entry.
 
 ### Kafka is off by default
 

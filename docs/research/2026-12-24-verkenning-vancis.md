@@ -102,14 +102,14 @@ Welke datacenters daarachter staan, is niet nagegaan.
 
 [EU Sovereignty Score](https://eusovereigntyscore.eu/nl) heeft geen pagina voor Vancis, want `eusovereigntyscore.eu/nl/vendors/vancis` geeft 404.
 De nieuwe eigenaar [Leaseweb](https://eusovereigntyscore.eu/nl/vendors/leaseweb) scoort 59 van 100, laatst gecontroleerd op 9 oktober 2026.
-In de termen van de tabel ["Later: volledig Europees"](../reference/keuzes-nu-en-later.md#later-volledig-europees) is dat J 100, L 40 en B 45.
+In de termen van de tabel ["Volledig Europees"](../reference/roadmap.md#volledig-europees) is dat J 100, L 40 en B 45.
 Leaseweb past dus niet, want de grens is J 100 en L en B elk minstens 80.
 OVHcloud staat in dezelfde tabel op 100 / 60 / 55, dus Leaseweb scoort lager op lock-in en op broncode en runtime.
 
 Onze eigen afleiding is dat de score van Leaseweb ook voor Vancis een redelijke maat is.
 J is 100, want beide bedrijven zijn Nederlands.
 Bij Vancis zou B naar verwachting niet hoger uitvallen, omdat de cloud op VMware draait, en dat is gesloten software van een Amerikaanse eigenaar.
-De rij voor Vancis in `docs/reference/keuzes-nu-en-later.md` volgt met de vergelijking van #351.
+De vergelijking van #351 voor Vancis volgt in `docs/reference/roadmap.md`.
 
 ## Onderdelen
 
@@ -182,7 +182,7 @@ Een koppeling binnen het cluster verandert niet, en staat er alleen in als de te
 Vancis publiceert geen objectopslag met een S3-API.
 Er zijn twee opties.
 
-- Garage in het eigen cluster, met `garage.enabled`. Dat is de terugvaloptie van de andere verkenningen, en hier de enige optie bij Vancis zelf. De instelling beheert dan de opslag en de back-up zelf (`docs/reference/keuzes-nu-en-later.md`, rij "Opslag" van "Later: volledig Europees").
+- Garage in het eigen cluster, met `garage.enabled`. Dat is de terugvaloptie van de andere verkenningen, en hier de enige optie bij Vancis zelf. De instelling beheert dan de opslag en de back-up zelf (`docs/reference/roadmap.md#volledig-europees`).
 - Object Storage van Leaseweb in `nl-01`, op `https://nl.object-storage.io` ([developer](https://developer.leaseweb.com/aws/)).
 
 Over Object Storage van Leaseweb zegt de documentatie het volgende.

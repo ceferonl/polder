@@ -3,13 +3,17 @@
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tarfile
+import time
 import tomllib
 from copy import deepcopy
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,12 +23,15 @@ from tests.deploy.chart_schemas import (
     SCHEMA_COPIES,
     SCHEMA_COPIES_DIR,
     external_schemas,
+    helm_template,
     offline_chart,
     offline_env,
     unpack_chart,
 )
+from tests.deploy.hub_env import hub_active
 from tests.deploy.test_compose_monitoring import ALLOY_CONFIG, redact_expressions
 
+from srdp.hub.config import HubSettings
 from srdp.resources.k8s import BASE_RUN_K8S_CONFIG
 from srdp.setup.bootstrap import DATABASE_WAIT_SECONDS, DatabaseTarget
 from srdp.setup.garage import GARAGE_WAIT_SECONDS
@@ -49,6 +56,7 @@ PADC_SCALARS = (
     "global.domain=dev.hhs.example.test",
 )
 CHART_VALUES_NAME = "srdp-chart-values"
+NO_SLASH = "srdp-no-encoded-slash@kubernetescrd"
 ICEBERG_FILES = ("values.yaml", "values-platform.yaml", "values-hr.yaml", "values-iceberg.yaml")
 ICEBERG_VALUES = (
     "lakekeeper.projectId=405432919381773573",
@@ -82,7 +90,7 @@ def render(
 
     The Dagster schema refers to definitions on the internet, so only schema_error checks schemas, on a chart that uses the copy in the repo.
     """
-    args = ["helm", "template", "srdp", str(chart), "--namespace", "srdp", "--skip-schema-validation"]
+    args = ["srdp", str(chart), "--namespace", "srdp", "--skip-schema-validation"]
     for values_file in values_files:
         args += ["-f", str(chart / values_file)]
     for set_value in set_values:
@@ -90,9 +98,7 @@ def render(
     for json_value in set_json:
         args += ["--set-json", json_value]
     args += extra_args
-    # Fixed argv, no shell: every argument comes from this test module.
-    result = subprocess.run(args, capture_output=True, text=True, check=True)  # noqa: S603
-    return [doc for doc in yaml.safe_load_all(result.stdout) if doc]
+    return [doc for doc in yaml.safe_load_all(helm_template(*args)) if doc]
 
 
 def find(manifests: list[Manifest], kind: str, name: str) -> Manifest:
@@ -320,6 +326,12 @@ def test_api_reads_read_write_dagster(local: list[Manifest]) -> None:
     assert env["DAGSTER_GRAPHQL_URL"]["value"] == "http://srdp-dagster-webserver.srdp.svc.cluster.local:80/graphql"
 
 
+def test_api_gets_the_domain() -> None:
+    """The API gets the domain of its own environment, for the example on its token page."""
+    manifests = render("values.yaml", "values-local.yaml", set_values=("global.domain=dev.example.test",))
+    assert pod_env(manifests, "Deployment", "api")["SRDP_DOMAIN"]["value"] == "dev.example.test"
+
+
 def test_padc_api_reads_read_only_dagster() -> None:
     """The pad C layer points the API at the read-only webserver."""
     manifests = render(*PADC_FILES, set_values=PADC_SCALARS)
@@ -449,7 +461,6 @@ def test_the_justfile_registry_moves_every_srdp_image() -> None:
     platform = {i for i in manifest_images(manifests) if i.startswith(f"{PLATFORM_REGISTRY}/")}
     assert {i.rsplit("/", 1)[1].split(":")[0] for i in platform} >= {
         "duckdb-ui",
-        "hub",
         "dagster-webserver",
     }
     for name in ("marimo", "api", "streamlit", "srdp-setup"):
@@ -973,6 +984,50 @@ def test_monitoring_remote_write_is_opt_in(*, enabled: bool) -> None:
     assert ("--web.enable-remote-write-receiver" in container["args"]) is enabled
 
 
+ALERT_GROUPS = [
+    {
+        "name": "example",
+        "rules": [{"alert": "Example", "expr": "up == 0", "annotations": {"summary": "{{ $labels.cn }} is down"}}],
+    }
+]
+
+
+def render_alerts(groups: list[Manifest]) -> list[Manifest]:
+    """Render the local chart with monitoring on and these Prometheus rule groups."""
+    values_files, set_values = RENDERS["local-monitoring"]
+    set_json = (f"monitoring.prometheus.alertGroups={json.dumps(groups)}",)
+    return render(*values_files, set_values=set_values, set_json=set_json)
+
+
+def test_monitoring_has_no_alerts_by_default(local_monitoring: list[Manifest]) -> None:
+    """Without alertGroups Prometheus reads no rule file and its pod has no checksum."""
+    data = find(local_monitoring, "ConfigMap", "monitoring-prometheus-config")["data"]
+    assert "rule_files" not in yaml.safe_load(data["prometheus.yml"])
+    assert "alerts.yml" not in data
+    template = find(local_monitoring, "Deployment", "monitoring-prometheus")["spec"]["template"]
+    assert "checksum/alerts" not in template["metadata"].get("annotations", {})
+
+
+def test_monitoring_renders_alert_groups() -> None:
+    """The rule groups reach Prometheus as they are, also the alert templates."""
+    manifests = render_alerts(ALERT_GROUPS)
+    data = find(manifests, "ConfigMap", "monitoring-prometheus-config")["data"]
+    assert yaml.safe_load(data["prometheus.yml"])["rule_files"] == ["/etc/prometheus/alerts.yml"]
+    assert yaml.safe_load(data["alerts.yml"]) == {"groups": ALERT_GROUPS}
+
+
+def test_monitoring_restarts_on_a_new_rule() -> None:
+    """The checksum on the Prometheus pod changes with the rules."""
+    changed = [{**ALERT_GROUPS[0], "name": "changed"}]
+    first, second = (
+        find(render_alerts(groups), "Deployment", "monitoring-prometheus")["spec"]["template"]["metadata"][
+            "annotations"
+        ]["checksum/alerts"]
+        for groups in (ALERT_GROUPS, changed)
+    )
+    assert first != second
+
+
 def test_monitoring_ships_compose_dashboards(local_monitoring: list[Manifest]) -> None:
     """Grafana gets every Compose dashboard with equal content, plus the logs per pod."""
     data = find(local_monitoring, "ConfigMap", "monitoring-grafana-dashboards")["data"]
@@ -1107,12 +1162,29 @@ def test_monitoring_memory_equals_compose(padc_exporter: list[Manifest], name: s
     assert container["resources"]["limits"]["memory"] == f"{limit.removesuffix('m')}Mi"
 
 
+def test_postgres_exporter_uses_pg_monitor(padc_exporter: list[Manifest]) -> None:
+    """By default setup grants pg_monitor and the exporter runs every default collector."""
+    assert setup_table(padc_exporter)["monitoring_pg_monitor"] is True
+    spec = find(padc_exporter, "Deployment", "monitoring-postgres-exporter")["spec"]["template"]["spec"]
+    assert "args" not in spec["containers"][0]
+
+
+def test_postgres_exporter_without_pg_monitor() -> None:
+    """Without pg_monitor setup skips the grant and the exporter skips the collectors that need it."""
+    manifests = render(*PADC_FILES, set_values=(*PADC_EXPORTER, "monitoring.postgresExporter.pgMonitor=false"))
+    assert setup_table(manifests)["monitoring_role"] == "monitoring"
+    assert setup_table(manifests)["monitoring_pg_monitor"] is False
+    spec = find(manifests, "Deployment", "monitoring-postgres-exporter")["spec"]["template"]["spec"]
+    assert spec["containers"][0]["args"] == ["--no-collector.database", "--no-collector.wal"]
+
+
 def test_postgres_exporter_off_by_default() -> None:
     """Without the exporter the chart adds no role, no job and no workload."""
     manifests = render(*PADC_FILES, set_values=PADC_MONITORING)
     assert "monitoring-postgres-exporter" not in {m["metadata"]["name"] for m in manifests}
     assert "postgres" not in {job["job_name"] for job in scrape_targets(manifests).values()}
     assert "monitoring_role" not in setup_table(manifests)
+    assert "monitoring_pg_monitor" not in setup_table(manifests)
 
 
 def test_postgres_exporter_needs_external_db() -> None:
@@ -1125,7 +1197,7 @@ def test_postgres_exporter_needs_external_db() -> None:
 def test_monitoring_grafana_behind_login(local_monitoring: list[Manifest]) -> None:
     ingress = find(local_monitoring, "Ingress", "monitoring-grafana-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert middlewares == "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"
     [rule] = ingress["spec"]["rules"]
     assert rule["host"] == "srdp.localhost"
     [path] = rule["http"]["paths"]
@@ -1842,7 +1914,10 @@ def test_identity_headers_match_compose(local: list[Manifest], compose: str, cha
 
 
 def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
-    """The user's access token reaches the API and no other app, on both targets."""
+    """The user's access token reaches the API and no other app, on both targets.
+
+    A route with a role check takes the token and removes it before the app.
+    """
     header = "X-Auth-Request-Access-Token"
     routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
     with_token = {
@@ -1850,13 +1925,17 @@ def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
         for name, m in routes["middlewares"].items()
         if header in m.get("forwardAuth", {}).get("authResponseHeaders", [])
     }
-    compose = {name for name, r in routes["routers"].items() if with_token & set(r.get("middlewares", []))}
+    compose = {
+        name
+        for name, r in routes["routers"].items()
+        if with_token & set(r.get("middlewares", [])) and r["middlewares"][-1] != "strip-access-token"
+    }
     chart = {
         m["metadata"]["name"]
         for m in local
         if m["kind"] == "Ingress"
-        and "oauth-auth-token@"
-        in m["metadata"].get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
+        and "oauth-auth-token@" in (chain := m["metadata"].get("annotations", {}).get(MIDDLEWARES, ""))
+        and not chain.endswith("srdp-strip-access-token@kubernetescrd")
     }
     assert compose == {"api"}
     assert chart == {"api-ingress"}
@@ -1872,7 +1951,7 @@ def test_gated_hosts_match_compose(local: list[Manifest]) -> None:
 
 
 PROJECT_REGISTRY = tomllib.loads((REPO_ROOT / "srdp.toml").read_text())["deploy"]["project_registry"]
-OWN_REGISTRY_IMAGES = {"srdp-oeapi-api", "hr", "srdp-hr-dashboard", "srdp-platform-setup"}
+OWN_REGISTRY_IMAGES = {"srdp-oeapi-api", "hr", "srdp-hr-dashboard", "srdp-platform-setup", "platform-hub"}
 
 
 def chart_version() -> str:
@@ -1893,11 +1972,12 @@ def test_project_images_come_from_project_registry() -> None:
         f"{PROJECT_REGISTRY}/srdp-platform-setup:{chart_version()}",
         f"{PROJECT_REGISTRY}/hr:{chart_version()}",
         f"{PROJECT_REGISTRY}/hr:dev",
+        f"{PROJECT_REGISTRY}/platform-hub:{chart_version()}",
     }
     others = [i for i in images if image_name(i) not in OWN_REGISTRY_IMAGES]
     assert not [i for i in others if i.startswith(f"{PROJECT_REGISTRY}/")]
     srdp = {image_name(i) for i in others if i.startswith(f"{PLATFORM_REGISTRY}/")}
-    assert srdp >= {"dagster-webserver", "duckdb-ui", "hub", "cbs-example", "marimo"}
+    assert srdp >= {"dagster-webserver", "duckdb-ui", "cbs-example", "marimo"}
 
 
 def setup_image(*values_files: str, set_values: tuple[str, ...] = ()) -> str:
@@ -1930,6 +2010,13 @@ def test_kind_builds_and_loads_the_setup_image() -> None:
     assert "{{project_registry}}/srdp-platform-setup:dev" in recipe.split("kind load docker-image", 1)[1]
 
 
+def test_kind_builds_and_loads_the_hub_image() -> None:
+    """Kind never pulls, so the image of the start page is built and loaded."""
+    recipe = (REPO_ROOT / "Justfile").read_text().split("\nkind-load-images:", 1)[1].split("\n\n", 1)[0]
+    assert "docker build -t {{project_registry}}/platform-hub:dev -f services/hub/Dockerfile ." in recipe
+    assert "{{project_registry}}/platform-hub:dev" in recipe.split("kind load docker-image", 1)[1]
+
+
 def test_project_registry_matches_srdp_toml() -> None:
     """The chart default global.projectRegistry equals srdp.toml [deploy] project_registry."""
     values = yaml.safe_load((CHART_DIR / "values.yaml").read_text())
@@ -1946,6 +2033,7 @@ def test_project_image_follows_global_image_tag() -> None:
         f"{PROJECT_REGISTRY}/srdp-hr-dashboard:dev",
         f"{PROJECT_REGISTRY}/srdp-platform-setup:dev",
         f"{PROJECT_REGISTRY}/hr:dev",
+        f"{PROJECT_REGISTRY}/platform-hub:dev",
     }
 
 
@@ -1964,7 +2052,7 @@ def test_platform_overlay_keeps_pull_policy(deployment: str, values_files: tuple
 
 
 def test_streamlit_is_the_hr_report() -> None:
-    """values-hr.yaml runs srdp-hr-dashboard with the reader key and behind the login."""
+    """values-hr.yaml runs srdp-hr-dashboard with the reader key and behind the role hr-reader."""
     manifests = render(
         "values.yaml", "values-local.yaml", "values-platform.yaml", "values-hr.yaml", "values-local-s3.yaml"
     )
@@ -1977,7 +2065,7 @@ def test_streamlit_is_the_hr_report() -> None:
     assert env["DUCKLAKE_PG_USER"]["value"] == "ducklake_reader"
     ingress = find(manifests, "Ingress", "streamlit-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert "srdp-oauth-auth@kubernetescrd" in [name.strip() for name in middlewares.split(",")]
+    assert "srdp-require-hr-reader@kubernetescrd" in [name.strip() for name in middlewares.split(",")]
 
 
 def test_image_cannot_be_platform_and_project() -> None:
@@ -2015,8 +2103,9 @@ def test_packaged_chart_pins_platform_version(tmp_path: Path) -> None:
         f"{PROJECT_REGISTRY}/srdp-hr-dashboard:0.1.0-rc.1",
         f"{PROJECT_REGISTRY}/srdp-platform-setup:0.1.0-rc.1",
         f"{PROJECT_REGISTRY}/hr:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/platform-hub:0.1.0-rc.1",
     }
-    assert f"{PLATFORM_REGISTRY}/hub:{chart_app_version()}" in images
+    assert f"{PLATFORM_REGISTRY}/duckdb-ui:{chart_app_version()}" in images
 
 
 PLATFORM = ("values.yaml", "values-platform.yaml", "values-hr.yaml")
@@ -2046,7 +2135,7 @@ def test_platform_layer_alone_has_no_hr() -> None:
     """values-platform.yaml turns on the OEAPI without a database, code location, job or dashboard of HR."""
     manifests = render("values.yaml", "values-platform.yaml")
     images = {image_name(i) for i in manifest_images(manifests)}
-    assert images & OWN_REGISTRY_IMAGES == {"srdp-oeapi-api", "srdp-platform-setup"}
+    assert images & OWN_REGISTRY_IMAGES == {"srdp-oeapi-api", "srdp-platform-setup", "platform-hub"}
     assert "OEAPI_ISSUER" in pod_env(manifests, "Deployment", "api")
     assert not {m["metadata"]["name"] for m in manifests} & {"hr-source-seed", "srdp-dagster-user-deployments-hr"}
 
@@ -2244,11 +2333,17 @@ def test_ovhcloud_platform_overlay_has_release_tag() -> None:
     assert text.count("# platform-release-tag") == 1
 
 
-def test_oeapi_env_is_off_by_default(local: list[Manifest]) -> None:
-    """Without the platform layer the API has no OEAPI or ODS settings."""
-    container = find(local, "Deployment", "api")["spec"]["template"]["spec"]["containers"][0]
-    names = {e["name"] for e in container["env"]}
-    assert not {n for n in names if n.startswith(("OEAPI_", "ODS_PG_"))}
+def test_role_check_works_without_oeapi() -> None:
+    """Without the platform layer the API checks roles, has no ODS settings, and starts before the project ID exists."""
+    spec = find(render("values.yaml"), "Deployment", "api")["spec"]["template"]["spec"]
+    env = {e["name"]: e for e in spec["containers"][0]["env"]}
+    assert env["OEAPI_ISSUER"]["value"] == "https://auth.srdp.localhost"
+    assert env["OEAPI_PROJECT_ID"]["valueFrom"]["configMapKeyRef"] == {
+        "name": "srdp-oeapi",
+        "key": "project-id",
+        "optional": True,
+    }
+    assert not {n for n in env if n.startswith("ODS_PG_")}
 
 
 def test_oeapi_env_with_platform_layer() -> None:
@@ -2265,9 +2360,10 @@ def test_oeapi_env_with_platform_layer() -> None:
     assert "hostAliases" not in spec
 
 
-def test_oeapi_kind_trusts_local_issuer() -> None:
-    """On kind the API gets the mkcert CA and reaches auth.<domain> through Traefik."""
-    spec = find(render(*LOCAL_PLATFORM), "Deployment", "api")["spec"]["template"]["spec"]
+@pytest.mark.parametrize("files", [("values.yaml", "values-local.yaml"), LOCAL_PLATFORM])
+def test_oeapi_kind_trusts_local_issuer(files: tuple[str, ...]) -> None:
+    """On kind the API gets the mkcert CA and reaches auth.<domain> through Traefik, also without the OEAPI."""
+    spec = find(render(*files), "Deployment", "api")["spec"]["template"]["spec"]
     env = {e["name"]: e for e in spec["containers"][0]["env"]}
     assert env["OEAPI_CA_BUNDLE"]["value"] == "/etc/oeapi-ca/ca.pem"
     assert {"name": "oeapi-ca", "configMap": {"name": "srdp-oeapi-ca"}} in spec["volumes"]
@@ -2277,6 +2373,77 @@ def test_oeapi_kind_trusts_local_issuer() -> None:
 
 
 MIDDLEWARES = "traefik.ingress.kubernetes.io/router.middlewares"
+
+
+ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
+LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
+
+
+@pytest.mark.parametrize(
+    ("ingress", "chain"),
+    [
+        ("dagster-ingress", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
+        ("dagster-graphql-ingress", ADMIN_CHAIN),
+        ("duckdb-ui-ingress", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
+        ("duckdb-ui-internal-ingress", ADMIN_CHAIN),
+    ],
+)
+def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chain: str) -> None:
+    """Dagster and the SQL console ask for platform-admin after the login."""
+    assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain}"
+
+
+@pytest.mark.parametrize(
+    ("role", "chain"),
+    [
+        ("", "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
+        ("hr-reader", f"{LOGIN_ERRORS},{ADMIN_CHAIN.replace('platform-admin', 'hr-reader')}"),
+        ("platform-admin", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
+    ],
+)
+def test_dashboard_role_is_a_setting(role: str, chain: str) -> None:
+    """streamlit.requiredRole adds the role check to the dashboard."""
+    manifests = render("values.yaml", set_values=(f"streamlit.requiredRole={role}",))
+    assert find(manifests, "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES] == (
+        f"{NO_SLASH},{chain}"
+    )
+
+
+def test_unknown_dashboard_role_fails() -> None:
+    """A typo in the role stops the render, because no middleware exists for it."""
+    error = render_error("values.yaml", set_values=("streamlit.requiredRole=hr-raeder",))
+    assert "streamlit.requiredRole" in error
+
+
+def test_hr_layer_gates_the_dashboard() -> None:
+    """The layer that brings the HR dashboard also asks for hr-reader."""
+    chain = find(render(*PLATFORM), "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES]
+    assert "srdp-require-hr-reader@kubernetescrd" in chain
+
+
+@pytest.mark.parametrize("name", ["require-platform-admin", "require-hr-reader"])
+def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
+    """Both targets ask the API for the same roles with the same headers."""
+    dynamic = REPO_ROOT / "config" / "traefik" / "dynamic"
+    gates = {
+        **yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"],
+        **yaml.safe_load((dynamic / "hr-dashboard.yml").read_text())["http"]["middlewares"],
+    }
+    compose = gates[name]["forwardAuth"]
+    chart = find(local, "Middleware", name)["spec"]["forwardAuth"]
+    assert chart["address"] == compose["address"].replace("http://api:8000/", "http://api.srdp.svc.cluster.local:80/")
+    assert chart["authRequestHeaders"] == compose["authRequestHeaders"]
+
+
+def test_login_errors_and_strip_match_compose(local: list[Manifest]) -> None:
+    """A 403 keeps its page and the token is removed, on both targets."""
+    routes = yaml.safe_load((REPO_ROOT / "config" / "traefik" / "dynamic" / "srdp.yml").read_text())["http"]
+    errors = find(local, "Middleware", "oauth-login-errors")["spec"]["errors"]
+    compose = routes["middlewares"]["zitadel-login-errors"]["errors"]
+    for key in ("status", "statusRewrites", "query"):
+        assert errors[key] == compose[key]
+    strip = find(local, "Middleware", "strip-access-token")["spec"]
+    assert strip == routes["middlewares"]["strip-access-token"]
 
 
 def routes_without_login(manifests: list[Manifest]) -> set[tuple[str, str, str]]:
@@ -2315,7 +2482,7 @@ def test_other_api_paths_keep_login() -> None:
     assert ingress["spec"]["ingressClassName"] == "srdp-traefik"
     assert [p["path"] for p in ingress["spec"]["rules"][0]["http"]["paths"]] == ["/"]
     middlewares = ingress["metadata"]["annotations"][MIDDLEWARES]
-    assert middlewares == "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd"
 
 
 def test_oeapi_route_serves_tls() -> None:
@@ -2323,7 +2490,7 @@ def test_oeapi_route_serves_tls() -> None:
     local_ingress = find(render(*PLATFORM), "Ingress", "api-oeapi-ingress")
     assert local_ingress["spec"]["ingressClassName"] == "srdp-traefik"
     assert local_ingress["spec"]["tls"] == [{"hosts": ["api.srdp.localhost"], "secretName": "custom-ingress-cert"}]
-    acme = find(render(*PLATFORM, set_values=("traefik.certResolver=le",)), "Ingress", "api-oeapi-ingress")
+    acme = find(render(*PLATFORM, set_values=("global.certResolver=le",)), "Ingress", "api-oeapi-ingress")
     assert acme["metadata"]["annotations"][CERT_RESOLVER] == "le"
     assert acme["spec"]["tls"] == [{"hosts": ["api.srdp.localhost"]}]
 
@@ -2910,7 +3077,9 @@ AZURE_PIP_ANNOTATIONS = {
     "service.beta.kubernetes.io/azure-load-balancer-resource-group": AZURE_PIP_GROUP,
 }
 AZURE_EXTERNALSECRETS = REPO_ROOT / "deploy" / "kubernetes" / "azure" / "externalsecrets.yaml"
-AZURE_WRITER_SECRETS = {"srdp-ducklake-s3-writer", "srdp-ducklake-pg-writer", "srdp-postgres"}
+# The S3 Secrets of the code locations on path C. A cloud with one writer key delivers them as aliases of that key.
+S3_WRITER_ALIASES = {"srdp-ducklake-s3-cbs-example", "srdp-ducklake-s3-hr"}
+AZURE_WRITER_SECRETS = {"srdp-ducklake-s3-writer", "srdp-ducklake-pg-writer", "srdp-postgres", *S3_WRITER_ALIASES}
 AZURE_WRITERS = {"srdp-setup", CODE_LOCATION, HR_LOCATION}
 
 
@@ -3133,9 +3302,34 @@ def test_azure_apps_get_no_writer_secret(azure: list[Manifest]) -> None:
     assert readers == AZURE_WRITERS
 
 
+def s3_secret_names(manifests: list[Manifest]) -> set[str]:
+    """Return every S3 Secret a workload names, also an optional one and one in the Dagster run pod context."""
+    workloads = [m for m in manifests if m["kind"] in WORKLOAD_KINDS]
+    return set(re.findall(r"srdp-ducklake-s3-[a-z-]+", json.dumps(workloads)))
+
+
+def test_azure_delivers_every_s3_secret(azure: list[Manifest]) -> None:
+    """ESO delivers every S3 Secret a workload names, because a missing optional Secret leaves an empty key."""
+    names = s3_secret_names(azure)
+    assert names >= S3_WRITER_ALIASES
+    assert names <= azure_delivered_secrets(), names - azure_delivered_secrets()
+
+
 RESOURCE_KEYS = [(kind, unit) for kind in ("requests", "limits") for unit in ("cpu", "memory")]
+# Turns the off-site backup on, with the lake on S3.
+OFFSITE = (
+    "offsiteBackup.enabled=true",
+    "ducklakeStorage.backend=s3",
+    "ducklakeStorage.s3.bucket=lake-example",
+    "ducklakeStorage.s3.endpoint=s3.example.internal",
+    "ducklakeStorage.s3.region=gra",
+    "offsiteBackup.s3.bucket=backup-example",
+    "offsiteBackup.s3.endpoint=s3.backup.example.internal",
+    "offsiteBackup.s3.region=rbx",
+)
 RESOURCE_RENDERS = {
     **RENDERS,
+    "offsite-backup": (("values.yaml",), OFFSITE),
     "quarto": (("values.yaml",), ("quarto.enabled=true",)),
     "platform-hr": (SCHEMA_LAYERS["platform-hr"], ()),
     "platform-hr-cdc": (SCHEMA_LAYERS["platform-hr"], ("hrSource.cdcPublication=true",)),
@@ -3331,3 +3525,483 @@ def test_padc_requests_fit_dev(padc: list[Manifest]) -> None:
     ]
     assert sum(cpu_millis(r["cpu"]) for r in main) <= DEV_CPU_MILLIS
     assert sum(memory_mib(r["memory"]) for r in main) <= DEV_MEMORY_MIB
+
+
+HUB_BASE = {"dagster", "marimo", "streamlit", "api", "duckdb", "marquez", "zitadel"}
+
+
+def hub_environment(manifests: list[Manifest]) -> dict[str, str]:
+    """Return the environment of the start page in the render."""
+    return {name: variable["value"] for name, variable in pod_env(manifests, "Deployment", "hub").items()}
+
+
+def test_hub_follows_the_enabled_apps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With the default values the start page gets the domain and every app that is on."""
+    manifests = render("values.yaml")
+    environment = hub_environment(manifests)
+
+    assert hub_active(environment, monkeypatch) == HUB_BASE
+    assert environment["HUB_DOMAIN"] == yaml.safe_load((CHART_DIR / "values.yaml").read_text())["global"]["domain"]
+
+
+@pytest.mark.parametrize(
+    ("setting", "component"),
+    [("quarto.enabled=true", "quarto"), ("monitoring.enabled=true", "grafana"), ("hub.portal.enabled=true", "portal")],
+)
+def test_hub_shows_an_app_that_is_on(setting: str, component: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An app that a value turns on is on the start page."""
+    environment = hub_environment(render("values.yaml", set_values=(setting,)))
+
+    assert hub_active(environment, monkeypatch) == HUB_BASE | {component}
+
+
+@pytest.mark.parametrize(
+    ("setting", "component"),
+    [
+        ("dagster.enabled=false", "dagster"),
+        ("marimo.enabled=false", "marimo"),
+        ("streamlit.enabled=false", "streamlit"),
+        ("api.enabled=false", "api"),
+        ("marquez.enabled=false", "marquez"),
+        ("duckdbUi.enabled=false", "duckdb"),
+    ],
+)
+def test_hub_hides_an_app_that_is_off(setting: str, component: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An app that a value turns off is not on the start page."""
+    environment = hub_environment(render("values.yaml", set_values=(setting,)))
+
+    assert hub_active(environment, monkeypatch) == HUB_BASE - {component}
+
+
+def test_hub_portal_is_off_by_default() -> None:
+    """The chart cannot see the portal, so it is off until the operator says that it exists."""
+    assert hub_environment(render("values.yaml"))["HUB_COMPONENTS__PORTAL"] == "false"
+
+
+def test_hub_name_default_matches_the_code() -> None:
+    """The chart default of hub.platformName equals the default of the hub."""
+    values = yaml.safe_load((CHART_DIR / "values.yaml").read_text())
+
+    assert values["hub"]["platformName"] == HubSettings.model_fields["name"].default
+
+
+def test_hub_name_comes_from_the_values() -> None:
+    """hub.platformName sets the name on the page."""
+    manifests = render("values.yaml", set_values=("hub.platformName=Proef",))
+
+    assert hub_environment(manifests)["HUB_NAME"] == "Proef"
+
+
+def test_hub_is_ready_when_it_serves() -> None:
+    """The hub gets traffic only when it answers on the port of its Service."""
+    manifests = render("values.yaml")
+    container = find(manifests, "Deployment", "hub")["spec"]["template"]["spec"]["containers"][0]
+    port = find(manifests, "Service", "hub")["spec"]["ports"][0]["targetPort"]
+
+    assert container["readinessProbe"]["httpGet"] == {"path": "/", "port": port}
+
+
+def test_auth_only_stage_links_zitadel_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The auth stage of production runs no app, so the start page links the accounts only."""
+    # The example domain is a placeholder that the hub refuses.
+    manifests = render(
+        "values-prod.example.yaml",
+        set_values=("global.domain=example.test",),
+        extra_args=just_args("prod_auth_only_args"),
+    )
+
+    assert hub_active(hub_environment(manifests), monkeypatch) == {"zitadel"}
+
+
+PADC_KEY_SECRETS = {
+    "api": "srdp-ducklake-s3-api",
+    "duckdb-ui": "srdp-ducklake-s3-duckdb-ui",
+    "marimo": "srdp-ducklake-s3-marimo",
+    "streamlit": "srdp-ducklake-s3-streamlit",
+    CODE_LOCATION: "srdp-ducklake-s3-cbs-example",
+    HR_LOCATION: "srdp-ducklake-s3-hr",
+}
+
+
+@pytest.mark.parametrize(("name", "secret"), PADC_KEY_SECRETS.items())
+def test_padc_service_reads_only_its_s3_key(padc: list[Manifest], name: str, secret: str) -> None:
+    """The wait container, the app and the run pods of a service name only its own S3 Secret."""
+    spec = find(padc, "Deployment", name)["spec"]["template"]["spec"]
+    assert set(re.findall(r"srdp-ducklake-s3-[a-z-]+", json.dumps(spec))) == {secret}
+
+
+PADC_APP_IMAGES = {
+    "api": "srdp-oeapi-api",
+    "duckdb-ui": "duckdb-ui",
+    "marimo": "marimo",
+    "streamlit": "srdp-hr-dashboard",
+}
+
+
+@pytest.mark.parametrize(("app", "image"), PADC_APP_IMAGES.items())
+def test_padc_app_images_match_layers(padc: list[Manifest], app: str, image: str) -> None:
+    """The layer rights in storage-per-service fit these apps, so another app behind a service needs other layers there."""
+    spec = find(padc, "Deployment", app)["spec"]["template"]["spec"]
+    assert image_name(spec["containers"][0]["image"]) == image
+
+
+def test_s3_key_secret_of_one_app(local_s3: list[Manifest]) -> None:
+    """keySecrets.api moves the env and the wait container of api, and no other workload."""
+    changed = render(
+        "values.yaml",
+        "values-local.yaml",
+        "values-local-s3.yaml",
+        set_values=("ducklakeStorage.s3.keySecrets.api=x",),
+    )
+    spec = find(changed, "Deployment", "api")["spec"]["template"]["spec"]
+    assert {ref["name"] for ref in s3_key_refs(bucket_wait(spec)["env"])} == {"x"}
+    assert {ref["name"] for ref in s3_key_refs(spec["containers"][0]["env"])} == {"x"}
+    before = dict(pod_specs(local_s3))
+    assert [name for name, other in pod_specs(changed) if other != before[name]] == ["api"]
+
+
+@pytest.mark.parametrize("app", ["api", "duckdbUi", "marimo", "streamlit"])
+def test_empty_s3_key_secret_fails_the_render(app: str) -> None:
+    """An empty keySecrets entry stops the render instead of naming an empty Secret."""
+    error = render_error("values.yaml", "values-local.yaml", set_values=(f"ducklakeStorage.s3.keySecrets.{app}=",))
+    assert f"ducklakeStorage.s3.keySecrets.{app}" in error
+
+
+def test_iceberg_ignores_empty_s3_key_secrets() -> None:
+    """On Iceberg no app reads a DuckLake key, so empty keySecrets entries change nothing."""
+    empty = tuple(f"ducklakeStorage.s3.keySecrets.{app}=" for app in ("api", "duckdbUi", "marimo", "streamlit"))
+    manifests = render(*ICEBERG_FILES, set_values=(*ICEBERG_VALUES, *empty))
+    assert manifests == render(*ICEBERG_FILES, set_values=ICEBERG_VALUES)
+    assert s3_secret_names(manifests) == set()
+
+
+OFFSITE_JOB = "srdp-offsite-backup"
+
+
+def offsite_cronjobs(manifests: list[Manifest]) -> list[str]:
+    """Return the names of the off-site backup CronJobs in a render."""
+    return [m["metadata"]["name"] for m in manifests if m["kind"] == "CronJob" and m["metadata"]["name"] == OFFSITE_JOB]
+
+
+def offsite_pod(*set_values: str) -> Manifest:
+    """Return the pod spec of the off-site backup CronJob, rendered with OFFSITE and these values."""
+    cronjob = find(render("values.yaml", set_values=(*OFFSITE, *set_values)), "CronJob", OFFSITE_JOB)
+    return cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+
+
+def test_offsite_backup_is_off_by_default() -> None:
+    """The default render holds no off-site backup CronJob."""
+    values_files, set_values = RENDERS["default"]
+    assert offsite_cronjobs(render(*values_files, set_values=set_values)) == []
+
+
+def test_offsite_backup_never_overlaps() -> None:
+    """One run at a time, without retries, with a deadline that ends a run whose containers hang."""
+    spec = find(render("values.yaml", set_values=OFFSITE), "CronJob", OFFSITE_JOB)["spec"]
+    assert spec["concurrencyPolicy"] == "Forbid"
+    assert spec["failedJobsHistoryLimit"] == 3
+    assert spec["startingDeadlineSeconds"] == 3600
+    job = spec["jobTemplate"]["spec"]
+    assert job["backoffLimit"] == 0
+    assert job["activeDeadlineSeconds"] == 7200
+    assert job["template"]["spec"]["restartPolicy"] == "Never"
+
+
+def test_offsite_backup_uses_reader_and_own_key() -> None:
+    """`backup` reads with the reader roles and writes with its own key, only `dump` is the superuser."""
+    refs = {c["name"]: {name for name, _ in _secret_refs(c)} for c in containers(offsite_pod())}
+    assert refs == {
+        "backup": {"srdp-ducklake-pg-reader", "srdp-ducklake-s3-reader", "srdp-backup-s3-writer"},
+        "dump": {"srdp-postgres"},
+    }
+
+
+def test_offsite_containers_share_the_work_folder() -> None:
+    """Both containers run as the pod's user on one work folder, and both get the Postgres CA with TLS on."""
+    spec = offsite_pod("global.postgresqlSslMode=verify-full")
+    assert spec["automountServiceAccountToken"] is False
+    assert {"name": "work", "emptyDir": {"sizeLimit": "10Gi"}} in spec["volumes"]
+    for container in containers(spec):
+        assert "runAsUser" not in container["securityContext"], container["name"]
+        assert container["securityContext"]["readOnlyRootFilesystem"] is True
+        mounts = {m["name"]: m["mountPath"] for m in container["volumeMounts"]}
+        assert mounts == {"work": "/work", "postgres-ca": "/etc/srdp/postgres-ca"}, container["name"]
+        assert "PGSSLMODE" in {e["name"] for e in container["env"]}, container["name"]
+    env = {c["name"]: {e["name"]: e.get("value") for e in c["env"]} for c in containers(spec)}
+    assert env["backup"]["TMPDIR"] == env["dump"]["WORK_DIR"] == "/work"
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ("ducklakeStorage.backend=local", "ducklakeStorage.backend: s3"),
+        ("zitadel-db.enabled=false", "zitadel-db.enabled: true"),
+        ("offsiteBackup.s3.bucket=", "offsiteBackup.s3.bucket"),
+        ("offsiteBackup.s3.bucket=lake-example", "offsiteBackup.s3.bucket must differ from ducklakeStorage.s3.bucket"),
+        ("lakekeeper.s3.bucket=backup-example", "offsiteBackup.s3.bucket must differ from lakekeeper.s3.bucket"),
+        ("offsiteBackup.s3.endpoint=", "offsiteBackup.s3.endpoint"),
+        ("offsiteBackup.s3.region=", "offsiteBackup.s3.region"),
+    ],
+)
+def test_offsite_backup_refuses(override: str, message: str) -> None:
+    """A setup the backup cannot serve fails the render with a message that names the value."""
+    assert message in render_error("values.yaml", set_values=(*OFFSITE, override))
+
+
+@pytest.mark.parametrize("variable", ["prod_traefik_only_args", "prod_auth_only_args"])
+def test_staged_rollout_turns_offsite_off(variable: str) -> None:
+    """A staged rollout renders with a values file that turns the backup on."""
+    manifests = render("values-prod.example.yaml", set_values=(*OFFSITE, *just_evaluate(variable)))
+    assert offsite_cronjobs(manifests) == []
+
+
+def run_with_fake_dumpall(
+    command: list[str], work: Path, env: dict[str, str], dumpall_exit: int = 0, timeout: float = 30
+) -> subprocess.CompletedProcess[str]:
+    """Run a rendered command with a fake pg_dumpall in `work/bin`, which records its arguments and password in `work`."""
+    bin_dir = work / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    fake = bin_dir / "pg_dumpall"
+    fake.write_text(
+        "#!/bin/sh\n"
+        f'echo "$@" > "{work}/args"\n'
+        f'echo "$PGPASSWORD" > "{work}/password"\n'
+        'for arg; do case $arg in --file=*) echo dump > "${arg#--file=}" ;; esac; done\n'
+        f"exit {dumpall_exit}\n"
+    )
+    fake.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", **env}
+    # The script comes from the chart of this repo.
+    return subprocess.run(command, env=env, capture_output=True, text=True, check=False, timeout=timeout)  # noqa: S603
+
+
+def run_dump_script(work: Path, dumpall_exit: int = 0, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+    """Run the rendered script of `dump` with `sh` on `work`."""
+    [dump] = [c for c in offsite_pod()["containers"] if c["name"] == "dump"]
+    return run_with_fake_dumpall(dump["command"], work, {"WORK_DIR": str(work)}, dumpall_exit, timeout)
+
+
+def test_dump_script_waits_for_the_lock(tmp_path: Path) -> None:
+    """Without `locked` or `stop` the script keeps waiting and dumps nothing."""
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_dump_script(tmp_path, timeout=2)
+    assert not (tmp_path / "args").exists()
+
+
+def test_dump_script_stops_without_a_lock(tmp_path: Path) -> None:
+    """A backup that ends before it holds the lock gives exit 1 and no dump."""
+    (tmp_path / "stop").touch()
+    assert run_dump_script(tmp_path).returncode == 1
+    assert not (tmp_path / "args").exists()
+    assert not (tmp_path / "dump.pgdump").exists()
+
+
+def test_dump_script_hands_over_the_dump(tmp_path: Path) -> None:
+    """A good dump is written aside and renamed to `dump.pgdump`."""
+    (tmp_path / "locked").touch()
+    result = run_dump_script(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "dump.pgdump").read_text() == "dump\n"
+    assert not (tmp_path / "dump.part").exists()
+    assert not (tmp_path / "dump.failed").exists()
+    assert (tmp_path / "args").read_text().split() == [
+        "--clean",
+        "--if-exists",
+        "--load-via-partition-root",
+        "--quote-all-identifiers",
+        "--no-password",
+        f"--file={tmp_path}/dump.part",
+    ]
+
+
+def test_dump_script_reports_a_failed_dump(tmp_path: Path) -> None:
+    """A failed pg_dumpall gives `dump.failed`, exit 1 and no `dump.pgdump`."""
+    (tmp_path / "locked").touch()
+    assert run_dump_script(tmp_path, dumpall_exit=1).returncode == 1
+    assert (tmp_path / "dump.failed").exists()
+    assert not (tmp_path / "dump.pgdump").exists()
+
+
+LOCAL_BACKUP_JOB = "db-postgresql-primary-pgdumpall"
+LOCAL_RETENTION = "zitadel-db.backup.cronjob.retentionDays"
+
+
+def local_backup_cronjob() -> Manifest:
+    """Return the CronJob of the subchart that dumps to the PVC."""
+    manifests = render("values.yaml", set_values=("zitadel-db.architecture=replication",))
+    return find(manifests, "CronJob", LOCAL_BACKUP_JOB)
+
+
+def run_local_dump(work: Path, hostname: str = "pod-a", dumpall_exit: int = 0) -> subprocess.CompletedProcess[str]:
+    """Run the rendered local dump script on `work/dumps`, with the clock at 2026-12-25 02:00:07."""
+    if sys.platform != "linux":
+        pytest.skip("the script runs in a Linux container and needs GNU date and timeout")
+    [(_, spec)] = workload_pod_specs([local_backup_cronjob()])
+    (work / "bin").mkdir(exist_ok=True)
+    (work / "dumps").mkdir(exist_ok=True)
+    clock = work / "bin" / "date"
+    clock.write_text(f"#!/bin/sh\nexec {shutil.which('date')} -d '2026-12-25 02:00:07' \"$@\"\n")
+    clock.chmod(0o755)
+    (work / "postgres-password").write_text("example\n")
+    env = {
+        "PGDUMP_DIR": str(work / "dumps"),
+        "PGPASSWORD_FILE": str(work / "postgres-password"),
+        "HOSTNAME": hostname,
+    }
+    return run_with_fake_dumpall(spec["containers"][0]["command"], work, env, dumpall_exit)
+
+
+def aged_file(folder: Path, name: str, days: int) -> Path:
+    """Make a file in `folder` that was last written this many days ago."""
+    folder.mkdir(exist_ok=True)
+    path = folder / name
+    path.write_text("old\n")
+    written = time.time() - timedelta(days=days).total_seconds()
+    os.utime(path, (written, written))
+    return path
+
+
+def test_local_dumps_have_unique_names(tmp_path: Path) -> None:
+    """Two pods that dump in the same second give two files, both ending in `.pgdump`."""
+    for hostname in ("pod-a", "pod-b"):
+        result = run_local_dump(tmp_path, hostname)
+        assert result.returncode == 0, result.stderr
+    assert sorted(path.name for path in (tmp_path / "dumps").iterdir()) == [
+        "pg_dumpall-2026-12-25-02-00-07-pod-a.pgdump",
+        "pg_dumpall-2026-12-25-02-00-07-pod-b.pgdump",
+    ]
+    assert (tmp_path / "args").read_text().split()[:-1] == [
+        "--clean",
+        "--if-exists",
+        "--load-via-partition-root",
+        "--quote-all-identifiers",
+        "--no-password",
+    ]
+
+
+def test_old_local_dumps_are_deleted(tmp_path: Path) -> None:
+    """A dump or part file of 15 days goes, one of 13 days and another file of 30 days stay."""
+    dumps = tmp_path / "dumps"
+    old = [aged_file(dumps, f"pg_dumpall-old.{suffix}", 15) for suffix in ("pgdump", "part")]
+    kept = [aged_file(dumps, "pg_dumpall-recent.pgdump", 13), aged_file(dumps, "notes.txt", 30)]
+    result = run_local_dump(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert [path.name for path in old if path.exists()] == []
+    assert [path.name for path in kept if not path.exists()] == []
+
+
+def test_failed_dump_keeps_old_dumps(tmp_path: Path) -> None:
+    """A failed pg_dumpall gives an error, deletes no old dump and leaves no new file."""
+    old = aged_file(tmp_path / "dumps", "pg_dumpall-old.pgdump", 15)
+    assert run_local_dump(tmp_path, dumpall_exit=1).returncode != 0
+    assert list((tmp_path / "dumps").iterdir()) == [old]
+
+
+def test_local_dump_has_a_time_limit(tmp_path: Path) -> None:
+    """A dump that `timeout` stops gives an error, deletes no old dump and leaves no new file."""
+    old = aged_file(tmp_path / "dumps", "pg_dumpall-old.pgdump", 15)
+    fake = tmp_path / "bin" / "timeout"
+    fake.parent.mkdir()
+    fake.write_text(f'#!/bin/sh\necho "$@" > "{tmp_path}/limited"\nexit 124\n')
+    fake.chmod(0o755)
+    assert run_local_dump(tmp_path).returncode == 124
+    assert (tmp_path / "limited").read_text().split()[:3] == ["3600", "pg_dumpall", "--clean"]
+    assert list((tmp_path / "dumps").iterdir()) == [old]
+
+
+def test_local_dump_gets_the_password(tmp_path: Path) -> None:
+    """The password comes from the file of the Secret, and pg_dumpall gets it under the time limit."""
+    result = run_local_dump(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "password").read_text() == "example\n"
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "0.5", "14d", "null", "99999999999999999999"])
+def test_bad_local_retention_fails(tmp_path: Path, value: str) -> None:
+    """A retention below 1 or not a whole number fails and names the value, with --set and in a values file."""
+    leaf = tmp_path / "leaf.yaml"
+    leaf.write_text(f"zitadel-db: {{backup: {{cronjob: {{retentionDays: {value}}}}}}}\n")
+    message = "zitadel-db.backup.cronjob.retentionDays must be a whole number of at least 1, not "
+    # Helm removes a null, and shows a large number of a values file with an exponent.
+    shown = {"null": "<nil>"}.get(value, value)
+    assert f"{message}{shown}" in render_error("values.yaml", set_values=(f"{LOCAL_RETENTION}={value}",))
+    assert message in render_error("values.yaml", str(leaf))
+
+
+@pytest.mark.parametrize("switch", ["zitadel-db.enabled=false", "zitadel-db.backup.enabled=false"])
+def test_unused_local_retention_is_not_checked(switch: str) -> None:
+    """Without the local dump, its retention does not stop the render."""
+    assert render("values.yaml", set_values=(switch, f"{LOCAL_RETENTION}=0"))
+
+
+@pytest.mark.parametrize(
+    ("setting", "age"), [(None, "+13"), ("30", "+29"), ("14", "+13"), ('"14"', "+13"), ("1", "+0")]
+)
+def test_local_retention_reaches_find(tmp_path: Path, setting: str | None, age: str) -> None:
+    """`find` gets one day less than the retention, which is 14 days unless a values file sets it."""
+    leaf = tmp_path / "leaf.yaml"
+    leaf.write_text(f"zitadel-db: {{backup: {{cronjob: {{retentionDays: {setting}}}}}}}\n" if setting else "{}\n")
+    [(_, spec)] = workload_pod_specs([find(render("values.yaml", str(leaf)), "CronJob", "db-postgresql-pgdumpall")])
+    assert re.findall(r"-mtime (\S+) -delete", spec["containers"][0]["command"][-1]) == [age]
+
+
+def test_local_backup_never_overlaps() -> None:
+    """The CronJob that dumps to the PVC runs one Job at a time."""
+    assert local_backup_cronjob()["spec"]["concurrencyPolicy"] == "Forbid"
+
+
+def test_ingresses_refuse_encoded_slash() -> None:
+    """Every Ingress and IngressRoute refuses %2F first, except the Marquez UI."""
+    manifests = render(*PLATFORM, set_values=("monitoring.enabled=true", "quarto.enabled=true"))
+    first = {
+        m["metadata"]["name"]: m["metadata"].get("annotations", {}).get(MIDDLEWARES, "").split(",")[0]
+        for m in manifests
+        if m["kind"] == "Ingress"
+    }
+    assert {name for name, middleware in first.items() if middleware != NO_SLASH} == {"marquez-ingress"}
+    routes = [
+        (m["metadata"]["name"], route)
+        for m in manifests
+        if m["kind"] == "IngressRoute"
+        for route in m["spec"]["routes"]
+    ]
+    assert routes, "no IngressRoute in the render"
+    assert not [name for name, r in routes if r.get("middlewares", [None])[0] != {"name": "no-encoded-slash"}]
+    middleware = find(manifests, "Middleware", "no-encoded-slash")
+    assert middleware["spec"] == {"encodedCharacters": {"allowEncodedSlash": False}}
+
+
+@pytest.mark.parametrize("entrypoint", ["web", "websecure"])
+def test_chart_entrypoints_refuse_encoded(local: list[Manifest], entrypoint: str) -> None:
+    """The entrypoints refuse every encoded character but the slash, which the routes refuse."""
+    args = find(local, "Deployment", "srdp-traefik")["spec"]["template"]["spec"]["containers"][0]["args"]
+    prefix = f"--entryPoints.{entrypoint}.http.encodedCharacters.allowEncoded"
+    options = dict(a.removeprefix(prefix).split("=") for a in args if a.startswith(prefix))
+    assert options.pop("Slash") == "true"
+    assert options == dict.fromkeys(
+        ("BackSlash", "NullCharacter", "Semicolon", "Percent", "QuestionMark", "Hash"), "false"
+    )
+
+
+def test_old_cert_resolver_key_fails(schema_chart: Path) -> None:
+    """The subchart schema refuses traefik.certResolver, so an old values file cannot lose its certificates."""
+    assert "certResolver" in schema_error(schema_chart, set_values=("traefik.certResolver=le",))
+
+
+def test_traefik_crd_knows_encoded_chars() -> None:
+    """The Middleware CRD of the subchart has the field, or the API server drops it."""
+    args = ["helm", "show", "crds", str(CHART_DIR)]
+    # Fixed argv, no shell: every argument comes from this test module.
+    crds = subprocess.run(args, capture_output=True, text=True, check=True)  # noqa: S603
+    assert "encodedCharacters:" in crds.stdout
+
+
+def test_helm_recipes_apply_traefik_crds() -> None:
+    """Helm never upgrades CRDs, so each deploy recipe applies them before the release."""
+    text = (REPO_ROOT / "Justfile").read_text()
+    recipes = [r for r in re.split(r"\n(?=\S)", text) if re.search(r"helm upgrade (--install )?srdp ", r)]
+    assert recipes
+    for recipe in recipes:
+        calls = re.search(r"_traefik-crds", recipe)
+        assert calls, recipe
+        assert calls.start() < re.search(r"helm upgrade (--install )?srdp ", recipe).start(), recipe

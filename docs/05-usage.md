@@ -7,7 +7,9 @@ icon: lucide/circle-play
 
 All apps are protected behind OAuth2-Proxy, so opening one redirects to Zitadel for login first.
 You can use the admin credentials from [03-configuration.md](./03-configuration.md).
-The hub at `https://srdp.localhost` links to every service.
+The start page at `https://srdp.localhost` shows only the components that are turned on.
+It links to each of them that has a page for a browser.
+[Start page](./03-configuration.md#start-page) describes its settings.
 
 ## Docker Compose
 
@@ -15,6 +17,8 @@ The hub at `https://srdp.localhost` links to every service.
 
 Each service has its own `https://<service>.srdp.localhost` address, for example `https://dagster.srdp.localhost`.
 The `oauth2-proxy` router rule in `config/traefik/dynamic/srdp.yml` lists every protected host.
+Give each new route `no-encoded-slash` as its first middleware.
+This middleware refuses `%2F` in the path, as [Traefik](./04-architecture.md#traefik) describes.
 The Traefik dashboard at `http://localhost:8080` shows all routers and services, which helps when debugging routing.
 
 ### Manage the stack
@@ -59,7 +63,7 @@ You do not need to change the Dockerfile.
 
 1. Set the extension names, separated by spaces: `export DUCKDB_EXTENSIONS="spatial excel"`.
 2. Build the image. For Docker Compose, run `docker compose build duckdb-ui` in `deploy/docker/`. For kind, run `just kind-load-images`.
-3. Run `LOAD spatial;` in the DuckDB UI.
+3. Use the functions of the extension in the DuckDB UI. The UI loads every extension of the image at start.
 
 The extensions are fixed when you build the image, and a deployment only pulls the image.
 The published `ghcr.io/srdp-hub/duckdb-ui` image has the default extensions only.

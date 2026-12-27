@@ -1,6 +1,9 @@
 # Global settings
 global:
   domain: "srdp.localhost"
+  # ACME certificate resolver of Traefik for every host, see values-prod.example.yaml.
+  # Empty serves the certificate from the Secret custom-ingress-cert.
+  certResolver: ""
   # Differs in production (db-postgresql-primary), see values-prod.example.yaml.
   postgresqlHost: "db-postgresql"
   # Port of the chart's own Postgres clients. Empty keeps 5432. Managed Postgres often listens elsewhere.
@@ -17,8 +20,8 @@ global:
   # repository below, a subchart value the chart cannot template. This
   # default must match srdp.toml, tests/deploy checks it.
   srdpRegistry: "ghcr.io/srdp-hub"
-  # Registry of the platform images SRDP publishes (dagster-webserver, duckdb-ui,
-  # hub). Images marked `platform: true` come from here.
+  # Registry of the platform images SRDP publishes (dagster-webserver,
+  # duckdb-ui). Images marked `platform: true` come from here.
   platformRegistry: "ghcr.io/srdp-hub"
   # Registry of the images this demo adds. Images marked `project: true` come from
   # here, with the chart version as tag.
@@ -76,15 +79,29 @@ traefik:
   ports:
     web:
       nodePort: 30080
+      http:
+        # Traefik allows every encoded character by default (CVE-2025-66490).
+        # The slash stays allowed here: the Middleware no-encoded-slash refuses it
+        # per route, because the Marquez UI needs %2F.
+        encodedCharacters: &encoded-characters
+          allowEncodedSlash: true
+          allowEncodedBackSlash: false
+          allowEncodedNullCharacter: false
+          allowEncodedSemicolon: false
+          allowEncodedPercent: false
+          allowEncodedQuestionMark: false
+          allowEncodedHash: false
     websecure:
       nodePort: 30443
+      http:
+        encodedCharacters: *encoded-characters
   # Only IngressRoutes with the class annotation srdp-traefik are served (ADR 0014).
   providers:
     kubernetesCRD:
       ingressClass: srdp-traefik
   # Same version as Compose (tested). Subchart images without a digest field are pinned by tag.
   image:
-    tag: "v3.6.2@sha256:aaf0f6185419a50c74651448c1a5bf4606bd2d2ddb7b8749eed505d55bf8b8ea"
+    tag: "v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09"
   # The subchart already runs Traefik as 65532 without capabilities. PSA's
   # restricted profile also asks for a seccomp profile.
   podSecurityContext:
@@ -159,6 +176,22 @@ zitadel-db:
     enabled: true
     cronjob:
       schedule: "0 2 * * *"
+      concurrencyPolicy: Forbid
+      # Days that a dump stays on the PVC, at least 1. A run deletes older dumps after its own dump succeeds.
+      retentionDays: 14
+      command:
+        - /bin/bash
+        - -c
+        - |
+          set -euo pipefail
+          dump="${PGDUMP_DIR}/pg_dumpall-$(date '+%Y-%m-%d-%H-%M-%S')-${HOSTNAME}.pgdump"
+          # A failed run removes its partial file, so retries cannot fill the volume.
+          trap 'rm -f "${dump}.part"' EXIT
+          # With Forbid, a dump that hangs blocks every later one, and the Job has no deadline of its own.
+          PGPASSWORD="${PGPASSWORD:-$(< "$PGPASSWORD_FILE")}" timeout 3600 pg_dumpall --clean --if-exists --load-via-partition-root --quote-all-identifiers --no-password --file="${dump}.part"
+          mv "${dump}.part" "$dump"
+          # -mtime counts whole days, so +13 deletes from an age of 14 days.
+          find "$PGDUMP_DIR" -maxdepth 1 -type f \( -name 'pg_dumpall-*.pgdump' -o -name 'pg_dumpall-*.part' \) -mtime +{{ sub (int .Values.backup.cronjob.retentionDays) 1 }} -delete
       resources:
         requests:
           cpu: 100m
@@ -788,6 +821,9 @@ marimo:
 # Streamlit dashboard (projects/cbs-example/streamlit)
 streamlit:
   enabled: true
+  # The role that a user needs for the dashboard, next to the login: hr-reader or platform-admin.
+  # Empty asks for the login only. platform-admin always has access.
+  requiredRole: ""
   resources:
     requests:
       cpu: 50m
@@ -811,7 +847,7 @@ ducklakeData:
   storageClassName: ""
 
 # Where DuckLake keeps its Parquet files. `local` uses the volume above, `s3` the bucket below.
-# Dagster gets the S3 writer key, the apps the reader key.
+# Dagster gets the S3 writer key, the apps the key of their keySecrets Secret.
 ducklakeStorage:
   backend: local
   s3:
@@ -825,6 +861,13 @@ ducklakeStorage:
     urlStyle: path
     region: ""
     useSsl: true
+    # The Secret with the S3 key (key-id, secret) of each app. No app may get a key that writes.
+    # Only lake.format ducklake reads these names.
+    keySecrets:
+      api: srdp-ducklake-s3-reader
+      duckdbUi: srdp-ducklake-s3-reader
+      marimo: srdp-ducklake-s3-reader
+      streamlit: srdp-ducklake-s3-reader
 
 # Table format of the lake: ducklake or iceberg. All data lives in one format, and a change moves no data.
 # iceberg needs lakekeeper.enabled and the code locations of values-iceberg.yaml, so load that file.
@@ -836,7 +879,7 @@ lake:
 # srdp-iceberg-s3-{writer,reader}, see deploy/secrets.toml.
 lakekeeper:
   enabled: false
-  # At rest each server used at most 60 MiB, see docs/research/2026-12-24-lakekeeper-oidc-rechten.md. The migration uses the values of its server.
+  # At rest each server used at most 60 MiB, see docs/reference/lakekeeper-rechten.md. The migration uses the values of its server.
   resources:
     requests:
       cpu: 50m
@@ -905,6 +948,44 @@ garage:
     pullPolicy: IfNotPresent
   size: 4Gi
 
+# Nightly copy of the Postgres dump and the DuckLake data files to a bucket outside the cluster,
+# see templates/offsite-backup-cronjob.yaml. Only with lake.format: ducklake, ducklakeStorage.backend: s3
+# and zitadel-db.enabled: true. It does not copy the warehouse of lakekeeper.s3. The key of the bucket
+# comes from the Secret srdp-backup-s3-writer (keys key-id, secret).
+offsiteBackup:
+  enabled: false
+  # UTC, before the local dump (02:00) and the lake maintenance (04:30 Europe/Amsterdam).
+  schedule: "0 1 * * *"
+  activeDeadlineSeconds: 7200
+  # Size limit of the work volume. It holds one file at a time: first the dump, then each data file.
+  # So it must be larger than the largest of these files.
+  workSize: 10Gi
+  s3:
+    # Must differ from ducklakeStorage.s3.bucket and lakekeeper.s3.bucket.
+    bucket: ""
+    prefix: ""
+    # Bare host[:port], no scheme; useSsl picks https or http.
+    endpoint: ""
+    urlStyle: path
+    region: ""
+    useSsl: true
+  # The container that copies to the bucket.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  # The container that runs pg_dumpall.
+  dumpResources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+
 # Optional monitoring, the counterpart of the Compose profile monitoring:
 # Prometheus, Loki, Alloy and Grafana. Prometheus and Loki keep
 # monitoring.retention and have no route. Grafana serves /grafana on
@@ -933,6 +1014,8 @@ monitoring:
     size: 4Gi
     # Accept metrics that another Prometheus or a collector pushes to /api/v1/write.
     remoteWriteReceiver: false
+    # Prometheus rule groups with alerts, as in the groups key of a rule file.
+    alertGroups: []
   loki:
     resources:
       requests:
@@ -977,6 +1060,9 @@ monitoring:
   # srdp-postgres-monitoring. The bundled Postgres uses zitadel-db.metrics instead.
   postgresExporter:
     enabled: false
+    # False for a managed Postgres whose admin cannot grant pg_monitor, such as OVHcloud.
+    # The exporter then skips the collectors database and wal.
+    pgMonitor: true
     resources:
       requests:
         cpu: 10m
@@ -1109,8 +1195,9 @@ api:
   # Point DAGSTER_GRAPHQL_URL at the read-only Dagster webserver. Use it only for an API that sends no mutations.
   dagsterReadOnlyWebserver: false
   # OEAPI settings of the API (#130). values-platform.yaml turns them on.
+  # The API always checks roles, with the project ID from ConfigMap srdp-oeapi. Without that ID it refuses them.
   oeapi:
-    # Adds the OEAPI_* and ODS_PG_* env. The project ID comes from ConfigMap srdp-oeapi.
+    # Adds the ODS_PG_* env, and the API does not start without the project ID.
     # Also routes /persons and /organisations past the login, because the API checks the token and role there.
     enabled: false
     # A ConfigMap with key ca.pem that the API trusts for auth.<domain>. Empty uses the system CAs.
@@ -1134,19 +1221,25 @@ duckdbUi:
     platform: true
     pullPolicy: IfNotPresent
 
-# Static hub landing page, served on the bare domain
+# Start page of the platform, served on the bare domain
 hub:
   enabled: true
+  # Name of the platform on the start page.
+  platformName: Dataplatform
+  # Link the developer portal on portal.<domain>.
+  # The portal runs outside this chart, so turn this on only when its public entry exists.
+  portal:
+    enabled: false
   resources:
     requests:
       cpu: 10m
-      memory: 32Mi
+      memory: 48Mi
     limits:
       cpu: 200m
-      memory: 64Mi
+      memory: 128Mi
   image:
-    repository: hub
-    platform: true
+    repository: platform-hub
+    project: true
     pullPolicy: IfNotPresent
 
 # Marquez (OpenLineage backend + UI); upstream images, not built by this repo

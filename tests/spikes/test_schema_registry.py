@@ -12,6 +12,7 @@ from types import ModuleType
 
 import pytest
 import yaml
+from tests.recipes import JUSTFILE, recipe_body
 
 from srdp.cdc import parse_change
 
@@ -19,25 +20,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE = REPO_ROOT / "spikes" / "schema-registry"
 COMPOSE = SPIKE / "compose.yml"
 SPIKE_DOCKERFILE = SPIKE / "connect" / "Dockerfile"
-JUSTFILE = REPO_ROOT / "Justfile"
-CHOICES = REPO_ROOT / "docs" / "reference" / "keuzes-nu-en-later.md"
+ROADMAP = REPO_ROOT / "docs" / "reference" / "roadmap.md"
 RUNNER = SPIKE / "runner"
 FIXTURES = SPIKE / "fixtures"
 DEMO_CONNECT = REPO_ROOT / "deploy" / "docker" / "kafka-connect" / "Dockerfile"
 DEBEZIUM_VERSION = re.compile(r"^ARG DEBEZIUM_VERSION=.*$", re.MULTILINE)
 DEBEZIUM_CHECKSUM = re.compile(r"--checksum=sha256:([0-9a-f]{64}) https://repo1\.maven\.org/\S*debezium")
-
-
-def recipe_body(name: str) -> str:
-    """Return the lines after `<name>:` in the Justfile up to the first empty line."""
-    lines = JUSTFILE.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if re.match(rf"^{re.escape(name)}\b[^:]*:(?!=)", line))
-    body: list[str] = []
-    for line in lines[start + 1 :]:
-        if not line.strip():
-            break
-        body.append(line)
-    return "\n".join(body)
 
 
 def test_compose_is_own_project() -> None:
@@ -298,12 +286,8 @@ def test_note_names_versions() -> None:
     assert "4.4.0" in text
 
 
-def test_schema_row_links_the_note() -> None:
-    """The Berichtschema's row of the Integratie table links the note and is no longer untested."""
-    row = next(
-        line
-        for line in CHOICES.read_text().splitlines()
-        if line.startswith("| Berichtschema's | JSON met het schema in elk bericht")
-    )
-    assert note().name in row
-    assert "Niet getest" not in row
+def test_roadmap_links_the_registry_advice() -> None:
+    """The Apicurio Registry row of the roadmap links the advice for production."""
+    lines = ROADMAP.read_text(encoding="utf-8").splitlines()
+    row = next(line for line in lines if line.startswith("| Apicurio Registry"))
+    assert "kafka-keuzes.md#advies-voor-productie" in row

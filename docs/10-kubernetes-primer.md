@@ -117,7 +117,7 @@ What sits underneath is different.
 |:---|:---|:---|
 | Nodes | Docker containers on your laptop | Virtual machines in a node pool |
 | Control plane | Runs in a container | Managed by OVHcloud |
-| Images | `kind load docker-image` from your laptop | Pulled from `ghcr.io/srdp-hub` |
+| Images | `kind load docker-image` from your laptop | Pulled from the registries `ghcr.io/srdp-hub` and `ghcr.io/ceferonl` |
 | Load balancer | No real external IP, ports 80 and 443 on your laptop | A real load balancer with a public IP |
 | PVC | Folder on your laptop | Block Storage volume |
 | TLS | mkcert certificates | Let's Encrypt |
@@ -137,9 +137,9 @@ Kubernetes adds a node when the pods do not fit, and removes it when the room is
 
 ### Load balancer and nip.io
 
-As soon as Traefik gets its `LoadBalancer` Service, OVHcloud creates a load balancer with a public IP address, for example `51.15.1.2`.
+As soon as Traefik gets its `LoadBalancer` Service, OVHcloud creates a load balancer with a public IP address, for example `192.0.2.10`.
 `nip.io` is a free service that makes any name containing an IP point to that IP.
-So `dagster.51.15.1.2.nip.io` automatically goes to `51.15.1.2`.
+So `dagster.192.0.2.10.nip.io` automatically goes to `192.0.2.10`.
 This gives us web addresses without having to arrange our own domain.
 
 ## The OVHcloud stack

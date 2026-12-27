@@ -8,15 +8,15 @@ Elke stap heeft een vaste tijd, een scherm of commando, en een terugval.
 Dit draaiboek gebruikt de namen in de eerste kolom.
 Een andere omgeving wijzigt alleen deze tabel.
 
-| Invulpunt | Beelink (generale repetitie) | OVHcloud |
+| Invulpunt | Demo-host (generale repetitie) | OVHcloud |
 |---|---|---|
 | `<datum>` | in te vullen | in te vullen |
 | `<domein>` | de uitvoer van `just --evaluate domain` | in te vullen |
-| `<start>` | `just beelink-up` | de uitrol uit [ADR 0020](../adr/0020-ovhcloud-reference-deployment.md), zonder GW en SB |
-| `<run>` | `just beelink-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/beelink_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
-| `<events>` | `just events`, zonder `beelink-run` | in te vullen na #105 |
-| `<exclusief>` | `just beelink-claim 480` | in te vullen |
-| `<toegang>` | de SSH-tunnel en de CA uit [het Beelink-runbook](beelink-runbook.md) | in te vullen |
+| `<start>` | `just demo-host-up` | de uitrol uit [ADR 0020](../adr/0020-ovhcloud-reference-deployment.md), zonder GW en SB |
+| `<run>` | `just demo-host-run`, gevolgd door een recept uit `ALLOWED_RECIPES` in `scripts/demo_host_stack.py` | in te vullen, want alleen de ketenrun en de OEAPI-check hebben een recept, `just prod-hr-chain` en `just prod-oeapi-check` |
+| `<events>` | `just events`, zonder `demo-host-run` | in te vullen na #105 |
+| `<exclusief>` | `just demo-host-claim 480` | in te vullen |
+| `<toegang>` | de SSH-tunnel en de CA uit [het demo-host-runbook](demo-host-runbook.md) | in te vullen |
 | `<qlik>` | de waarde van `QLIK_SHEET_URL` in `~/.config/platform/qlik-tenant.conf` op de machine van de presentator | dezelfde waarde, want de Qlik-tenant staat los van de stack |
 
 De schermen zijn de volgende adressen.
@@ -42,7 +42,7 @@ De platformlaag van de chart bevat de OEAPI, en de HR-laag bevat `hr-source`, `h
 Een zoekopdracht naar Kafka en Gravitee in `deploy/kubernetes/` geeft geen resultaat.
 De blokken GW en SB hebben daar dus nog geen uitrol, en die wacht op de integratielaag uit #105.
 Daarna zijn een nieuwe uitrol en een doorloop op die omgeving nodig.
-Een repetitie op de Beelink bewijst niets over een andere omgeving.
+Een repetitie op de demo-host bewijst niets over een andere omgeving.
 
 ## Indeling
 
@@ -87,7 +87,7 @@ Voor de stap-id's gelden drie regels.
 - Een nieuwe stap krijgt het volgende nummer in zijn blok.
 
 De korte opname uit #144 dekt DP-1 tot en met DP-5, ML-1 en GW-3.
-[Video 1](videos.md#video-1-de-hele-hr-keten-op-de-beelink) dekt ook SB-1, SB-3, SB-4 en ML-2, en laat DP-5 weg.
+[Video 1](videos.md#video-1-de-hele-hr-keten-op-de-demo-host) dekt ook SB-1, SB-3, SB-4 en ML-2, en laat DP-5 weg.
 
 Vragen komen na 30:00.
 Loopt een blok uit, dan kort de presentator in deze volgorde in: eerst DP-7, dan GW-4, dan DP-6, dan ML-2.
@@ -136,19 +136,19 @@ SB-1 toont het begin van die stroom.
 ## Voorbereiding
 
 De tijden zijn relatief ten opzichte van het begin van de demo.
-De doorloop van 2026-12-23 op de Beelink mat ruim 3 minuten voor VB-2, 18 minuten voor VB-3, 3 minuten voor VB-5 en 2 minuten voor VB-6.
+De doorloop van 2026-12-23 op de demo-host mat ruim 3 minuten voor VB-2, 18 minuten voor VB-3, 3 minuten voor VB-5 en 2 minuten voor VB-6.
 Een ketenrun duurde daar 60 tot 70 seconden.
 
 | Stap | Wanneer | Actie | Klaar als |
 |---|---|---|---|
 | VB-1 | uiterlijk 2 dagen ervoor | De controles van #89 op de omgeving van de demo | #89 noemt datum en uitkomst |
-| VB-2 | T−75 min | `<start>`, `<exclusief>` en `just beelink-status` | De stack draait op de gekozen commit, `docker inspect --format '{{.State.ExitCode}}' srdp-gravitee-setup` geeft `0`, en geen andere sessie kan de stack overnemen |
+| VB-2 | T−75 min | `<start>`, `<exclusief>` en `just demo-host-status` | De stack draait op de gekozen commit, `docker inspect --format '{{.State.ExitCode}}' srdp-gravitee-setup` geeft `0`, en geen andere sessie kan de stack overnemen |
 | VB-3 | T−70 min | `<run> platform-demo` | Twee keer `7 passed` |
 | VB-4 | T−50 min | Zet `chain_schedule` uit in Dagster, en wacht tot geen run meer actief is | De schedule staat uit |
 | VB-5 | T−45 min | `<run> uc3 start uc3-sftp-receiver`, `<run> uc3-replay`, `<run> uc3-reset`, `<run> hr-seed reset`, `<run> hr-seed init`, 60 seconden wachten en een ketenrun | De run eindigt in `SUCCESS` |
 | VB-6 | T−15 min | `<run> hr-seed inject-bad`, en daarna 60 seconden wachten en een ketenrun | Q5 toont drie rijen, en Q1 toont één rij met fte 0,6 |
 | VB-7 | T−12 min | `<run> check-lineage`, `<run> check-kafka-access` en `<run> check-uc3` | Alle drie eindigen met exitcode 0 |
-| VB-8 | T−10 min | Volg [De terminal klaarmaken (VB-8)](#de-terminal-klaarmaken-vb-8). | De telling van de aanroep van GW-3 geeft `0`, en Grafana toont na 15 seconden verkeer op beide versies |
+| VB-8 | T−10 min | Volg [De terminal klaarmaken (VB-8)](#de-terminal-klaarmaken-vb-8). | De telling van de aanroep van GW-3 geeft `0`, en Grafana toont na 15 seconden verkeer op de gateway |
 | VB-9 | T−8 min | Controleer de levering van de run van VB-5, en stop de ontvanger met `<run> uc3 stop uc3-sftp-receiver` | `<run> uc3-files` toont een CSV met het run-id van VB-5 in de naam, met een `.done`-bestand ernaast |
 
 De volgorde heeft vier redenen.
@@ -175,12 +175,12 @@ De levering logt dan "already delivered".
 
 ### De terminal klaarmaken (VB-8)
 
-De terminal van de presentator is een SSH-sessie op de Beelink.
-Daar staan de secrets, de eigenaar-clone en `just beelink-run`.
+De terminal van de presentator is een SSH-sessie op de demo-host.
+Daar staan de secrets, de eigenaar-clone en `just demo-host-run`.
 Het blok draait in die sessie.
 Draai elk `just`-commando in de worktree van VB-2, ook in de tweede terminal.
-Dat is de houder van de lease, zoals [het Beelink-runbook](beelink-runbook.md#de-stack-delen) beschrijft.
-`mkcert -CAROOT` wijst dan naar de CA op de Beelink, zoals [het Beelink-runbook](beelink-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft.
+Dat is de houder van de lease, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-delen) beschrijft.
+`mkcert -CAROOT` wijst dan naar de CA op de demo-host, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft.
 Vervang `<domein>` door het domein uit [Invulpunten](#invulpunten) voordat je plakt.
 
 ```bash
@@ -354,7 +354,7 @@ FROM ducklake.bronze.hr_cdc_contract WHERE contract_id = '100042-1' ORDER BY _ka
 | Scherm of commando | Dagster, asset `quarantine/hr_employment`, en DuckDB UI met query Q5 |
 | Wat de kijker ziet | De check `no_rejected_rows` toont "Failed" met een oranje waarschuwing, en drie contracten staan er elk met hun regel |
 | Wat de presentator zegt | Foute rijen stoppen de keten niet. Zij gaan naar quarantaine, en contract `100042-1` staat daar niet bij. |
-| Terugval | `https://api.<domein>/catalog/tables/quarantine/hr_employment/preview` |
+| Terugval | De check `no_rejected_rows` in Dagster als de DuckDB UI ontbreekt, en anders het stapbeeld |
 
 #### DP-6 Rapportcijfers
 
@@ -374,7 +374,7 @@ FROM ducklake.bronze.hr_cdc_contract WHERE contract_id = '100042-1' ORDER BY _ka
 | Scherm of commando | `<qlik>`, het werkblad "Medewerkers en FTE uit Cube" in de app `cubetest`, naast het HR-rapport van DP-6 |
 | Wat de kijker ziet | De rij `BEC` in Qlik en de rij "Business & Economie" in het rapport, beide met 36 medewerkers en 30,7 FTE<br>Bovenaan in Qlik staan 186 medewerkers en 143,2 FTE, het totaal van de laatste laadactie |
 | Wat de presentator zegt | Qlik rekent dit cijfer niet zelf uit. Cube levert de definitie, en Qlik geeft hetzelfde cijfer als het platform. Qlik toont de laatste laadactie, dus de wijziging van zojuist staat er nog niet in. |
-| Terugval | Het stapbeeld, en anders de tabel onder "Laadscript" in [de Qlik-notitie](../research/2026-12-24-qlik-cube-voorbereiding.md#laadscript) |
+| Terugval | Het stapbeeld, en anders de tabel met geladen cijfers onder [Qlik opnieuw koppelen](#qlik-opnieuw-koppelen) |
 
 De drie contracten falen op `fte_missing`, `end_before_start` en `cost_centre_unknown`.
 De check heeft severity `WARN` en stopt de keten niet.
@@ -390,7 +390,7 @@ Na een reset bouwt brons opnieuw op uit de volledige stroom.
 
 De demo toont in DP-7 de cijfers die al in de app staan, en laadt niet live.
 De route naar Cube is dicht, en `just spike-qlik-close` wist de sleutels van de gateway.
-Live laden vraagt een open route en een nieuwe registratie van de gateway (zie [de Qlik-notitie](../research/2026-12-24-qlik-cube-voorbereiding.md#gateway-registreren)).
+Live laden vraagt een open route en een nieuwe registratie van de gateway (zie [Qlik opnieuw koppelen](#qlik-opnieuw-koppelen)).
 
 De app staat in de space `spike317` van de Qlik Cloud-proeftenant van de maintainer, in regio `fr`.
 De licentie van de proeftenant loopt tot 2027-01-23.
@@ -563,7 +563,7 @@ Eindigt de replay met een andere exitcode dan 0, dan toont `uc3-replay` de volle
 |---|---|
 | Tijd | 29:00 tot 30:00 |
 | Scherm of commando | Dagster, de runlijst en de checks, en daarna Grafana met het dashboard `Pad D: API gateway` |
-| Wat de kijker ziet | De run van DP-3, de waarschuwing van quarantaine en de geslaagde check `ods_matches_gold` in de events van die run<br>In Grafana staan de aanroepen per versie, met de 401 van GW-2 en de 429 van GW-4<br>In het laatste uur toont de grafiek van `UC3 deliveries` een piek `failed` na DP-3, en toont de grafiek van `UC3 dead letters` de dead letter van DP-3 tot SB-4 |
+| Wat de kijker ziet | De run van DP-3, de waarschuwing van quarantaine en de geslaagde check `ods_matches_gold` in de events van die run<br>In Grafana staan de aanroepen op de gateway, met de 401 van GW-2 en de 429 van GW-4<br>In het laatste uur toont de grafiek van `UC3 deliveries` een piek `failed` na DP-3, en toont de grafiek van `UC3 dead letters` de dead letter van DP-3 tot SB-4 |
 | Wat de presentator zegt | Hier staat het run-id van de wijziging. In Grafana zien wij dat de aanroepen van zojuist zijn geteld. De grafiek van UC3 toont de mislukte levering van DP-3. |
 | Terugval | Alleen Dagster als Grafana ontbreekt, en anders het stapbeeld |
 
@@ -572,7 +572,7 @@ De sensor evalueert een check pas opnieuw als de vorige uitkomst bijna verloopt,
 De presentator toont ze daarom niet.
 
 Het dashboard toont het laatste uur, dus het verkeer van blok GW staat bij ML-2 nog in beeld.
-Na een herstart van de gateway mist het dashboard de eerste aanroep per pad en statuscode.
+Na een herstart van de gateway mist het dashboard de eerste aanroep per statuscode.
 VB-8 geeft daarom vooraf verkeer met dezelfde statuscodes.
 Dat verkeer staat bij ML-2 ook nog in beeld, dus de presentator wijst de laatste piek aan.
 Een replay telt niet mee in de panels van UC3.
@@ -584,8 +584,8 @@ In de grafiek van `UC3 dead letters` staat de dead letter dus van DP-3 tot SB-4,
 | Stap | Wanneer | Actie |
 |---|---|---|
 | RS-1 | tussen twee doorlopen | Voer VB-5 tot en met VB-9 opnieuw uit |
-| RS-2 | na afloop | Zet `chain_schedule` aan, start `uc3-sftp-receiver` met `<run> uc3 start uc3-sftp-receiver` als die nog stilstaat, en geef de stack vrij met `just beelink-release` |
-| RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het Beelink-runbook](beelink-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
+| RS-2 | na afloop | Zet `chain_schedule` aan, start `uc3-sftp-receiver` met `<run> uc3 start uc3-sftp-receiver` als die nog stilstaat, en geef de stack vrij met `just demo-host-release` |
+| RS-3 | na de laatste demo via de tunnel | Trek het vertrouwen in de CA in, zoals [het demo-host-runbook](demo-host-runbook.md#de-stack-openen-vanaf-de-mac) beschrijft |
 | RS-4 | na de laatste demo, uiterlijk op 2027-01-23 | Ruim de Qlik-tenant op met de stappen hieronder, en noem de verwijderde onderdelen in een comment op #414 |
 
 Een reset is altijd nodig.
@@ -598,9 +598,12 @@ Verwijder voor RS-4 deze onderdelen in de Qlik-tenant, in deze volgorde.
 
 1. Verwijder de apps `cubetest` en `cubedirect`.
 2. Verwijder de verbinding `cube_gateway`.
-3. Verwijder de gateway `beelink`.
+3. Verwijder de gateway met de naam onder `QLIK_GATEWAY` in `~/.config/platform/demo-host.conf`.
+   Dat bestand staat op de machine van de presentator.
 4. Verwijder de space `spike317`.
 5. Verwijder `~/.config/platform/qlik-tenant.conf` op de machine van de presentator.
+
+Is Qlik vóór RS-4 [opnieuw gekoppeld](#qlik-opnieuw-koppelen), verwijder dan bij stap 2 en 3 ook de nieuwe verbinding en de nieuwe gateway.
 
 ## Bouwblokken per usecase
 
@@ -629,18 +632,18 @@ De licenties zijn op 23-12-2026 opgevraagd bij de GitHub-API voor de repository 
 | Traefik en oauth2-proxy | alle | open source, MIT |
 | Microsoft Entra ID | alle | propriëtair, alleen als bron van accounts |
 | Basisimages van `dhi.io` | alle | dienst met een login<br>De kern is gratis onder Apache 2.0, met de betaalde abonnementen Select en Enterprise (docs.docker.com/dhi, 23-12-2026) |
-| OVHcloud | alleen als omgeving | propriëtaire clouddienst (zie `docs/reference/keuzes-nu-en-later.md`) |
+| OVHcloud | alleen als omgeving | propriëtaire clouddienst (zie `docs/reference/roadmap.md`) |
 
 Wat de demo niet dekt, per usecase:
 
 - **Usecase 1:** De demo heeft geen echte HR-bron.
   De bron is een Postgres-database met fictieve data (zie `docs/reference/hr-model.md`).
   De demo toont geen verwijdering.
-  Het Beelink-runbook toont die stap onder "Een wijziging en een verwijdering tot in de API".
+  Het demo-host-runbook toont die stap onder "Een wijziging en een verwijdering tot in de API".
   OpenMetadata is een opt-in catalogus en staat standaard uit.
   Zij komt in de demo niet in beeld (zie `docs/reference/srdp.md`).
   Qlik toont geladen cijfers en leest Cube niet live.
-  Direct Query werkt niet via de gateway van Qlik (zie `docs/research/2026-12-24-qlik-cube-voorbereiding.md`).
+  Direct Query werkt niet via de gateway van Qlik (zie `docs/reference/semantische-laag.md`).
 - **Usecase 2:** De demo heeft geen afnemer die zichzelf aanmeldt.
   De portal is alleen-lezen en de setup maakt het abonnement (zie [de API-gateway](api-gateway.md)).
   Het dashboard heeft geen alerting en bewaart 7 dagen aan metrics.
@@ -648,13 +651,18 @@ Wat de demo niet dekt, per usecase:
   De SOAP-koppeling draait, en de demo toont haar niet.
   De panels van UC3 tellen een replay niet mee.
 - **Alle usecases:** De demo heeft geen hoge beschikbaarheid, back-up en herstel, en geen scheiding tussen dev, stage en prod.
-  De demo draait als één stack op één machine (zie `docs/reference/keuzes-nu-en-later.md`).
-- **Toegang tot de opslag:** De demo heeft één schrijf- en één leessleutel voor de opslag.
-  OVHcloud geeft geen tijdelijke sleutels, dus elke route gebruikt eigen sleutels per laag of per rol.
+  De demo draait als één stack op één machine (zie `docs/architecture/deploy.md`).
+- **Toegang tot de opslag:** De demo op Compose heeft één schrijf- en één leessleutel voor de opslag.
+  De code van pad C geeft elke dienst een eigen sleutel, die alleen de lagen van die dienst opent.
+  Dev gebruikt deze sleutels sinds 25 december 2026, en de sleutelcontrole slaagde daar.
+  Stage en prod zijn niet live getest.
+  De sleutel van `hr` opent alle lagen, omdat `hr` de hele keten schrijft en het onderhoud draait.
+  OVHcloud geeft geen tijdelijke sleutels, dus elke route gebruikt vaste sleutels per dienst of per rol.
   Een ingetrokken sleutel werkte in spike #164 nog ongeveer 25 minuten.
-  Pas het verwijderen van de S3-gebruiker weigerde de sleutel binnen ongeveer 3 minuten (zie `docs/research/2026-12-23-toegang-opslag-ovhcloud.md`).
+  Pas het verwijderen van de S3-gebruiker weigerde de sleutel in die spike binnen ongeveer 3 minuten (zie `docs/reference/ovhcloud-s3-toegang.md`).
+  Bij de oefening op dev op 25 december 2026 kreeg elk verzoek met de oude sleutel vanaf 151 s een weigering op rechten, en pas vanaf 993 s kende S3 de sleutel niet meer.
   Alleen diensten krijgen een sleutel, en eindgebruikers lezen via de API of een engine.
-  De inrichting met een S3-gebruiker per laag staat in #388.
+  Het runbook voor een gelekte sleutel staat in `docs/12-leaked-s3-key.md`.
 
 Controleer bij het schrijven en vlak voor de demo de status van elk genoemd issue.
 
@@ -697,13 +705,13 @@ Voer na "niet geslaagd" een nieuwe doorloop uit.
 |---|---|---|
 | Doel | Werkt elke stap? | Past de hele keten in 30 minuten, met spreektekst? |
 | Inhoud | Alle stappen | Alle stappen, met spreektekst |
-| Omgeving | Beelink | Beelink |
+| Omgeving | Demo-host | Demo-host |
 | Wie | Een agent of de presentator | De presentator, hardop |
 | Wanneer | Vóór de generale repetitie | Na een geslaagde doorloop |
 
 Een agent kan de doorloop alleen doen als hij een browser heeft.
 Een controller-run heeft geen browser.
-Op de Beelink is de browserkoppeling niet getest.
+Op de demo-host is de browserkoppeling niet getest.
 Draai de demo op de commit van de generale repetitie.
 Vraag bij een nieuwere commit op de stack eerst een nieuwe doorloop.
 
@@ -723,7 +731,7 @@ Leg per stap vast of de kijker zag wat de stap noemt, en of de terugval nodig wa
 - Of de DuckDB UI laadt zonder internettoegang vanuit de stack.
 - De wachttijd op Debezium na DP-2.
 - De duur van een ketenrun en van de sensoren.
-- De duur van `beelink-up` bij VB-2 als de images opnieuw gebouwd worden.
+- De duur van `demo-host-up` bij VB-2 als de images opnieuw gebouwd worden.
 - De duur van SB-4, want `uc3-replay` bouwt zijn image en wacht aan het eind 15 seconden.
 - De tijd van DP-3 tot het bericht op de dead-letter-topic.
 - Het HR-rapport en het Grafana-dashboard in een browser, achter de SRDP-login.
@@ -732,3 +740,143 @@ Leg per stap vast of de kijker zag wat de stap noemt, en of de terugval nodig wa
 - De geldigheidsduur van de tokens uit VB-8.
   Is die korter dan de demo, draai dan vlak voor GW-2 alleen de twee regels `TOKEN=` en `TOKEN_NOROLE=` opnieuw.
   Plak het hele blok niet opnieuw, want dat zet `$T0` opnieuw en GW-3 geeft dan een lege lijst.
+
+## Qlik opnieuw koppelen
+
+Volg deze sectie om Qlik Cloud weer op Cube te laden.
+DP-7 heeft deze stappen niet nodig, want de app toont de geladen cijfers ook met de route dicht.
+De redenen en beperkingen staan in [een semantische laag op het lake](../reference/semantische-laag.md#qlik).
+
+Deze stappen zijn één keer uitgevoerd, op 24 december 2026, in een tenant zonder gateway.
+Opnieuw registreren is niet getest.
+Na die test stonden in de tenant nog de gateway van de `demo-host`, de verbinding `cube_gateway` en de apps `cubetest` en `cubedirect`.
+`just spike-qlik-close` wiste de sleutels van die gateway.
+Maak daarom een nieuwe gateway en een nieuwe verbinding, en pas de naam in `LIB CONNECT` aan.
+
+De route start een eigen Compose-project, `srdp-qlik-gateway`, met PostgreSQL, Cube en de gateway.
+Cube leest een eigen ODS met de actuele goudrijen van de seed, en niet de ODS van de demo-stack.
+De peildatum ligt vast op 2027-01-04.
+De gateway gebruikt alleen uitgaand verkeer (HTTPS en WSS naar de tenant), en geen service publiceert een poort naar buiten.
+De route is gemeten op 24 december 2026 met Cube 1.8.46, Qlik Data Gateway - Direct Access 1.8.3 en engine 12.3056.0.
+Op een Mac is de gateway niet gestart.
+
+### Nodig
+
+- Een Qlik Cloud-tenant met beheerrechten.
+  De proeftenant loopt tot 2027-01-23, en daarna is een andere tenant nodig.
+- Een login op `dhi.io`, zoals [de SRDP-referentie](../reference/srdp.md) beschrijft.
+- Het compose-bestand van de gateway.
+  Download het in het beheer van de tenant, en zet het in `~/.config/platform/qlik-gateway/` met de naam `docker-compose.qlik-data-gateway-direct-access.yml`.
+  De [Qlik-pagina over de gateway in een container](https://help.qlik.com/en-US/cloud-services/Subsystems/Hub/Content/Sense_Hub/Gateways/direct-access-gateway-setup-container.htm) beschrijft de download.
+
+Het gemeten bestand had `x-version` 1.8.3 en sha256 `ae8007b0ad95cb12a2f2b4ad5d7f4ad56b2f2488c143b83a4468ed5c9da9fc44`.
+Het noemt de services `direct-access-agent-1` en `dcaas-dg-1`.
+`spikes/qlik-gateway/gateway.override.yml` zet beide images op de digest van 1.8.3, ook als een nieuwer bestand andere tags noemt.
+De test `test_gateway_merged_config` in `tests/spikes/test_qlik_gateway.py` controleert de samenvoeging, en slaat over zonder het bestand.
+
+Het bestand van Qlik publiceert de poorten 9027 en 5052 op alle interfaces en 5050 op loopback.
+De override verwijdert deze poorten.
+Start het bestand van Qlik daarom nooit zonder de override.
+
+De override bevat ook twee aanpassingen voor rootless Podman met SELinux.
+
+- De optie `notmpcopyup` op de tmpfs voorkomt dat de agent stopt met `EACCES` op `/tmp/.dotnet`.
+- Beide services krijgen het vaste niveau `s0:c306,c317`, zodat een nieuwe container `configuration.properties` kan lezen.
+
+### De route openen
+
+1. Controleer de cijfers zonder gateway met `just spike-qlik-check`.
+   Het recept geeft exit 0 als alle cijfers gelijk zijn aan platinum.
+2. Start de route met `just spike-qlik-open`.
+
+### Gateway registreren
+
+Voer deze stappen uit nadat `just spike-qlik-open` klaar is.
+
+1. Zet het adres van de tenant met `docker exec direct-access-agent-1 dotnet ConnectorAgent.dll qcs set_config --tenant_url <tenant>.<regio>.qlikcloud.com`.
+2. Maak de sleutels met `docker exec direct-access-agent-1 dotnet ConnectorAgent.dll qcs generate_keys`.
+3. Toon de registratie met `docker exec direct-access-agent-1 dotnet ConnectorAgent.dll qcs get_registration`.
+4. Maak in het beheer van de tenant een gateway van het type Direct Access, en plak de registratie.
+5. Start de agent opnieuw met `docker restart direct-access-agent-1`.
+6. Maak in een gedeelde space een verbinding "PostgreSQL (via Direct Access gateway)" met de waarden onder "Leesaccount".
+
+De tenant toont de gateway daarna als "Connected", en de test van de verbinding geeft "Connection succeeded".
+
+### Leesaccount
+
+`just spike-qlik-open` maakt `~/.config/platform/qlik-cube.secrets` met mode 600 als het bestand ontbreekt.
+
+| Veld | Waarde |
+|---|---|
+| Host | `cube` |
+| Poort | 15432 |
+| Database | `db` |
+| Gebruiker | de key `CUBE_QLIK_SQL_USER` uit dat bestand |
+| Wachtwoord | de key `CUBE_QLIK_SQL_PASSWORD` uit dat bestand |
+
+Een nieuw bestand geeft een nieuw wachtwoord, dus werk dan ook de verbinding in Qlik bij.
+
+### Laadscript
+
+De namen `spike317` en `cube_gateway` zijn de space en de verbinding van de bestaande app.
+Pas ze aan als de verbinding anders heet.
+
+```text
+LIB CONNECT TO 'spike317:cube_gateway';
+units:
+SQL SELECT org_unit_id, MEASURE(active_employees) AS active_employees, MEASURE(total_fte) AS total_fte FROM workforce GROUP BY 1 ORDER BY 1;
+totals:
+SQL SELECT MEASURE(active_employees) AS all_employees, MEASURE(total_fte) AS all_fte FROM workforce;
+```
+
+Laad de cijfers met deze stappen.
+
+1. Open de app `cubetest`, en plak het script in de editor voor het laadscript.
+2. Zet in `LIB CONNECT` de naam van de nieuwe verbinding.
+3. Start de laadactie.
+4. Controleer dat het script 21 onderdelen en 1 totaal laadt.
+5. Vergelijk de cijfers met de tabel onder "Geladen cijfers".
+
+Gebruik de wizard "Add data" niet, en tel een geladen aantal medewerkers nooit op.
+Tel ook de medewerkers en de FTE niet op over alle onderdelen, want een bovenliggend onderdeel telt zijn onderliggende onderdelen mee.
+
+Ontbreekt de app, maak dan de app `cubetest` met het werkblad "Medewerkers en FTE uit Cube".
+Zet daarop de twee totalen en een tabel van de 21 onderdelen, met de geladen velden als dimensies.
+Het werkblad is niet opnieuw opgebouwd vanuit deze beschrijving.
+Zet voor een nieuwe tenant of app ook `QLIK_TENANT_URL` en `QLIK_SHEET_URL` in `~/.config/platform/qlik-tenant.conf`.
+
+### Geladen cijfers
+
+Deze cijfers laadde Qlik op 24 december 2026, gelijk aan platinum met de peildatum 2027-01-04.
+
+| Onderdeel | Medewerkers | FTE |
+|---|---:|---:|
+| `BDV` | 36 | 28,2 |
+| `BDV-FIN` | 12 | 8,9 |
+| `BDV-HRM` | 12 | 11 |
+| `BDV-INF` | 12 | 8,3 |
+| `BEC` | 36 | 30,7 |
+| `BEC-ACC` | 13 | 9,4 |
+| `BEC-BKO` | 13 | 10,9 |
+| `BEC-COM` | 13 | 10,4 |
+| `DH` | 186 | 143,2 |
+| `ONW` | 35 | 26,8 |
+| `ONW-LER` | 13 | 10 |
+| `ONW-PAB` | 12 | 9,3 |
+| `ONW-PED` | 12 | 7,5 |
+| `TEC` | 40 | 27,5 |
+| `TEC-BOU` | 13 | 8,3 |
+| `TEC-ICT` | 14 | 9,8 |
+| `TEC-WTB` | 13 | 9,4 |
+| `ZOR` | 39 | 30 |
+| `ZOR-FYS` | 13 | 10,2 |
+| `ZOR-VED` | 13 | 9,7 |
+| `ZOR-VPK` | 14 | 10,1 |
+| Totaal | 186 | 143,2 |
+
+### De route sluiten
+
+Sluit de route na het laden met `just spike-qlik-close`.
+Het recept eindigt met `qlik route: closed, 0 containers in project srdp-qlik-gateway`.
+Het wist ook de sleutels van de gateway, dus een volgende start vraagt een nieuwe registratie.
+De secret-bestanden blijven bestaan.

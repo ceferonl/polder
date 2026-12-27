@@ -12,6 +12,18 @@ applyTo:
 
 Always use `just`. Run `just` at the repo root to list all commands.
 
+Recipes and scripts run on Linux and on macOS.
+Give `sed -i` a suffix, such as `sed -i.bak`, and remove the copy after the edit.
+Do not use `\|` in a `sed` pattern, because `sed` on macOS then matches nothing and gives no error.
+Use `sed -E` or a separate `-e` for each pattern.
+Do not use `stat -c`, because macOS does not have that option.
+Do not use `realpath --relative-to`, because macOS does not have that option.
+Do not use `timeout` in the `Justfile`, because macOS does not have it. Use `{{_limit}}`.
+Set `LC_ALL=C` in a script that matches `[A-Z]` in a `case`, because `sh` on macOS can match lowercase letters.
+Give `mktemp -d` a template in `"${TMPDIR:-/tmp}"` when a test sets `TMPDIR`.
+Change a secrets file only with `put` or `edit_secrets` from `_secrets_edit` in the `Justfile`.
+These functions leave no copy of the secrets file.
+
 ### Secrets
 
 Never commit secrets. These are gitignored:
@@ -34,7 +46,7 @@ Placeholders use the `CHANGE_ME_*` prefix convention.
 - Values layering: `values.yaml` (base) → `values-local.yaml` → `values-prod.yaml` (gitignored).
 - Every template guarded by `{{- if .Values.<component>.enabled }}`.
 - Domain: `global.domain` is the single source of truth.
-- TLS: check `{{ if .Values.traefik.certResolver }}` for ACME vs local cert.
+- TLS: check `{{ if .Values.global.certResolver }}` for ACME vs local cert.
 - IngressClass: `srdp-traefik`.
 
 ### Container images
@@ -73,6 +85,9 @@ Iceberg (`lake.format: iceberg`) adds these Secrets:
 Never give an app `srdp-lakekeeper-writer` or `srdp-iceberg-s3-writer`, because an app must only read the lake.
 In kind, `just local-secrets` generates them once, from the list in `deploy/secrets.toml`.
 Elsewhere, the operator creates them by hand or from its own secret manager.
+Path C uses one Secret per service, `srdp-ducklake-s3-<service>`.
+Never give a service the bucket owner key.
+The stacks on other clouds also load `values-padc.yaml`, but they keep one writer key and one reader key.
 The Zitadel master key in `srdp-zitadel` must be exactly 32 characters.
 With an external Postgres, set `zitadel-db.enabled: false` and use `values-external-postgres.example.yaml`.
 

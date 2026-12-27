@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Spike #380: pseudonymise HR data with an HMAC key in OpenBao, unsealed by a second OpenBao of the customer.
-# A separate Compose project: it never touches the shared SRDP stack or the Beelink stack.
+# A separate Compose project: it never touches the shared SRDP stack or the demo-host stack.
 # Start it through `just spike-openbao-run`, which passes ~/.config/platform/openbao-spike.secrets.
 name: srdp-openbao-spike
 

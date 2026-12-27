@@ -10,7 +10,7 @@ Op OVHcloud schermen die rechten alleen de catalogus af, want een geweigerde INS
 Catalogus, tabel, principal en grants staan er na een herstart van Polaris nog, omdat de metadata in PostgreSQL staat.
 Het advies is Lakekeeper te houden als Iceberg-catalogus, met Polaris als bewezen terugvaloptie.
 
-Deze notitie hoort bij #163 en bij de rij "Catalogus van de tabellen" in [keuzes nu en later](../reference/keuzes-nu-en-later.md).
+Deze notitie hoort bij #163 en bij [de roadmap](../reference/roadmap.md).
 Alle runs zijn gedaan op 23 december 2026 op de Beelink, met een verse installatie van de spike-stack per run.
 De uitkomsten komen uit de laatste twee runs, `just spike-polaris-run local` (run `20261223T223223Z-3246fa`) en `just spike-polaris-run ovh` (run `20261223T223325Z-96f19d`).
 Twee van de drie eerdere lokale runs en een eerdere OVHcloud-run gaven dezelfde uitkomsten.
@@ -69,7 +69,8 @@ Aan het eind toont het recept het geheugen van de containers met `docker stats -
 ## Uitkomsten op OVHcloud
 
 De eerste tabel vergelijkt de route met eigen sleutels, de tweede de route met STS.
-De kolom Lakekeeper komt uit [spike #94](2026-12-22-iceberg-duckdb-ovhcloud.md), varianten eigen-sleutels en sts.
+De kolom Lakekeeper komt uit spike #94, varianten eigen-sleutels en sts.
+[De vergelijking van tabelformaten](../reference/tabelformaten.md) vat die spike samen.
 
 | Operatie, eigen sleutels | Polaris 1.9.1 | Lakekeeper v0.15.3 (#94) |
 |---|---|---|

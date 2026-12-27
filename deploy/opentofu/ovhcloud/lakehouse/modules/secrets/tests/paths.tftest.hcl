@@ -7,12 +7,6 @@ variables {
     host           = "pg.example.test"
     ca_certificate = "mock-ca"
   }
-  ducklake_s3 = {
-    writer_access_key_id     = "mock-w-id"
-    writer_secret_access_key = "mock-w-secret"
-    reader_access_key_id     = "mock-r-id"
-    reader_secret_access_key = "mock-r-secret"
-  }
   chart_values = {
     postgres_host   = "pg.example.test"
     postgres_port   = 20184
@@ -29,10 +23,9 @@ run "writes_one_path_per_secret" {
   command = plan
   assert {
     condition = toset(keys(output.secrets)) == toset([
-      "srdp/srdp-postgres", "srdp/postgres-ca", "srdp/srdp-ducklake-s3-writer", "srdp/srdp-ducklake-s3-reader",
-      "srdp/srdp-chart-values",
+      "srdp/srdp-postgres", "srdp/postgres-ca", "srdp/srdp-chart-values",
     ])
-    error_message = "The module must output exactly the five OpenTofu secrets on srdp/<secret>."
+    error_message = "The module must output exactly the three OpenTofu secrets on srdp/<secret>."
   }
 }
 
@@ -49,18 +42,6 @@ run "postgres_ca_key" {
   assert {
     condition     = output.secrets["srdp/postgres-ca"] == { "ca.crt" = "mock-ca" }
     error_message = "postgres-ca must hold the ca.crt key."
-  }
-}
-
-run "s3_keys" {
-  command = plan
-  assert {
-    condition     = output.secrets["srdp/srdp-ducklake-s3-writer"] == { "key-id" = "mock-w-id", secret = "mock-w-secret" }
-    error_message = "The writer secret must hold key-id and secret."
-  }
-  assert {
-    condition     = output.secrets["srdp/srdp-ducklake-s3-reader"] == { "key-id" = "mock-r-id", secret = "mock-r-secret" }
-    error_message = "The reader secret must hold key-id and secret."
   }
 }
 

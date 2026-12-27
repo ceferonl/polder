@@ -1,4 +1,4 @@
-"""Create the Zitadel user that the recording logs in with, without admin rights."""
+"""Create the Zitadel user that the recording logs in with. It is no administrator of Zitadel itself."""
 
 import logging
 import os
@@ -13,6 +13,8 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_serializer
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from record_session import NOISY_LOGGERS, VIEWER_FILE_MODE, VIEWER_LOGIN_KEY, VIEWER_PASSWORD_KEY, load_viewer
+
+from srdp.setup.local_secrets import grant_admin_role
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +200,33 @@ def _delete(api: _ZitadelApi, path: str) -> None:
         raise ViewerApiError(msg)
 
 
+def _grant_admin_role(api: _ZitadelApi, user_id: str) -> None:
+    """Give the user the role for Dagster and the SQL console, which the recordings open.
+
+    Args:
+        api: The client, the Zitadel URL and the admin token.
+        user_id: The ID of the user.
+
+    Raises:
+        ViewerApiError: The status is not a success. The message holds no body.
+    """
+
+    def call(method: str, path: str, body: dict | None = None) -> dict:
+        response = api.client.request(
+            method,
+            f"{api.auth_url}/management/v1/{path}",
+            json=body or {},
+            headers={"Authorization": f"Bearer {api.pat.get_secret_value()}"},
+            timeout=HTTP_TIMEOUT_SECONDS,
+        )
+        if response.is_error:
+            msg = f"Zitadel {method} {path}: HTTP {response.status_code}"
+            raise ViewerApiError(msg)
+        return response.json()
+
+    grant_admin_role(call, user_id)
+
+
 def _stored_login(secrets_file: Path) -> str | None:
     """Return the login name in the file, or `None` when `load_viewer` does not accept the file."""
     try:
@@ -217,7 +246,7 @@ def _write_secrets(secrets_file: Path, password: SecretStr) -> None:
 
 
 def ensure_viewer(client: httpx.Client, auth_url: str, admin_pat: SecretStr, secrets_file: Path) -> None:
-    """Make sure the viewer user exists and the secrets file holds its login.
+    """Make sure the viewer user exists with the role platform-admin and the secrets file holds its login.
 
     A login in the file that ends in `-demo-viewer` names a user that this function deletes.
 
@@ -235,6 +264,7 @@ def ensure_viewer(client: httpx.Client, auth_url: str, admin_pat: SecretStr, sec
     found = _find_users(api, VIEWER_USERNAME)
     stored = _stored_login(secrets_file)
     if found and stored == VIEWER_USERNAME:
+        _grant_admin_role(api, found[0].userId)
         logger.info("The viewer %s exists and its file stays.", VIEWER_USERNAME)
         return
     password = SecretStr(generate_password())
@@ -251,6 +281,7 @@ def ensure_viewer(client: httpx.Client, auth_url: str, admin_pat: SecretStr, sec
         )
         user_id = _post(api, "/v2/users/human", body, _CreatedAnswer).userId
     _post(api, f"/v2/users/{user_id}/mfa_init_skipped", _EmptyBody(), _EmptyAnswer)
+    _grant_admin_role(api, user_id)
     if stored and stored.endswith(f"-{VIEWER_USERNAME}"):
         for user in _find_users(api, stored):
             _delete(api, f"/v2/users/{user.userId}")

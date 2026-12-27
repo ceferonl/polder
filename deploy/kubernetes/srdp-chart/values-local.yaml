@@ -1,6 +1,7 @@
 traefik:
   service:
-    type: LoadBalancer
+    spec:
+      type: LoadBalancer
   # ports.*.nodePort is inherited from values.yaml (30080/30443, fixed so
   # kind-config.yaml's host port mapping has something stable to point at).
   tlsStore:
@@ -61,6 +62,10 @@ setup:
 api:
   image:
     pullPolicy: Never
+  # just local-deploy creates the ConfigMap with the mkcert CA.
+  oeapi:
+    caConfigMap: srdp-oeapi-ca
+    authHostAliases: true
 
 duckdbUi:
   image:

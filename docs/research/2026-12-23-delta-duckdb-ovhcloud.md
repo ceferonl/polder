@@ -8,7 +8,7 @@ Het advies is dat Iceberg het tabelformaat na DuckLake blijft.
 DuckDB schrijft de hele keten op Iceberg zelf, en voor Delta zou de schrijfketen een tweede engine nodig hebben.
 
 Deze notitie hoort bij #248 en bij milestone 7 (Verkenning: keuzes naar een platform in productie).
-Ze vergelijkt met de Iceberg-spike van #94, die in [een eigen notitie](2026-12-22-iceberg-duckdb-ovhcloud.md) staat.
+Ze vergelijkt met de Iceberg-spike van #94, waarvan de uitkomsten in [de vergelijking van tabelformaten](../reference/tabelformaten.md) staan.
 Alle runs zijn gedaan op 23 december 2026 op de Beelink, met verse containers en per run een nieuwe prefix in de bucket.
 De tabellen bevatten alleen synthetische rijen.
 
@@ -171,7 +171,7 @@ Het doel van de Flink-spike (#247) blijft dus Iceberg.
 
 | Wat | Waar |
 |---|---|
-| Compose en script | `docs/research/2026-12-23-delta-duckdb-ovhcloud/compose.yml` en `spike.py` |
+| Compose en script | `spikes/delta-duckdb/compose.yml` en `spike.py` |
 | Recepten | `just delta-spike-run <local\|ovh>`, `just delta-spike-clean`, `just delta-spike-down` |
 | Bucket en S3-gebruiker | Die van #94, in `deploy/opentofu/ovhcloud/iceberg-spike/`. Deze spike maakt geen eigen bucket |
 

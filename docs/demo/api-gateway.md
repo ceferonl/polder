@@ -3,7 +3,7 @@
 Pad D zet Gravitee APIM CE vóór de OEAPI-router.
 De gateway valideert het JWT van Zitadel en past rate limiting toe.
 De portal toont de OEAPI-specificatie van de router.
-Het ontwerp en de proef staan in `docs/specs/2026-12-22-issue-97-api-gateway-design.md`.
+De werking staat in [Integratie](../architecture/integration.md#gravitee).
 
 ## Hosts
 
@@ -16,11 +16,34 @@ Het ontwerp en de proef staan in `docs/specs/2026-12-22-issue-97-api-gateway-des
 
 Het commando `just --evaluate domain` toont het domein.
 
+Voor dev is `<domein>` de waarde van `global.domain` in `deploy/gitops/clusters/ovhcloud/dev/apps/srdp-values.yaml`.
+Daar zijn `https://gateway.<domein>` en `https://portal.<domein>` ingesteld als adressen van de gateway en de portal.
+Beide adressen werkten op 25 december 2026 in een test op dev, met een geldig certificaat.
+De [resultaten van die test](../reference/integratielaag-op-dev.md#test-van-de-publieke-ingang-op-25-december-2026) noemen de metingen.
+De lijst [Niet getest](../reference/integratielaag-op-dev.md#niet-getest) noemt wat niet getest is.
+De router staat daar op `https://api.<domein>`.
+Inloggen op de portal kan daar niet van buiten.
+De sectie [Public entry of the gateway on dev](../06-deployment.md#public-entry-of-the-gateway-on-dev) beschrijft de ingang en het beheer ervan.
+
+## Keuzes voor de portal en Gravitee
+
+De portal staat niet achter forwardAuth.
+Dat zou extra OIDC-redirects in oauth2-proxy vragen.
+De portal is openbaar en alleen-lezen.
+Een login op de portal via Zitadel en de beheerconsole achter SSO zijn niet gebouwd.
+
+Gravitee heeft in Compose een eigen PostgreSQL, zodat `srdp-setup` en de gedeelde database buiten pad D blijven.
+De container `gravitee-db` houdt zijn capabilities, omdat de entrypoint van `postgres` met `gosu` van gebruiker wisselt.
+De images van Gravitee schrijven in hun eigen mappen onder `/opt`, en krijgen daarom geen `read_only`.
+De node-API van de gateway op poort 18082 heeft standaard de gebruiker `admin` met een bekend standaardwachtwoord, en luistert alleen op `localhost`.
+Prometheus moet die poort vanuit een andere container bereiken, dus Compose laat haar op alle adressen luisteren.
+Daarom vervangen Compose en de HelmRelease van Gravitee het standaardwachtwoord door een eigen secret, `GRAVITEE_NODE_PASSWORD` en `node-password`.
+
 ## Starten
 
-1. Start op de Beelink de stack met `just beelink-up`.
-   De Beelink laadt de overlay `deploy/docker/docker-compose.integration.yml` standaard.
-   Met `SRDP_STACK_PROFILE=lakehouse` laadt de Beelink die overlay niet.
+1. Start op de demo-host de stack met `just demo-host-up`.
+   De demo-host laadt de overlay `deploy/docker/docker-compose.integration.yml` standaard.
+   Met `SRDP_STACK_PROFILE=lakehouse` laadt de demo-host die overlay niet.
 2. Start op een laptop de stack met `just integration-up -d`.
    `just platform-up` blijft pad A, zonder gateway en zonder Kafka.
    Stap je over van `integration-up`, draai dan eerst `just integration-down`, want `platform-up` laat de broker, de listener, Debezium en de gateway draaien.
@@ -31,7 +54,10 @@ Het commando `just --evaluate domain` toont het domein.
    Ten slotte zet de dienst de gateway als Access URL van elke API in de portal.
    De knop "Explore APIs" opent dan de lijst met alle API's, want de portal gebruikt geen categorieën.
 
-`just docker-secrets` maakt `GRAVITEE_DB_PASSWORD`, `GRAVITEE_ADMIN_PASSWORD` en `GRAVITEE_JWT_SECRET` in `deploy/docker/.env`.
+`just docker-secrets` maakt `GRAVITEE_DB_PASSWORD`, `GRAVITEE_ADMIN_PASSWORD`, `GRAVITEE_JWT_SECRET`, `GRAVITEE_NODE_PASSWORD` en `GRAVITEE_PROPERTIES_ENCRYPTION_SECRET` in `deploy/docker/.env`.
+De beheer-API en de gateway gebruiken `GRAVITEE_PROPERTIES_ENCRYPTION_SECRET` voor versleutelde API-eigenschappen.
+Verander die waarde niet, want Gravitee kan bestaande versleutelde eigenschappen dan niet meer lezen.
+Voer elke API-eigenschap die vóór #508 versleuteld is opnieuw in.
 
 ## Een aanroep via de gateway
 
@@ -63,7 +89,7 @@ Traefik zet Grafana achter de SRDP-login.
 Wie niet is ingelogd, komt eerst bij Zitadel.
 Grafana toont elke bezoeker als anonieme kijker, dus een bezoeker kan niets wijzigen.
 De eigen login van Grafana staat uit.
-Op de Beelink staat het profiel aan.
+Op de demo-host staat het profiel aan.
 Elders zet je `monitoring` in `COMPOSE_PROFILES`, bijvoorbeeld met `COMPOSE_PROFILES=monitoring just integration-up`.
 Die variabele vervangt de waarde uit `deploy/docker/.env`, dus noem er ook elk ander profiel in dat je gebruikt, zoals `COMPOSE_PROFILES=s3,monitoring`.
 
@@ -71,9 +97,9 @@ Het dashboard heeft zes panels.
 
 | Panel | Wat het toont |
 |---|---|
-| `Calls per API` | het aantal aanroepen per seconde, per API-versie (`oeapi-v1` en `oeapi-v2`) |
-| `Response time per API (mean)` | de gemiddelde responstijd per API-versie |
-| `Errors per status code` | het aantal 4xx- en 5xx-antwoorden over 5 minuten, per API-versie en statuscode |
+| `API calls` | het aantal aanroepen per seconde op de API-poort van de gateway |
+| `API response time (mean)` | de gemiddelde responstijd van die aanroepen |
+| `API errors per status code` | het aantal 4xx- en 5xx-antwoorden over 5 minuten, per statuscode |
 | `UC3 deliveries` | het aantal leveringen van UC3 over 5 minuten, per uitkomst (`succeeded` en `failed`) |
 | `UC3 delivery time (mean)` | de gemiddelde doorlooptijd van een levering over 5 minuten |
 | `UC3 dead letters` | het totaal aan dead letters sinds de start van `uc3-camel` |
@@ -82,10 +108,16 @@ De betekenis van de drie UC3-panels staat in `docs/demo/uc3.md`, in de sectie "M
 
 De gateway geeft de responstijd als samenvatting zonder histogramklassen.
 Het panel kan daarom alleen het gemiddelde tonen en geen percentielen.
-Het dashboard leidt de API-versie af uit het pad van de aanroep.
-Een pad onder `/oeapi` is versie 1 en een pad onder `/v2/oeapi` is versie 2.
+De metrics hebben de labels `code` en `local`, en `local` is het adres met de poort die de aanroep ontving.
+De drie panels kiezen poort 8082, zodat de scrape op poort 18082 niet meetelt.
+Het dashboard splitst niet per API-versie, want de gateway heeft geen label voor de API.
+Een label met het pad of de methode geeft een nieuwe reeks voor elke waarde die een bezoeker verzint (#567).
+Een filter op onbekende paden in Traefik lost dat niet op.
+Op 2026-12-25 gaven 20 verzonnen paden onder `/v2/oeapi/persons/` op Gravitee 4.14.17 ook 20 extra reeksen met het padlabel.
+De metrics hebben daarom geen label met het pad, en het dashboard kan onbekende paden niet weglaten.
+Aanroepen naar een onbekend pad tellen dus mee, met statuscode 404.
 
-Zo wek je fouten op voor het panel `Errors per status code`.
+Zo wek je fouten op voor het panel `API errors per status code`.
 
 1. Roep de gateway aan zonder token voor een 401.
    Gebruik het commando bij "Een aanroep via de gateway", zonder de header `Authorization`.
@@ -93,12 +125,12 @@ Zo wek je fouten op voor het panel `Errors per status code`.
 3. Open het dashboard en wacht tot Prometheus de metrics heeft geschraapt.
    Dat duurt maximaal 15 seconden.
 
-De screenshot toont het dashboard op de Beelink op 2026-12-23, na verkeer met een 200, een 401 en een 429 op beide versies.
-De lijnen van `oeapi-v1` en `oeapi-v2` vallen samen, want beide versies kregen hetzelfde verkeer.
+De screenshot toont het dashboard op de demo-host op 2026-12-23, na verkeer met een 200, een 401 en een 429 op beide versies.
+De screenshot is van vóór #567 en toont nog de oude titels en een lijn per API-versie.
 
 ![Het dashboard Pad D: API gateway met de drie gateway-panels](../images/api-gateway.png)
 
-Na een herstart van de gateway verschijnen de eerste aanroepen per pad en statuscode niet in de panels.
+Na een herstart van de gateway verschijnt de eerste aanroep per statuscode niet in de panels.
 De gateway maakt een reeks pas bij de eerste aanroep, dus Prometheus ziet in die reeks geen toename.
 Herhaal stap 1 en 2 na de eerste scrape, zodat de panels de fouten tonen.
 
@@ -111,8 +143,24 @@ De beheer-API van Gravitee heeft geen route via Traefik.
 De beheer-API draait in de dienst `gravitee-management-api` op poort 8083.
 Gebruik voor beheer de gebruiker `admin` met `GRAVITEE_ADMIN_PASSWORD`, vanuit het Docker-netwerk.
 Elke `just integration-up` draait `gravitee-setup` opnieuw.
-`just beelink-up` doet dat alleen met de integratielaag.
+`just demo-host-up` doet dat alleen met de integratielaag.
 De dienst werkt dan het plan en de specificatie van elke versie bij.
+
+## Valkuilen van de gateway
+
+- De JVM van de gateway kent de lokale CA niet, dus het startcommando in Compose voegt die toe aan een kopie van de truststore.
+- De DNS-resolver van Vert.x zet elke naam op `*.localhost` op loopback.
+  `vertx.disableDnsResolver=true` laat de JVM de resolver van het systeem gebruiken.
+- `clientIdClaim` moet `client_id` zijn, omdat een token van Zitadel geen `azp` heeft.
+- De standaardconfig van de management-API heeft vier gebruikers met bekende wachtwoorden.
+  `config/gravitee/management-api.yml` vervangt die config, dus houd die mount in stand.
+- De reporter naar Elasticsearch moet uit staan.
+  Anders blokkeert de gateway zijn event-loop, en bleef de scrape hangen (gemeten op 2026-12-23 met 4.14.17).
+- De metrics hebben geen label voor de API en geen `_bucket`-reeksen, dus een dashboard toont alleen de gemiddelde responstijd over beide versies samen.
+- De eerste aanroep van een nieuwe reeks telt niet mee in `rate`, omdat Gravitee de reeks pas bij die aanroep maakt.
+- UC3 heeft dezelfde limiet van zestig aanroepen per minuut als elke andere client.
+  Een grotere populatie kan een eigen plan vragen.
+- Een pod van de integratielaag kan `Running` blijven terwijl de Java-heap vol is, zoals [Troubleshooting](../07-troubleshooting.md#a-pod-restarts-with-oomkilled) beschrijft.
 
 ## Versies
 
@@ -135,13 +183,13 @@ De header `Deprecation` volgt RFC 9745 en de header `Sunset` volgt RFC 8594.
    Geef de versie een eigen naam, een eigen paginanaam en een eigen `api_version`.
 4. Kies een contextpad dat geen prefix is van een bestaand pad.
    Gravitee weigert paden die elkaars prefix zijn, dus `/oeapi/v3` mag niet.
-5. Start de stack opnieuw met `just integration-up -d` of `just beelink-up`.
+5. Start de stack opnieuw met `just integration-up -d` of `just demo-host-up`.
 6. Open de portal en controleer dat de nieuwe versie met haar specificatie in de lijst staat.
 
 ## Een versie uitfaseren
 
 1. Geef de versie in `scripts/gravitee_setup.py` een `Retirement` met `deprecated_at` en `sunset_at`.
-2. Draai de setup opnieuw met `just integration-up -d` of `just beelink-up`.
+2. Draai de setup opnieuw met `just integration-up -d` of `just demo-host-up`.
 3. Controleer de headers met `curl -s -o /dev/null -D - -H "Authorization: Bearer $TOKEN" "https://gateway.$(just --evaluate domain)<pad-van-de-versie>/persons"`.
    Het antwoord bevat `Deprecation` en `Sunset`.
 4. Wacht tot de sunset-datum is verstreken.
@@ -173,7 +221,7 @@ gravitee -X POST "$M/apis/<api-id>/plans/<plan-id>/_close"
 gravitee -X DELETE "$M/apis/<api-id>"
 ```
 
-Op 2026-12-22 zijn al deze aanroepen getest op de Beelink met Gravitee 4.14.17.
+Op 2026-12-22 zijn al deze aanroepen getest op de demo-host met Gravitee 4.14.17.
 De test draaide op een proef-API met een plan van het type KEY_LESS en zonder abonnement.
 `_close` sluit in Gravitee ook de abonnementen van het plan, maar dat geval is niet getest.
 `DELETE` geeft 400 zolang de API draait of nog een gepubliceerd plan heeft.

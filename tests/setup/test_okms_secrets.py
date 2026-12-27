@@ -22,6 +22,7 @@ from srdp.setup.okms_secrets import (
     DHI_PATH,
     DNS_PATH,
     ENTRA_PATH,
+    LAKE_SERVICES,
     LAKEKEEPER_SECRETS,
     OPTIONAL_TOFU_PATHS,
     REQUIRED_TOFU_PATHS,
@@ -41,16 +42,15 @@ from srdp.setup.okms_secrets import (
 
 SKIPPED_PATHS = {f"srdp/{secret}" for secret in SKIPPED_SECRETS}
 DNS_KEY = {"client-id": "dns-id-x", "client-secret": "dns-secret-x"}
-ENTRA = {"tenant-id": "t1", "client-id": "e1", "client-secret": "s3cr3t", "hr-demo-user": "hr-demo@tenant.test"}
+ENTRA = {"tenant-id": "t1", "client-id": "e1", "client-secret": "s3cr3t", "demo-user": "demo-user@tenant.test"}
 FILES = {DNS_PATH: DNS_KEY, ENTRA_PATH: ENTRA}
 WRITES = {"create", "update"}
 JWT_PATH = "srdp/srdp-openmetadata-jwt"
 TOFU: dict[str, dict[str, object]] = {
     "srdp/srdp-postgres": {"password": "tofu-pw", "username": "avnadmin", "host": "pg.example.test"},
     "srdp/postgres-ca": {"ca.crt": "tofu-ca"},
-    "srdp/srdp-ducklake-s3-writer": {"key-id": "w-id", "secret": "w-secret"},
-    "srdp/srdp-ducklake-s3-reader": {"key-id": "r-id", "secret": "r-secret"},
     "srdp/srdp-chart-values": {"postgres-host": "pg.example.test", "postgres-port": 20184},
+    **{f"srdp/srdp-ducklake-s3-{name}": {"key-id": f"{name}-id", "secret": f"{name}-secret"} for name in LAKE_SERVICES},
     "mesh/routes": {"routes": ["10.10.0.0/20"], "ops_lb_ip": "10.10.15.254"},
 }
 
@@ -127,6 +127,11 @@ def test_skipped_paths_are_never_touched() -> None:
     sync_platform_secrets(store, load_secrets())
     assert not {path for _, path, _ in store.calls} & SKIPPED_PATHS
     assert {"client-id", "client-secret"}.isdisjoint(store.data["srdp/srdp-oauth2-proxy"])
+
+
+def test_backup_key_is_no_platform_secret() -> None:
+    """The key of the backup bucket comes from OpenTofu, so Secret Manager gets no value for it."""
+    assert "srdp-backup-s3-writer" not in {s.secret for s in platform_secrets(load_secrets())}
 
 
 @pytest.mark.parametrize("fail_on", ["srdp/srdp-oauth2-proxy", DNS_PATH, ENTRA_PATH, "srdp/postgres-ca"])
@@ -309,7 +314,10 @@ def test_hr_cdc_path_is_optional() -> None:
     ("text", "match"),
     [
         (json.dumps({p: d for p, d in TOFU.items() if p != "srdp/postgres-ca"}), "srdp/postgres-ca"),
+        (json.dumps({p: d for p, d in TOFU.items() if p != "srdp/srdp-ducklake-s3-hr"}), "srdp/srdp-ducklake-s3-hr"),
         (json.dumps({**TOFU, "srdp/srdp-zitadel": {"masterkey": "leak"}}), "srdp/srdp-zitadel"),
+        (json.dumps({**TOFU, "srdp/srdp-ducklake-s3-writer": {"secret": "leak"}}), "srdp/srdp-ducklake-s3-writer"),
+        (json.dumps({**TOFU, "srdp/srdp-ducklake-s3-reader": {"secret": "leak"}}), "srdp/srdp-ducklake-s3-reader"),
         (json.dumps({**TOFU, "srdp/postgres-ca": {}}), "srdp/postgres-ca"),
         (json.dumps({**TOFU, "srdp/postgres-ca": {"ca.crt": None}}), "srdp/postgres-ca"),
         (json.dumps({**TOFU, "srdp/postgres-ca": "x"}), "srdp/postgres-ca"),
@@ -363,7 +371,7 @@ def test_main_rejects_stdin_before_token(monkeypatch: pytest.MonkeyPatch, tmp_pa
         )
 
 
-def _entra_files(tmp_path: Path, user_line: str = "ENTRA_USER_HR_DEMO=hr-demo@tenant.test\n") -> tuple[Path, Path]:
+def _entra_files(tmp_path: Path, user_line: str = "ENTRA_USER_DEMO=demo-user@tenant.test\n") -> tuple[Path, Path]:
     entra = tmp_path / "entra.secrets"
     entra.write_text("ENTRA_TENANT_ID=t1\nENTRA_CLIENT_ID_ZITADEL=e1\nENTRA_CLIENT_SECRET_ZITADEL=s3cr3t\n")
     user = tmp_path / "entra-user.secrets"
@@ -377,9 +385,9 @@ def test_entra_files_give_all_fields(tmp_path: Path) -> None:
 
 
 def test_entra_quoted_value_loses_quotes(tmp_path: Path) -> None:
-    """A quoted ENTRA_USER_HR_DEMO is stored without its quotes."""
-    values = read_entra_files(*_entra_files(tmp_path, 'ENTRA_USER_HR_DEMO="hr-demo@tenant.test"\n'))
-    assert values["hr-demo-user"] == "hr-demo@tenant.test"
+    """A quoted ENTRA_USER_DEMO is stored without its quotes."""
+    values = read_entra_files(*_entra_files(tmp_path, 'ENTRA_USER_DEMO="demo-user@tenant.test"\n'))
+    assert values["demo-user"] == "demo-user@tenant.test"
 
 
 def test_main_rejects_missing_entra_file_before_token(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -390,7 +398,7 @@ def test_main_rejects_missing_entra_file_before_token(monkeypatch: pytest.Monkey
     calls: list[object] = []
     monkeypatch.setattr(okms_secrets, "fetch_token", lambda *args: calls.append(args) or "token")
     user_file = tmp_path / "entra-user.secrets"
-    user_file.write_text("ENTRA_USER_HR_DEMO=hr-demo@tenant.test\n")
+    user_file.write_text("ENTRA_USER_DEMO=demo-user@tenant.test\n")
     with pytest.raises(ValueError, match=r"entra\.secrets missing"):
         okms_secrets.main(
             ["dev", str(dns_file), str(tmp_path / "entra.secrets"), str(user_file), str(tmp_path / "dhi.secrets")]
@@ -399,9 +407,9 @@ def test_main_rejects_missing_entra_file_before_token(monkeypatch: pytest.Monkey
 
 
 def test_entra_empty_key_names_key(tmp_path: Path) -> None:
-    """An empty ENTRA_USER_HR_DEMO raises with the key and no secret value."""
-    with pytest.raises(ValueError, match="ENTRA_USER_HR_DEMO") as err:
-        read_entra_files(*_entra_files(tmp_path, "ENTRA_USER_HR_DEMO=\n"))
+    """An empty ENTRA_USER_DEMO raises with the key and no secret value."""
+    with pytest.raises(ValueError, match="ENTRA_USER_DEMO") as err:
+        read_entra_files(*_entra_files(tmp_path, "ENTRA_USER_DEMO=\n"))
     assert "s3cr3t" not in str(err.value)
 
 

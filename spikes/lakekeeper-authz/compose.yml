@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Spike #389: Lakekeeper with login through Zitadel (OIDC) and privileges per table in OpenFGA.
-# A separate Compose project: it never touches the shared SRDP stack or the Beelink stack.
+# A separate Compose project: it never touches the shared SRDP stack or the demo-host stack.
 # Start it through `just spike-lakekeeper-authz-run`, which passes ~/.config/platform/lakekeeper-authz-spike.secrets.
 # Storage runs without STS and without remote signing, as variant own-keys of #163.
 name: srdp-lakekeeper-authz-spike

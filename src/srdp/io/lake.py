@@ -163,6 +163,16 @@ class ForeignFileError(RuntimeError):
     """A file that would be deleted as an orphan can belong to another catalog."""
 
 
+class LakeLocations(BaseModel):
+    """The files and addresses of a lake.
+
+    ``directories`` are path or URL prefixes. ``paths`` are exact.
+    """
+
+    directories: list[str]
+    paths: list[str] = []
+
+
 class LakeCatalog(ABC):
     """Base class for lake table formats.
 
@@ -184,6 +194,11 @@ class LakeCatalog(ABC):
     @abstractmethod
     def has_maintenance(self) -> bool:
         """Whether the maintenance methods work on this format. Otherwise each raises ``NotImplementedError``."""
+
+    @property
+    @abstractmethod
+    def locations(self) -> LakeLocations:
+        """What a connection must reach to read this lake, apart from a Postgres catalog that is already attached."""
 
     @abstractmethod
     def attach(self, conn: duckdb.DuckDBPyConnection, *, writer: bool) -> None:
@@ -284,6 +299,8 @@ class LakeCatalog(ABC):
 
         Raises:
             LakeLockedError: If the lock is still held after ``timeout``.
+            psycopg2.OperationalError: If the catalog database cannot be reached,
+                or the session of the lock is lost when the block ends without error.
         """
 
     @abstractmethod

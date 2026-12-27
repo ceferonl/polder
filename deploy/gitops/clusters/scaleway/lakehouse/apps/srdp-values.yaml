@@ -26,7 +26,8 @@ spec:
       pgDatabase: rdb
     traefik:
       service:
-        type: LoadBalancer
+        spec:
+          type: LoadBalancer
         annotations:
           service.beta.kubernetes.io/scw-loadbalancer-ip-ids: ${LB_IP_ID}
           service.beta.kubernetes.io/scw-loadbalancer-zone: ${LB_ZONE}
@@ -38,6 +39,12 @@ spec:
     ducklakeStorage:
       s3:
         prefix: lakehouse
+        # This cloud has one reader key. values-padc.yaml names one Secret per app.
+        keySecrets:
+          api: srdp-ducklake-s3-reader
+          duckdbUi: srdp-ducklake-s3-reader
+          marimo: srdp-ducklake-s3-reader
+          streamlit: srdp-ducklake-s3-reader
     # The Zitadel and oauth2-proxy subcharts cannot template global.domain.
     zitadel:
       zitadel:

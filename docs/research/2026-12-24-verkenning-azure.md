@@ -33,19 +33,19 @@ De EU Data Boundary houdt klantdata, persoonsgegevens en data van professionele 
 Regionale diensten in een EU-regio vallen eronder, en niet-regionale diensten vragen extra instellingen.
 
 Het advies is West Europe, omdat die regio in Nederland ligt en de instellingen daar vaak al hun omgeving hebben.
-De testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/reference/keuzes-nu-en-later.md`, rij "Regio").
+De testrun gebruikt één zone, net als Gravelines op OVHcloud (`docs/architecture/deploy.md`).
 De testrun controleert of elke gekozen dienst in West Europe beschikbaar is, voordat OpenTofu iets aanmaakt.
 
 ## Score in "Later: volledig Europees"
 
 [EU Sovereignty Score](https://eusovereigntyscore.eu/nl/vendors/azure) geeft Microsoft Azure een totaal van 27 van 100, laatst nagekeken op 1 oktober 2026.
-In de termen van de tabel ["Later: volledig Europees"](../reference/keuzes-nu-en-later.md#later-volledig-europees) is dat J 10, L 40 en B 15.
+In de termen van de tabel ["Volledig Europees"](../reference/roadmap.md#volledig-europees) is dat J 10, L 40 en B 15.
 De site noemt voor J het hoofdkantoor in de VS, de CLOUD Act en FISA 702.
 Azure past dus niet, want de grens van die tabel is J 100 en L en B elk minstens 80.
 OVHcloud staat in dezelfde tabel op 100 / 60 / 55 en past ook niet.
 Een instelling die Azure kiest, wint aan aansluiting op haar huidige omgeving en verliest op alle drie de deelscores.
 Open software op AKS houdt een overstap mogelijk, zoals de tabel ook voor OVHcloud zegt.
-De rij voor Azure in `docs/reference/keuzes-nu-en-later.md` volgt met de vergelijking van #351.
+De vergelijking van #351 voor Azure volgt in `docs/reference/roadmap.md`.
 
 ## Onderdelen
 
@@ -81,7 +81,7 @@ De kolom "Beheerd of zelf" zegt wie het onderdeel op Azure draait.
 | Koppeling | Op Compose en OVHcloud | Op Azure | Wat moet anders |
 |:---|:---|:---|:---|
 | DuckLake-catalogus en opslag | De catalogus in Postgres bewaart `DATA_PATH` `s3://…`, en DuckDB schrijft met een S3-sleutel (`src/srdp/io/ducklake.py:224-230`) | Met Garage blijft het `s3://`. Met Blob wordt het `az://…` of `abfss://…`. DuckLake noemt Azure Blob als opslag ([DuckLake](https://ducklake.select/docs/stable/duckdb/usage/choosing_storage)), en DuckDB schrijft naar Azure met `COPY` sinds 1.4.3 ([azure-extensie](https://duckdb.org/docs/2.0/core_extensions/azure.html), [1.4.3](https://duckdb.org/2025/12/09/announcing-duckdb-143)) | Met Garage niets. Met Blob een nieuwe backend, zie [Advies voor de opslag](#advies-voor-de-opslag). De catalogus bewaart het pad waarmee hij is gemaakt (`src/srdp/io/ducklake.py:385-390`), dus een wissel van backend vraagt een nieuwe catalogus |
-| dlt en catalogus met opslag | dlt schrijft brons via de `ducklake`-destination in dezelfde catalogus en dezelfde `DATA_PATH` (spec pad A, B9) | De `ducklake`-destination van dlt noemt voor Azure alleen `abfss://`, via de fallback op fsspec ([dlt ducklake](https://dlthub.com/docs/dlt-ecosystem/destinations/ducklake)) | Met Blob moet `DATA_PATH` dus `abfss://` zijn, zodat DuckDB en dlt hetzelfde pad lezen. `abfss://` vraagt een account met hiërarchische namespace, want zonder die namespace faalt het DFS-endpoint ([soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview)). Dat is een afleiding, en de testrun moet het bevestigen |
+| dlt en catalogus met opslag | dlt schrijft brons via de `ducklake`-destination in dezelfde catalogus en dezelfde `DATA_PATH` (`dlt_destination` in `src/srdp/io/lake_dlt.py`) | De `ducklake`-destination van dlt noemt voor Azure alleen `abfss://`, via de fallback op fsspec ([dlt ducklake](https://dlthub.com/docs/dlt-ecosystem/destinations/ducklake)) | Met Blob moet `DATA_PATH` dus `abfss://` zijn, zodat DuckDB en dlt hetzelfde pad lezen. `abfss://` vraagt een account met hiërarchische namespace, want zonder die namespace faalt het DFS-endpoint ([soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview)). Dat is een afleiding, en de testrun moet het bevestigen |
 | Lees- en schrijfrol op de opslag | Een S3-schrijfsleutel voor Dagster en een leessleutel voor de apps, als de Secrets `srdp-ducklake-s3-writer` en `srdp-ducklake-s3-reader` | Met Garage gelijk. Met Blob de rollen Storage Blob Data Contributor en Storage Blob Data Reader, of een service principal per rol. DuckDB kent `credential_chain` met `workload_identity` en `service_principal` ([azure-extensie](https://duckdb.org/docs/2.0/core_extensions/azure.html)) | Met Blob en workload identity is er geen Secret met een vaste naam. Dat wijkt af van `deploy/secrets.toml`, dus een backend voor Azure moet kiezen tussen een service principal in een Secret en workload identity |
 | Dagster, apps en Postgres | TLS met `verify-full` op managed Postgres (`values-external-postgres.example.yaml:17`) | Gelijk, met het CA van de Flexible Server | De CA-bundel van Azure in het Secret of de ConfigMap van het CA |
 | Debezium en de HR-bron | Logische replicatie op de bron-Postgres (#102) | Microsoft heeft een tutorial voor Debezium met Azure Database for PostgreSQL ([Debezium](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-kafka-connect-debezium)) | De HR-bron mag in de testrun een pod blijven. Als hij op de Flexible Server staat, moet logische replicatie daar aan |
@@ -107,7 +107,7 @@ Er zijn twee opties.
 | dlt | Gelijk aan nu, met `s3://` | Alleen `abfss://` via fsspec, dus een account met hiërarchische namespace |
 | Lees- en schrijfrol | Gelijk aan nu, met twee sleutels | Rollen op het account of een service principal per rol, met een nieuwe regel in `deploy/secrets.toml` |
 | Duurzaamheid en back-up | Garage draait met één replica op één PVC (`templates/garage.yaml:47`), en de chart noemt het "Not for production" | Beheerd door Azure, met soft delete van 1 tot 365 dagen ([soft delete](https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview)). Met hiërarchische namespace beschermt soft delete alleen tegen verwijderen en niet tegen overschrijven, en versiebeheer werkt niet ([feature support](https://learn.microsoft.com/en-us/azure/storage/blobs/storage-feature-support-in-storage-accounts)) |
-| Score | Garage scoort 100 / 95 / 100 (`docs/reference/keuzes-nu-en-later.md`) | Azure scoort 10 / 40 / 15 |
+| Score | Garage scoort 100 / 95 / 100 (`docs/reference/roadmap.md#volledig-europees`) | Azure scoort 10 / 40 / 15 |
 
 Het advies voor de testrun #345 is Garage in AKS, op een PVC van een Azure Disk.
 De reden is dat de testrun dan de belofte van ADR-0017 test zonder de kern te wijzigen, en dat de controles van de lees- en schrijfrol in de testset gelijk blijven aan OVHcloud.
@@ -144,9 +144,9 @@ Dat vraagt een aparte proef buiten #346.
 Het advies is dat Zitadel op Azure blijft, met Entra ID als upstream-IdP.
 De demo werkt zo al sinds #15 en #28, en #167 leidt de rollen in Zitadel af uit groepen in Entra.
 Direct inloggen met Entra kan met de provider `entra-id` van oauth2-proxy ([oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/configuration/providers/ms_entra_id)).
-Maar de OEAPI-router valideert het token zelf (spec pad A, B10), en dan veranderen de issuer, de audience en de claim met de rollen.
+Maar de OEAPI-router valideert het token zelf ([OEAPI](../architecture/api.md#oeapi)), en dan veranderen de issuer, de audience en de claim met de rollen.
 Dat vraagt een wijziging aan de API.
-Zitadel scoort bovendien 100 / 100 / 90, en Entra ID 10 / 40 / 15 (`docs/reference/keuzes-nu-en-later.md`), dus Zitadel houdt de login los van de cloud.
+Zitadel scoort bovendien 100 / 100 / 90, en Entra ID 10 / 40 / 15 (`docs/reference/roadmap.md#volledig-europees`), dus Zitadel houdt de login los van de cloud.
 
 ## Wat een testrun nodig heeft
 

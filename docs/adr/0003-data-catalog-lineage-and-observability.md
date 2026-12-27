@@ -121,7 +121,7 @@ The dlt load into bronze opens its own connection, and since issue #434 that con
 dlt has no setting for `META_SECRET`, so its `statements` setting attaches the catalog first, and the catalog URL that dlt gets holds no password.
 dlt then runs its own `ATTACH IF NOT EXISTS`, which finds the attached catalog and does nothing.
 
-The sovereignty score of Grafana is 10 / 60 / 65 (see `docs/reference/keuzes-nu-en-later.md`).
+The sovereignty score of Grafana is 10 / 60 / 65 (see `docs/reference/roadmap.md`).
 Loki and Alloy come from the same company, Grafana Labs, so they carry the same score.
 They are open source under AGPL and the platform hosts them itself.
 Alloy runs with `--disable-reporting`, so it sends no usage statistics to Grafana Labs and no data leaves the platform.
@@ -130,7 +130,7 @@ The demo already used Grafana for dashboards, so Loki adds no new vendor.
 Two other options were dropped.
 Promtail is no longer maintained, and Alloy replaces it.
 The Loki Docker log driver needs a Docker logging plugin, and Podman does not support those plugins.
-The Beelink runs rootless Podman, so Alloy reads the logs through the Docker-compatible API with `loki.source.docker`.
+The demo-host runs rootless Podman, so Alloy reads the logs through the Docker-compatible API with `loki.source.docker`.
 In Kubernetes, Alloy reads them with `loki.source.kubernetes`, limited to the namespace by a Role.
 
 The container socket gives full access to the container API, and a read-only mount does not limit the API.

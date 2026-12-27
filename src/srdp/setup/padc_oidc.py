@@ -13,6 +13,7 @@ from srdp.setup.local_secrets import (
     ensure_entra_idp,
     env_value,
     gated_hosts,
+    provision_access,
     provision_oidc,
     secret_value,
     usable_client_id,
@@ -97,7 +98,7 @@ def stored_entra(store: SecretStore) -> EntraLogin:
             raise RuntimeError(msg)
         values[name] = value.strip()
     idp = "\n".join(f"{ENTRA_FIELDS[name]}={values[name]}" for name in IDP_FIELDS)
-    return EntraLogin(idp=idp, user=values["hr-demo-user"])
+    return EntraLogin(idp=idp, user=values["demo-user"])
 
 
 def put_uc3_client(store: SecretStore, setup: DemoSetup) -> bool:
@@ -156,7 +157,7 @@ def main(argv: list[str]) -> None:
     """Provision the Zitadel client for ``argv = [namespace, domain, env]`` and write its client ID to stdout.
 
     The Entra values come from ``srdp/srdp-entra`` in Secret Manager, where ``just padc-secrets`` puts them.
-    It sets the Zitadel IdP ``Microsoft`` from them. It also makes the demo project, gives the Entra user the role
+    It sets the Zitadel IdP ``Microsoft`` from them, and gives the first administrator ``platform-admin``. It also makes the demo project, gives the Entra user the role
     ``hr-reader``, writes the project ID to ConfigMap ``srdp-oeapi`` and keeps the service accounts
     in ``~/.config/platform/padc-<env>-accounts`` with mode 600.
 
@@ -185,6 +186,7 @@ def main(argv: list[str]) -> None:
     pat = (secret_value(namespace, PAT_SECRET, "pat") or "").strip()
     ensure_entra_idp(zitadel_admin_api(domain, pat), entra.idp)
     accounts_path = accounts_file(Path.home() / ".config" / "platform", env)
+    provision_access(api, domain)
     setup = ensure_demo_project(api, namespace, accounts_path, entra.user)
     integration_id = os.environ.get("INTEGRATION_OKMS_ID")
     integration_endpoint = os.environ.get("INTEGRATION_OKMS_REST_ENDPOINT")

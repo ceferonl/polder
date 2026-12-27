@@ -17,12 +17,12 @@ spec:
     spec:
       {{- include "srdp.imagePullSecrets" . | nindent 6 }}
       {{- include "srdp.podSecurityContext" . | nindent 6 }}
-      {{- if and .Values.api.oeapi.enabled .Values.api.oeapi.authHostAliases }}
+      {{- if .Values.api.oeapi.authHostAliases }}
       hostAliases:
         {{- index .Values "oauth2-proxy" "hostAliases" | toYaml | nindent 8 }}
       {{- end }}
       initContainers:
-        {{- include "srdp.waitForLake" . | nindent 8 }}
+        {{- include "srdp.waitForLake" (dict "root" . "app" "api") | nindent 8 }}
       containers:
         - name: api
           image: {{ include "srdp.image" (list . .Values.api.image) }}
@@ -35,12 +35,14 @@ spec:
           envFrom:
             {{- include "srdp.ducklakeEnvFrom" . | nindent 12 }}
           env:
-            {{- include "srdp.ducklakeEnv" . | nindent 12 }}
+            {{- include "srdp.ducklakeEnv" (dict "root" . "app" "api") | nindent 12 }}
             - name: DAGSTER_GRAPHQL_URL
               value: "http://{{ .Release.Name }}-dagster-webserver{{ if and .Values.api.dagsterReadOnlyWebserver .Values.dagster.dagsterWebserver.enableReadOnly }}-read-only{{ end }}.{{ .Release.Namespace }}.svc.cluster.local:80/graphql"
+            - name: SRDP_DOMAIN
+              value: {{ .Values.global.domain | quote }}
             - name: DAGSTER_REPOSITORY_LOCATION
               value: {{ (index (index .Values.dagster "dagster-user-deployments" "deployments") 0).name | quote }}
-            {{- if .Values.api.oeapi.enabled }}
+            # The role check of the lake tables and of Dagster and the SQL console.
             - name: OEAPI_ISSUER
               value: {{ printf "https://auth.%s" .Values.global.domain | quote }}
             - name: OEAPI_JWKS_URL
@@ -50,10 +52,15 @@ spec:
                 configMapKeyRef:
                   name: srdp-oeapi
                   key: project-id
+                  {{- if not .Values.api.oeapi.enabled }}
+                  # Without the ID the API starts and refuses every role check.
+                  optional: true
+                  {{- end }}
             {{- if .Values.api.oeapi.caConfigMap }}
             - name: OEAPI_CA_BUNDLE
               value: /etc/oeapi-ca/ca.pem
             {{- end }}
+            {{- if .Values.api.oeapi.enabled }}
             - name: ODS_PG_HOST
               value: {{ .Values.global.postgresqlHost | quote }}
             {{- with .Values.global.postgresqlPort }}
@@ -71,13 +78,13 @@ spec:
                   key: password
             {{- end }}
           {{- include "srdp.ducklakeVolumeMounts" . | nindent 10 }}
-          {{- if and .Values.api.oeapi.enabled .Values.api.oeapi.caConfigMap }}
+          {{- if .Values.api.oeapi.caConfigMap }}
             - name: oeapi-ca
               mountPath: /etc/oeapi-ca
               readOnly: true
           {{- end }}
       {{- include "srdp.ducklakeVolumes" . | nindent 6 }}
-      {{- if and .Values.api.oeapi.enabled .Values.api.oeapi.caConfigMap }}
+      {{- if .Values.api.oeapi.caConfigMap }}
         - name: oeapi-ca
           configMap:
             name: {{ .Values.api.oeapi.caConfigMap | quote }}

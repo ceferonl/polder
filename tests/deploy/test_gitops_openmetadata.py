@@ -4,13 +4,13 @@ import base64
 import copy
 import re
 import shutil
-import subprocess
+import tempfile
 import tomllib
 from pathlib import Path
 
 import pytest
 import yaml
-from tests.deploy.chart_schemas import external_schemas, unpack_chart
+from tests.deploy.chart_schemas import external_schemas, helm_template, unpack_chart
 from tests.deploy.test_gitops import (
     DEV_MONITORING_SECRETS,
     DOMAIN_ROOT,
@@ -81,22 +81,26 @@ def leaf_release(env: str, name: str) -> dict:
 
 
 def render_release(env: str, name: str) -> list[dict]:
-    """Render the pinned chart of a HelmRelease with the values of a leaf and fake valuesFrom values."""
+    """Render a HelmRelease of a leaf: pinned chart, fake valuesFrom values and its postRenderers."""
     spec = leaf_release(env, name)["spec"]
     values = copy.deepcopy(spec["values"])
     for ref in spec.get("valuesFrom", []):
         set_path(values, ref["targetPath"], FAKE_CHART_VALUES[ref["valuesKey"]])
     chart = spec["chart"]["spec"]
     archive = CHARTS / f"{chart['chart']}-{chart['version']}.tgz"
-    result = subprocess.run(  # noqa: S603
-        ["helm", "template", spec["releaseName"], str(archive), "--namespace", NAMESPACE, "--values", "-"],  # noqa: S607
-        input=yaml.safe_dump(values),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    return [doc for doc in yaml.safe_load_all(result.stdout) if doc]
+    args = [spec["releaseName"], str(archive), "--namespace", NAMESPACE, "--values", "-"]
+    rendered = helm_template(*args, stdin=yaml.safe_dump(values))
+    patches = [p for r in spec.get("postRenderers", []) for p in r["kustomize"]["patches"]]
+    return [doc for doc in yaml.safe_load_all(post_render(rendered, patches) if patches else rendered) if doc]
+
+
+def post_render(manifests: str, patches: list[dict]) -> str:
+    """Apply the Kustomize patches of postRenderers to rendered manifests, as helm-controller does."""
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "rendered.yaml").write_text(manifests)
+        kustomization = {"resources": ["rendered.yaml"], "patches": patches}
+        (Path(folder) / "kustomization.yaml").write_text(yaml.safe_dump(kustomization))
+        return kustomize_build(Path(folder))
 
 
 def pod_specs(docs: list[dict]) -> list[dict]:
@@ -279,19 +283,50 @@ def test_server_is_hardened(env: str) -> None:
 def test_prefers_a_node_without_srdp(env: str, name: str, kind: str) -> None:
     """The big pod prefers, and does not require, a node without pods of the release srdp."""
     [workload] = [d for d in render_release(env, name) if d["kind"] == kind]
-    assert workload["spec"]["template"]["spec"]["affinity"] == {
-        "podAntiAffinity": {
-            "preferredDuringSchedulingIgnoredDuringExecution": [
-                {
-                    "weight": 100,
-                    "podAffinityTerm": {
-                        "topologyKey": "kubernetes.io/hostname",
-                        "labelSelector": {"matchLabels": {"app.kubernetes.io/instance": "srdp"}},
-                    },
-                }
-            ]
+    anti_affinity = workload["spec"]["template"]["spec"]["affinity"]["podAntiAffinity"]
+    assert anti_affinity["preferredDuringSchedulingIgnoredDuringExecution"] == [
+        {
+            "weight": 100,
+            "podAffinityTerm": {
+                "topologyKey": "kubernetes.io/hostname",
+                "labelSelector": {"matchLabels": {"app.kubernetes.io/instance": "srdp"}},
+            },
         }
+    ]
+    if kind == "StatefulSet":
+        assert "requiredDuringSchedulingIgnoredDuringExecution" not in anti_affinity
+
+
+@pytest.mark.parametrize("env", OPENMETADATA_LEAVES)
+def test_server_avoids_the_search_node(env: str) -> None:
+    """The server never runs on the node of the search index."""
+    [workload] = [d for d in render_release(env, "openmetadata") if d["kind"] == "Deployment"]
+    anti_affinity = workload["spec"]["template"]["spec"]["affinity"]["podAntiAffinity"]
+    assert anti_affinity["requiredDuringSchedulingIgnoredDuringExecution"] == [
+        {
+            "topologyKey": "kubernetes.io/hostname",
+            "labelSelector": {"matchLabels": {"app.kubernetes.io/instance": "openmetadata-search"}},
+        }
+    ]
+
+
+@pytest.mark.parametrize("env", OPENMETADATA_LEAVES)
+def test_server_update_needs_no_second_pod(env: str) -> None:
+    """An update of the server makes no extra pod."""
+    [workload] = [d for d in render_release(env, "openmetadata") if d["kind"] == "Deployment"]
+    assert workload["spec"]["replicas"] == 1
+    assert workload["spec"]["strategy"] == {
+        "type": "RollingUpdate",
+        "rollingUpdate": {"maxSurge": 0, "maxUnavailable": 1},
     }
+
+
+@pytest.mark.parametrize("env", OPENMETADATA_LEAVES)
+def test_reindex_job_shares_the_search_node(env: str) -> None:
+    """The reindex job has no required rule and keeps the preferred rule against SRDP pods."""
+    [job] = [d for d in render_release(env, "openmetadata") if d["kind"] == "CronJob"]
+    anti_affinity = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["affinity"]["podAntiAffinity"]
+    assert set(anti_affinity) == {"preferredDuringSchedulingIgnoredDuringExecution"}
 
 
 def test_releases_wait_in_order() -> None:

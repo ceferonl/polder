@@ -32,6 +32,7 @@ docs/architecture-viewer/
 # Terraform
 .terraform
 deploy/opentofu/ovhcloud/lakehouse/modules/**/.terraform.lock.hcl
+deploy/opentofu/ovhcloud/modules/**/.terraform.lock.hcl
 terraform.tfstate
 terraform.tfstate.backup
 terraform.tfstate.*.backup
@@ -77,3 +78,6 @@ logs/
 # Claude Code worktrees
 .claude/worktrees/
 /.lighthouse/work/
+
+# Strix pentest output
+strix_runs/

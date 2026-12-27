@@ -29,44 +29,59 @@ http:
         - "websecure"
       service: "zitadel"
       rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) && !PathPrefix(`/ui/v2/login`) && !PathPrefix(`/oauth2/`))'
+      middlewares:
+        - "no-encoded-slash"
     zitadel-login:
       entryPoints:
         - "websecure"
       service: "zitadel-login"
       rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) && PathPrefix(`/ui/v2/login`))'
+      middlewares:
+        - "no-encoded-slash"
     oauth2-proxy:
       service: "oauth2-proxy"
       rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) || Host(`marimo.{{ env "SRDP_DOMAIN" }}`) || Host(`dagster.{{ env "SRDP_DOMAIN" }}`) || Host(`streamlit.{{ env "SRDP_DOMAIN" }}`) || Host(`{{ env "SRDP_DOMAIN" }}`) || Host(`marquez.{{ env "SRDP_DOMAIN" }}`) || Host(`api.{{ env "SRDP_DOMAIN" }}`) || Host(`duckdb.{{ env "SRDP_DOMAIN" }}`)) && PathPrefix(`/oauth2/`)'
+      middlewares:
+        - "no-encoded-slash"
     dagster:
       service: "dagster"
       rule: 'Host(`dagster.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
-        - "zitadel-errors"
-        - "zitadel-auth"
+        - "no-encoded-slash"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-platform-admin"
+        - "strip-access-token"
     marimo:
       service: "marimo"
       rule: 'Host(`marimo.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
+        - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
     streamlit:
       service: "streamlit"
       rule: 'Host(`streamlit.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
+        - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
     api:
       service: "api"
       rule: 'Host(`api.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
+        - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth-token"
     duckdb-ui:
       service: "duckdb-ui"
       rule: 'Host(`duckdb.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
-        - "zitadel-errors"
-        - "zitadel-auth"
+        - "no-encoded-slash"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-platform-admin"
+        - "strip-access-token"
     # DuckDB UI's frontend makes its own background API calls (/localToken,
     # /ddb/run, /ddb/interrupt, /ddb/tokenize, /localEvents, all confirmed by
     # reading its own bundle) that can legitimately return their own 401 from
@@ -75,17 +90,21 @@ http:
     # them with a CORS error a background fetch() can't follow. This more
     # specific router (Traefik favors the longer/more specific rule
     # automatically, no explicit priority needed) keeps the real auth check
-    # (zitadel-auth) but skips the rewrite for DuckDB's own API surface.
+    # and the role check but skips the rewrite for DuckDB's own API surface.
     # /localEvents is a long-lived EventSource (SSE) stream, not a
     # request/response, see src/srdp/duckdb_ui/proxy.py.
     duckdb-ui-internal:
       service: "duckdb-ui"
       rule: 'Host(`duckdb.{{ env "SRDP_DOMAIN" }}`) && (Path(`/localToken`) || Path(`/localEvents`) || PathPrefix(`/ddb/`))'
       middlewares:
-        - "zitadel-auth"
+        - "no-encoded-slash"
+        - "zitadel-auth-token"
+        - "require-platform-admin"
+        - "strip-access-token"
     marquez:
       service: "marquez-web"
       rule: 'Host(`marquez.{{ env "SRDP_DOMAIN" }}`)'
+      # No no-encoded-slash: the UI puts names such as uc3%2Fhr_csv_delivery in the path.
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
@@ -93,6 +112,7 @@ http:
       service: "hub"
       rule: 'Host(`{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
+        - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
   services:
@@ -141,6 +161,9 @@ http:
         servers:
           - url: "http://hub:8080"
   middlewares:
+    no-encoded-slash:
+      encodedCharacters:
+        allowEncodedSlash: false
     zitadel-auth:
       forwardAuth:
         address: "http://oauth2-proxy:4180/oauth2/auth"
@@ -148,7 +171,9 @@ http:
         authResponseHeaders:
           - "X-Auth-Request-User"
           - "X-Auth-Request-Email"
-    # The API alone gets the user's access token, for its /token page.
+    # The API gets the user's access token, for its /token page and its role
+    # checks. A router with this middleware for another app also needs
+    # strip-access-token.
     zitadel-auth-token:
       forwardAuth:
         address: "http://oauth2-proxy:4180/oauth2/auth"
@@ -157,6 +182,28 @@ http:
           - "X-Auth-Request-User"
           - "X-Auth-Request-Email"
           - "X-Auth-Request-Access-Token"
+    # Asks the API whether the user has the role, after zitadel-auth-token.
+    # Any answer other than 2xx refuses the request, also when the API is down.
+    require-platform-admin:
+      forwardAuth:
+        address: "http://api:8000/authorize?role=platform-admin"
+        authRequestHeaders:
+          - "Authorization"
+          - "X-Auth-Request-Access-Token"
+    # An empty value removes the header, so the app never sees the token.
+    strip-access-token:
+      headers:
+        customRequestHeaders:
+          X-Auth-Request-Access-Token: ""
+    # For the routes with a role check: a 403 keeps its page, which names the role.
+    zitadel-login-errors:
+      errors:
+        status:
+          - "401"
+        statusRewrites:
+          "401": 302
+        service: "oauth2-proxy"
+        query: "/oauth2/sign_in?rd={url}"
     zitadel-errors:
       errors:
         status:

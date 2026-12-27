@@ -13,7 +13,7 @@ from srdp.setup.local_secrets import DemoSetup
 from srdp.setup.okms_secrets import ENTRA_PATH
 from srdp.setup.padc_oidc import OIDC_PATH, UC3_CLIENT_PATH, put_oidc_client, put_uc3_client, stored_client
 
-ENTRA = {"tenant-id": "t1", "client-id": "e1", "client-secret": "s3cr3t", "hr-demo-user": "hr-demo@tenant.test"}
+ENTRA = {"tenant-id": "t1", "client-id": "e1", "client-secret": "s3cr3t", "demo-user": "demo-user@tenant.test"}
 SETUP = DemoSetup(project_id="p1", accounts="CLIENT_ID_UC3=uc3-id\nCLIENT_SECRET_UC3=uc3-s3cr3t\n")
 UC3_CLIENT = {"client-id": "uc3-id", "client-secret": "uc3-s3cr3t", "project-id": "p1"}
 
@@ -93,9 +93,16 @@ def idp_calls() -> list[tuple[object, ...]]:
 
 
 @pytest.fixture
+def access_calls() -> list[str]:
+    """The domains for which main set the admin role."""
+    return []
+
+
+@pytest.fixture
 def edges(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    access_calls: list[str],
     demo_calls: list[tuple[object, ...]],
     idp_calls: list[tuple[object, ...]],
 ) -> None:
@@ -117,6 +124,7 @@ def edges(
         return SETUP
 
     monkeypatch.setattr(padc_oidc, "ensure_demo_project", fake_demo_project)
+    monkeypatch.setattr(padc_oidc, "provision_access", lambda _api, domain: access_calls.append(domain))
     monkeypatch.setattr(padc_oidc, "ensure_entra_idp", lambda *a: idp_calls.append(a))
     monkeypatch.setattr(padc_oidc, "zitadel_admin_api", lambda domain, token: ("admin", domain, token))
 
@@ -132,6 +140,13 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, store: FakeStore, result: tuple[s
     monkeypatch.setattr(padc_oidc, "OkmsClient", lambda *_a: store)
     padc_oidc.main(["srdp", "dev.example", "dev"])
     return seen
+
+
+def test_main_sets_the_admin_role(edges: None, monkeypatch: pytest.MonkeyPatch, access_calls: list[str]) -> None:
+    """Pad C gets the role platform-admin and its first administrator."""
+    store = FakeStore({OIDC_PATH: {"client-id": "keep", "client-secret": "s"}, ENTRA_PATH: dict(ENTRA)})
+    _run_main(monkeypatch, store, None)
+    assert access_calls == ["dev.example"]
 
 
 def test_main_keeps_valid_client(
@@ -169,7 +184,7 @@ def test_main_creates_demo_project_with_private_accounts(
     _api, namespace, accounts, entra_user = demo_calls[0]
     assert namespace == "srdp"
     assert accounts == tmp_path / ".config" / "platform" / "padc-dev-accounts"
-    assert entra_user == "hr-demo@tenant.test"
+    assert entra_user == "demo-user@tenant.test"
 
 
 def test_main_sets_entra_idp(edges: None, monkeypatch: pytest.MonkeyPatch, idp_calls: list[tuple[object, ...]]) -> None:
@@ -190,7 +205,7 @@ def test_main_passes_entra_user(
     """The demo accounts step gets the Entra user from Secret Manager."""
     store = FakeStore({OIDC_PATH: {"client-id": "keep", "client-secret": "s"}, ENTRA_PATH: dict(ENTRA)})
     _run_main(monkeypatch, store, None)
-    assert demo_calls[0][3] == "hr-demo@tenant.test"
+    assert demo_calls[0][3] == "demo-user@tenant.test"
 
 
 def test_main_ignores_local_entra_file(
@@ -199,10 +214,10 @@ def test_main_ignores_local_entra_file(
     """A local entra-user.secrets does not change the user that comes from Secret Manager."""
     cfg = tmp_path / ".config" / "platform"
     cfg.mkdir(parents=True)
-    (cfg / "entra-user.secrets").write_text("ENTRA_USER_HR_DEMO=local@tenant.test\n")
+    (cfg / "entra-user.secrets").write_text("ENTRA_USER_DEMO=local@tenant.test\n")
     store = FakeStore({OIDC_PATH: {"client-id": "keep", "client-secret": "s"}, ENTRA_PATH: dict(ENTRA)})
     _run_main(monkeypatch, store, None)
-    assert demo_calls[0][3] == "hr-demo@tenant.test"
+    assert demo_calls[0][3] == "demo-user@tenant.test"
 
 
 def test_main_stops_without_entra_path(edges: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -214,9 +229,9 @@ def test_main_stops_without_entra_path(edges: None, monkeypatch: pytest.MonkeyPa
 
 
 def test_stored_entra_rejects_empty_field() -> None:
-    """An empty hr-demo-user raises with the field and no secret value."""
-    store = FakeStore({ENTRA_PATH: {**ENTRA, "hr-demo-user": ""}})
-    with pytest.raises(RuntimeError, match="hr-demo-user") as err:
+    """An empty demo-user raises with the field and no secret value."""
+    store = FakeStore({ENTRA_PATH: {**ENTRA, "demo-user": ""}})
+    with pytest.raises(RuntimeError, match="demo-user") as err:
         padc_oidc.stored_entra(store)
     assert "s3cr3t" not in str(err.value)
 

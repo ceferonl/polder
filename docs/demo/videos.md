@@ -1,6 +1,6 @@
 # Demovideo's
 
-Deze pagina beschrijft de zes end-to-end video's van [#447](https://github.com/ceferonl/polder/issues/447).
+Deze pagina beschrijft de zes end-to-end video's van [#447](https://github.com/ceferonl/polder/issues/447), en video 7 over de integratielaag op dev (#105).
 Ze noemt de eisen aan elke video, de controles tijdens de opname en per video het recept met de voorwaarden.
 [Opname en presentatie](opname.md) beschrijft de oudere opname `demo-keten.webm` van `just demo-record`.
 
@@ -37,7 +37,7 @@ De maintainer beslist of een video publiek wordt.
 - Tijdens het filmen leest een scan elke 500 ms de tekst en de invulvelden van de pagina.
 - De scan zoekt de geheimen die de opname kent, en e-mailadressen, IP-adressen, account-ID's en bedragen.
 - Zit er meer dan 2 seconden tussen twee volledige scans, dan stopt de opname van video 2.
-  De opnames van video 1, 3, 4, 5 en 6 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
+  De opnames van video 1, 3, 4, 5, 6 en 7 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
 - Na het samenvoegen controleert de opname de video en de gegevens over het bestand op de bekende geheimen.
   Ze controleert de ondertitels, `rapport.txt` en `record.log` ook op de persoonsgegevens en accountgegevens.
 - De opname stopt als een ondertitel buiten de grenzen valt of niet in zijn segment past.
@@ -91,7 +91,7 @@ De scan leest geen afbeeldingen, canvassen, gesloten shadow roots of tekst uit C
 Ze mist ook een waarde die alleen tussen twee volledige scans in beeld staat, en dat kan bijna 2 seconden duren.
 Bekijk daarom na elke opname de hele video voordat iemand anders hem krijgt.
 
-## Video 1: de hele HR-keten op de Beelink
+## Video 1: de hele HR-keten op de demo-host
 
 Het bestand heet `video-1-hr-keten`.
 De video volgt de wijziging van contract `100042-1` van de bron tot het CSV-bestand bij de ontvanger.
@@ -113,34 +113,34 @@ De opname duurt ongeveer een kwartier.
    Dit commando neemt ook de lease.
 
    ```bash
-   just beelink-up 9
+   just demo-host-up 9
    ```
 
 2. Verleng de lease.
 
    ```bash
-   just beelink-claim 120
+   just demo-host-claim 120
    ```
 
 3. Neem de video op.
 
    ```bash
-   just beelink-run demo-record-full
+   just demo-host-run demo-record-full
    ```
 
 4. Zet de demodata terug.
 
    ```bash
-   just beelink-run hr-seed reset
-   just beelink-run hr-seed init
-   just beelink-run uc3-reset
+   just demo-host-run hr-seed reset
+   just demo-host-run hr-seed init
+   just demo-host-run uc3-reset
    ```
 
 5. Controleer dat `uc3-sftp-receiver` draait en dat `chain_schedule` aanstaat.
 6. Geef de lease vrij.
 
    ```bash
-   just beelink-release
+   just demo-host-release
    ```
 
 Doe de stappen 4 tot en met 6 ook als de opname is mislukt.
@@ -164,7 +164,7 @@ Controleer dat met `docker ps -a --filter name=srdp-uc3-replay`.
 
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
-| Beelink, Compose | `94465538` | 2026-12-25 | 172,3 s | `video-1-hr-keten.webm` en `.srt` |
+| Demo-host, Compose | `94465538` | 2026-12-25 | 172,3 s | `video-1-hr-keten.webm` en `.srt` |
 
 Ondertitel 17 is na de opname gecorrigeerd in het `.srt`-bestand en in `ondertitels.md`.
 De eerste tekst noemde een onjuiste duur voor de vijf pogingen.
@@ -186,7 +186,8 @@ De video knipt het invullen van het e-mailadres en het wachtwoord weg.
 - De opname werkt alleen op `dev`, en het recept weigert elke andere omgeving.
   De ondertitels noemen `dev`, en stage en prod hebben nog geen beheeradres in de mesh.
 - `~/.config/platform/entra-user.secrets` bestaat met mode 600, zoals voor [`entra-check`](../reference/zitadel-entra.md).
-- Het account heeft de rol `hr-reader` en heeft één keer eerder ingelogd.
+- Het account heeft de rollen `hr-reader` en `platform-admin` en heeft één keer eerder ingelogd.
+  Geen recept geeft het account `platform-admin`, dus [geef die rol zelf](../security.md#give-an-administrator-access) en trek hem na de opname weer in.
 - De machine heeft de toegang tot de hub die `just padc-mesh-probe` vraagt.
 - `uv`, `just`, `ffmpeg`, `ffprobe`, `certutil`, `git`, `tailscale`, `tailscaled`, `tofu`, `jq`, `curl` en `ssh` staan geïnstalleerd.
 - Poort 1055 op `localhost` is vrij.
@@ -245,9 +246,10 @@ Neem dan opnieuw op wanneer de machine rustig is.
 
 ## Een video in stappen opnemen
 
-De video's 3, 4, 5 en 6 volgen werk met lange wachttijden, soms van uren.
+De video's 3, 4, 5, 6 en 7 volgen werk met lange wachttijden, soms van uren.
 De opname filmt daarom per aanroep één stap en sluit daarna af.
 De opname leest alleen, en de beheerder doet zelf elke stap die iets wijzigt.
+Video 7 is de uitzondering, want haar stappen `uc3` en `soap` draaien zelf een controle op dev.
 
 - De eerste stap van een video maakt een nieuwe map voor de opname.
   Elke volgende stap gaat verder in de nieuwste map van die video.
@@ -447,7 +449,9 @@ Daarna toont hij de inlogpagina, de startpagina, een run van de HR-keten en drie
 
 ### Voorwaarden
 
-- `secrets.sh` en `backend.hcl` staan klaar, zoals [de deploymentgids](../06-deployment.md#3-configure-the-backend) beschrijft.
+- `~/.config/platform/ovhcloud.secrets` bestaat, zoals [de deploymentgids](../06-deployment.md#1-prepare-the-ovhcloud-account) beschrijft.
+- Het demoproject heeft geen state-bucket meer.
+  Elke opname maakt eerst een eigen bucket (stap 3) en verwijdert die na de afbraak (stap 17).
 - Er staat geen andere installatie in dezelfde state.
 - Het vaste account van pad B kan in het demoproject geen cluster meer maken, zoals [ADR 0023](../adr/0023-dev-integration-cluster-in-demo-project.md#access-to-demo) beschrijft.
   Video 4 gebruikt daarom de tijdelijke client van `just kafka-spike-access`, die alle rechten in dat project heeft.
@@ -468,24 +472,52 @@ Daarna toont hij de inlogpagina, de startpagina, een run van de HR-keten en drie
    ```
 
 2. Laat `secrets.sh` de keys van deze client gebruiken.
-   Verwijder de symlink `deploy/opentofu/ovhcloud/secrets.sh` en maak op die plek een gewoon bestand met mode 600.
+   Staat er een symlink `deploy/opentofu/ovhcloud/secrets.sh`, verwijder die dan.
+   Maak op die plek een gewoon bestand met mode 600.
    Wijzig `~/.config/platform/ovhcloud.secrets` zelf niet.
    Zet deze regels in het nieuwe bestand.
 
    ```bash
    source ~/.config/platform/ovhcloud.secrets
    source ~/.config/platform/ovhcloud-kafka-spike.secrets
+   if [ -f ~/.config/platform/ovhcloud-video-4.secrets ]; then source ~/.config/platform/ovhcloud-video-4.secrets; fi
    export TF_VAR_service_name OVH_CLIENT_ID="$KAFKA_SPIKE_CLIENT_ID" OVH_CLIENT_SECRET="$KAFKA_SPIKE_CLIENT_SECRET"
    ```
 
-3. Draai `tofu init` in deze werkkopie, want het recept van de opname doet dat niet.
+3. Maak de state-bucket.
+
+   ```bash
+   (
+     umask 077
+     mkdir -p ~/.config/platform/ovhcloud-install-logs
+     just prod-bootstrap > ~/.config/platform/ovhcloud-install-logs/bootstrap.log 2>&1
+   )
+   ```
+
+   Ga alleen verder bij exitcode 0.
+   Het plan in de log hoort vijf nieuwe resources te tonen en niets te wijzigen.
+   Noemt de log `Error waiting for bucket to be ready`, volg dan de stappen voor pad B aan het eind van [Pad C: accounts per environment](../06-deployment.md#pad-c-accounts-per-environment).
+   Schrijf daarna de S3-keys naar een eigen bestand, zonder ze te tonen.
+
+   ```bash
+   (
+     umask 077
+     cd deploy/opentofu/ovhcloud/bootstrap
+     printf 'export AWS_ACCESS_KEY_ID="%s"\nexport AWS_SECRET_ACCESS_KEY="%s"\n' \
+       "$(tofu output -raw state_access_key_id)" "$(tofu output -raw state_secret_access_key)" \
+       > ~/.config/platform/ovhcloud-video-4.secrets
+   )
+   ```
+
+   Vul daarna `backend.hcl`, zoals [de deploymentgids](../06-deployment.md#3-configure-the-backend) beschrijft.
+4. Draai `tofu init` in deze werkkopie, want het recept van de opname doet dat niet.
    De haakjes houden de keys en de andere map buiten je shell.
 
    ```bash
-   (cd deploy/opentofu/ovhcloud && source ./secrets.sh && tofu init -backend-config=backend.hcl)
+   (cd deploy/opentofu/ovhcloud && source ./secrets.sh && tofu init -reconfigure -backend-config=backend.hcl)
    ```
 
-4. Controleer de lijst van OpenTofu tegen de echte state.
+5. Controleer de lijst van OpenTofu tegen de echte state.
 
    ```bash
    just prod-state-list
@@ -493,13 +525,13 @@ Daarna toont hij de inlogpagina, de startpagina, een run van de HR-keten en drie
 
    Het recept hoort niets te tonen en zonder fout te eindigen.
    Mislukt later de stap `empty`, dan toont dit recept de reden.
-5. Film de lege lijst voordat de installatie begint.
+6. Film de lege lijst voordat de installatie begint.
 
    ```bash
    just demo-record-install empty
    ```
 
-6. Start `prod-apply` in een eigen unit, die de log, de tijden en de exitcode bewaart.
+7. Start `prod-apply` in een eigen unit, die de log, de tijden en de exitcode bewaart.
 
    ```bash
    logs="$HOME/.config/platform/ovhcloud-install-logs"
@@ -508,28 +540,28 @@ Daarna toont hij de inlogpagina, de startpagina, een run van de HR-keten en drie
      bash -c 'umask 077; f="$1/prod-apply"; date +%s > "$f.start"; rc=0; just prod-apply > "$f.log" 2>&1 || rc=$?; date +%s > "$f.end"; echo "$rc" > "$f.rc"' bash "$logs"
    ```
 
-7. Wacht tot `prod-apply.rc` bestaat en `0` bevat.
-8. Draai `just prod-use-kubeconfig` en film de servers.
+8. Wacht tot `prod-apply.rc` bestaat en `0` bevat.
+9. Draai `just prod-use-kubeconfig` en film de servers.
 
    ```bash
    just demo-record-install cluster
    ```
 
-9. Zet het platform op het cluster volgens [pad B](../06-deployment.md#run-the-platform-layer-on-path-b), tot en met `oidc-kind`.
-10. Maak de kijkgebruiker en film meteen de login, want die heeft de keten niet nodig.
+10. Zet het platform op het cluster volgens [pad B](../06-deployment.md#run-the-platform-layer-on-path-b), tot en met `oidc-kind`.
+11. Maak de kijkgebruiker en film meteen de login, want die heeft de keten niet nodig.
 
     ```bash
     just prod-demo-viewer
     just demo-record-install login
     ```
 
-11. Film de onderdelen als alle pods draaien.
+12. Film de onderdelen als alle pods draaien.
 
     ```bash
     just demo-record-install platform
     ```
 
-12. Draai de testset, zoals [Testset voor een cloudrun](testset-cloudrun.md#invoer-van-een-cloudrun) beschrijft.
+13. Draai de testset, zoals [Testset voor een cloudrun](testset-cloudrun.md#invoer-van-een-cloudrun) beschrijft.
     De set wist de demodata, dus draai hem niet meer na de stap `chain`.
 
     ```bash
@@ -543,7 +575,7 @@ Daarna toont hij de inlogpagina, de startpagina, een run van de HR-keten en drie
 
     Het domein is `global.domain` uit `values-prod.yaml`.
     Een rode test houdt de opname niet tegen zolang `just prod-hr-chain` en `just prod-oeapi-check` slagen.
-13. Draai de HR-keten en film hem binnen 30 minuten.
+14. Draai de HR-keten en film hem binnen 30 minuten.
 
     ```bash
     just prod-hr-chain
@@ -553,25 +585,29 @@ Daarna toont hij de inlogpagina, de startpagina, een run van de HR-keten en drie
     De schedule start elke tien minuten een nieuwe run.
     Is de nieuwste run nog bezig, dan stopt de stap.
     Draai hem dan enkele minuten later opnieuw.
-14. Film de antwoorden van de API en maak de video.
+15. Film de antwoorden van de API en maak de video.
 
     ```bash
     just demo-record-install answers
     just demo-record-install finish
     ```
 
-15. Bekijk de video en breek daarna de installatie af, zoals [de deploymentgids](../06-deployment.md#8-clean-up) beschrijft.
-16. Verwijder de tijdelijke client pas als de hele installatie weg is, want de afbraak heeft haar keys nodig.
+16. Bekijk de video en breek daarna de installatie af, zoals [de deploymentgids](../06-deployment.md#8-clean-up) beschrijft.
+17. Verwijder de state-bucket, zoals [Remove the state bucket](../06-deployment.md#remove-the-state-bucket) beschrijft.
+    Verwijder ook `~/.config/platform/ovhcloud-video-4.secrets`.
+18. Verwijder de tijdelijke client pas als de hele installatie en de state-bucket weg zijn.
+    De afbraak heeft de keys van deze client nodig.
 
     ```bash
     just kafka-spike-access-destroy
     ```
 
-    Verwijder daarna ook het bestand `secrets.sh` uit deze werkkopie.
+    Verwijder daarna ook `secrets.sh` en `backend.hcl` uit deze werkkopie.
 
-Doe de stappen 15 en 16 ook als de opname is mislukt, want het cluster kost geld zolang het bestaat.
+Doe de stappen 16, 17 en 18 ook als de opname is mislukt, want het cluster kost geld zolang het bestaat.
 
-Na een afbraak begint een nieuwe opname weer bij `empty`.
+Na een afbraak begint een nieuwe opname weer bij stap 1.
+De eerste scène is dan weer `empty`.
 Een tweede `prod-apply` overschrijft de log van de eerste.
 Een `retake` van `cluster` toont dan het aantal en de duur van de laatste.
 
@@ -613,6 +649,21 @@ De video zegt niet of de schedule of de beheerder de getoonde run startte.
 - Het wachten op `prod-apply` is geknipt, en de ondertitel noemt de echte duur.
 - Het invullen van de naam en het wachtwoord is geknipt.
 - De aanmaak van de Secrets, de Helm-installatie en de inrichting van Zitadel komen niet in beeld.
+
+### Opnames
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud, regio `GRA11`, Kubernetes 1.36.6, chart `0.1.0-rc.9` | `8e08aa47` | 2026-12-25 | 108,6 s | `video-4-installatie-ovhcloud.webm` en `.srt` |
+
+Dit was een verse installatie.
+`prod-apply` duurde 396 seconden en maakte 12 onderdelen.
+De omgeving is op 2026-12-25 afgebroken, met de state-bucket en de tijdelijke client.
+De testset met profiel `lakehouse` was de eerste keer rood op `test_step_2_mutate`, omdat één aanroep van de GraphQL-API van Dagster mislukte.
+De oorzaak is niet bekend, want de set bewaart de fouttekst van zo'n aanroep niet.
+De tweede keer slaagden alle 14 controles.
+
+![Begin, midden en einde van video 4](images/video-4.jpg)
 
 ## Video 5: managed Kafka met een upgrade
 
@@ -685,12 +736,16 @@ Herhaal het dan tot exitcode 0.
    KAFKA_SPIKE_HIDE_COST=1 just kafka-spike-bg kafka-spike-apply kafka_version=4.3
    ```
 
-9. Wacht tot de upgrade klaar is.
+9. Wacht tot de apply klaar is en daarna tot de upgrade klaar is.
 
    ```bash
    just kafka-spike-bg-wait kafka-spike-apply
+   just kafka-spike-bg kafka-spike-settle 4.3
+   just kafka-spike-bg-wait kafka-spike-settle
    ```
 
+   De API kan kort `READY` melden voordat OVHcloud de eerste broker vervangt.
+   `kafka-spike-settle` vraagt daarom ook een broker naar zijn versie.
 10. Film de upgrade.
 
     ```bash
@@ -720,6 +775,9 @@ Herhaal het dan tot exitcode 0.
 Doe de stappen 12 en 13 ook als de opname is mislukt, want de dienst kost geld zolang hij bestaat.
 
 Draai `kafka-spike-run local` niet zolang de testprogramma's lopen.
+Zet `COMPOSE_PROJECT_NAME` op een eigen naam voor alle recepten van de opname als er op dezelfde host een testsuite kan draaien.
+Een test van `kafka-spike-destroy` stopt namelijk het Compose-project `kafka-spike`.
+Geef die naam ook aan `kafka-spike-destroy`, want dat recept ruimt anders het verkeerde project op.
 Dat recept verwijdert aan het einde het hele Compose-project, en daarmee ook de testprogramma's.
 Een nieuwe wijziging voor `change` kan dus niet tijdens de upgrade.
 Een `retake` van `change` zonder nieuwe wijziging kan wel, want die stap leest alleen de log.
@@ -736,7 +794,7 @@ Na de afbraak zijn `cluster`, `flow` en `upgrade` niet meer te filmen.
 | Wijziging in de bron | De nieuwste `kafka-spike-run local` startte na het begin van de opname, en Postgres meldt `UPDATE 1`. |
 | Bericht | Het bericht is een update van medewerker 2, met de afdeling van diezelfde run. |
 | Teller | De tweede meting ligt hoger dan de eerste, met minstens vier seconden ertussen. |
-| Upgrade | Het recept startte na het begin van de opname en eindigde met exitcode 0. Beide versies komen uit het plan van OpenTofu, en de duur uit `.start` en `.end`. |
+| Upgrade | Beide recepten startten na het begin van de opname en eindigden met exitcode 0. Beide versies komen uit het plan van OpenTofu. De duur loopt van het begin van `kafka-spike-apply` tot het einde van `kafka-spike-settle`. |
 | Na de upgrade | De API geeft de nieuwe versie uit het plan, en drie nodes hebben de status `READY`. |
 | Telling | Er is minstens één bericht verstuurd, en geen bericht is verloren, dubbel of mislukt. `probe-start` was klaar vóór de upgrade, en `probe-stop` stopte het testprogramma pas erna. |
 
@@ -755,6 +813,23 @@ De telling gaat over de berichten die het testprogramma rechtstreeks naar Kafka 
 De log van `probe-stop` heeft ook een telling `cdc` van de wijzigingen uit de bron.
 De opname toont en controleert die telling niet.
 
+### Opnames
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud, regio `RBX`, Kafka 4.2 naar 4.3 | `2601c092` | 2026-12-25 | 93,8 s | `video-5-managed-kafka.webm` en `.srt` |
+
+De opname staat op de machine die opnam, in de map `20261225-120604`.
+De commit is die van de titelpagina, van vóór `kafka-spike-settle`.
+`kafka-spike-apply` maakte de dienst in 702 seconden.
+Na `kafka_version=4.3` stopte `tofu apply` al na 41 seconden, omdat de API toen kort `READY` meldde.
+De brokers draaiden op dat moment nog versie 4.2.
+De hele upgrade duurde 1369 seconden, tot het einde van `kafka-spike-settle`.
+Het testprogramma stuurde 14.045 berichten, en alle berichten kwamen precies één keer aan.
+De omgeving en de tijdelijke client zijn op 2026-12-25 verwijderd.
+
+![Begin, midden en einde van video 5](images/video-5.jpg)
+
 ## Video 6: Strimzi met uitval
 
 Het bestand heet `video-6-strimzi-uitval`.
@@ -767,6 +842,7 @@ Na elke storing toont de video de tijd tot de broker terug is en de telling van 
 De voorwaarden van [video 5](#video-5-managed-kafka-met-een-upgrade) gelden ook hier, behalve die over de regio.
 De titelpagina leest de regio uit het bestand dat `kafka-profile-spike-up` schrijft.
 Installeer daarnaast `kubectl` en `helm`.
+Zet ook hier `COMPOSE_PROJECT_NAME` op een eigen naam, en geef die naam ook aan `kafka-profile-spike-down`.
 
 ### Opnemen
 
@@ -938,6 +1014,22 @@ Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 Ook hier toont en controleert de opname de telling `cdc` niet.
 
+### Opnames
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud, regio `GRA11`, Kubernetes 1.36.6, Strimzi 1.4.0, Kafka 4.3.2 | `3bd34fbf` | 2026-12-25 | 106,6 s | `video-6-strimzi-uitval.webm` en `.srt` |
+
+De opname staat op de machine die opnam, in de map `20261225-133942`.
+Na het verwijderen van broker 0 was die broker na 35 seconden terug.
+Het testprogramma stuurde rond die storing 1.012 berichten.
+Na de herstart van de server onder broker 0 was die broker na 69 seconden terug.
+Rond die storing stuurde het testprogramma 1.331 berichten.
+Alle berichten kwamen precies één keer aan.
+De omgeving en de tijdelijke client zijn op 2026-12-25 verwijderd.
+
+![Begin, midden en einde van video 6](images/video-6.jpg)
+
 ### Wat afwijkt van de live uitvoering
 
 Dit geldt voor video 5 en video 6.
@@ -951,10 +1043,132 @@ Dit geldt voor video 5 en video 6.
   De opname filmt haar pas na het herstel.
 - De versie in die tabel is na het herstel gelezen.
 
-## Video's zonder opname
+## Video 7: de integratielaag op dev
 
-| Video | Onderwerp | Bestandsnaam | Status |
-|---|---|---|---|
-| 4 | Een verse installatie op OVHcloud | `video-4-installatie-ovhcloud` | nog niet opgenomen |
-| 5 | Managed Kafka met een upgrade | `video-5-managed-kafka` | nog niet opgenomen |
-| 6 | Strimzi met uitval | `video-6-strimzi-uitval` | nog niet opgenomen |
+Het bestand heet `video-7-integratielaag`.
+De video toont dat Flux de integratielaag vanuit git installeert.
+Daarna krijgt een medewerker in de HR-bron een andere achternaam, en levert UC3 een nieuw CSV-bestand af.
+Tot slot stuurt een testprogramma een ondertekend SOAP-bericht, en staat er een nieuw bericht op Kafka.
+
+### Voorwaarden
+
+- Kafka staat aan met `just padd-kafka-up dev --yes`, zoals [Kafka on dev](../06-deployment.md#kafka-on-dev) beschrijft.
+- `~/.config/platform/ovhcloud-dev.secrets` bestaat, want de scan zoekt de waarden eruit.
+- Beide kubeconfigs van dev staan in `~/.config/platform/`.
+- De variabelen `DEBUG` en `PWDEBUG` zijn leeg.
+
+### Opnemen
+
+De stap `uc3` duurt tot 20 minuten, want de keten draait elke tien minuten.
+
+1. Film de installatie.
+
+   ```bash
+   just demo-record-integration rollout
+   ```
+
+2. Wijzig de bron en film de levering.
+
+   ```bash
+   just demo-record-integration uc3
+   ```
+
+3. Stuur het SOAP-bericht en film het bericht op Kafka.
+
+   ```bash
+   just demo-record-integration soap
+   ```
+
+4. Maak de video.
+
+   ```bash
+   just demo-record-integration finish
+   ```
+
+5. Bekijk de video en zet Kafka uit.
+
+   ```bash
+   just padd-kafka-down dev
+   ```
+
+Doe stap 5 ook als de opname is mislukt, want Kafka kost geld zolang hij bestaat.
+
+### Controles per scène
+
+| Scène | Controle |
+|---|---|
+| Installatie | De Kustomization `apps` is `Ready` op een commit van git, en de HelmReleases `gravitee` en `integration` zijn `Ready`. |
+| Programma's | `kafka-connect`, `uc3`, `camel-soap` en `gravitee-apim-gateway` hebben elk minstens één pod die klaar is. |
+| CSV-bestand | `padd-uc3-check` eindigde met exitcode 0, en het nieuwe bestand heeft minstens twee regels. |
+| SOAP-bericht | `padd-soap-send` eindigde met exitcode 0, en het bericht is hooguit 5 seconden ouder dan de Job die het bericht verstuurt. Die marge vangt een verschil tussen de klokken op. |
+
+Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
+
+- Alle gegevens zijn verzonnen.
+- Het nieuwe bestand komt door de gewijzigde achternaam, zoals de slotpagina en de laatste ondertitel zeggen.
+- De vier programma's vormen samen de keten.
+- Het SOAP-bericht is ondertekend, en het nieuwe bericht op Kafka komt van dat bericht.
+
+### Opnames
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud dev, chart `0.1.0-rc.9` | `a78b2079` | 2026-12-25 | 61,7 s | `video-7-integratielaag.webm` en `.srt` |
+
+De opname staat op de machine die opnam, in de map `20261225-093747`.
+De opnamecode zelf stond toen nog niet in een commit.
+De stap `soap` is gefilmd vóór de stap `uc3`, terwijl de video ze andersom toont.
+
+![Begin, midden en einde van video 7](images/video-7.jpg)
+
+## De video van de hersteltest
+
+Deze video toont het platform vóór het verlies en na het herstel uit een back-up.
+De bestandsnaam is `hersteltest-platform`.
+Je neemt hem op met `just restore-test-film before` en `just restore-test-film after`.
+[Het runbook van de hersteltest](../06-deployment.md#film-the-test) zegt wanneer elk recept kan draaien.
+
+De commando's in beeld staan op een nagemaakte terminalpagina.
+De opname voert die commando's niet uit.
+De uitvoer komt uit de bestanden van de test, en bij de API uit een echt antwoord van de API.
+Op de pagina van het verlies komt alleen de duur uit die bestanden, en de andere regels zijn vaste tekst.
+
+| Deel | Scène | Controle |
+|---|---|---|
+| vóór | titel | geen |
+| vóór | login | een bezoeker zonder sessie krijgt de loginpagina met een leeg veld |
+| vóór | run | Dagster heeft een geslaagde run van de HR-keten |
+| vóór | API | een account zonder rol krijgt 403, en een account met de rol `hr-reader` krijgt 200 met medewerkers |
+| vóór | rijen | geen, de aantallen komen uit het bestand van de back-up |
+| na | verlies | de test heeft het begin en het einde van het opruimen vastgelegd |
+| na | herstel | de test heeft het begin en het einde van elke herstelstap vastgelegd |
+| na | rijen | elke tabel in het bestand van de controle heeft dezelfde rijen en checksum als bij de back-up, en elke laag heeft rijen |
+| na | login | een bezoeker zonder sessie krijgt de loginpagina met een leeg veld |
+| na | run | de laatste geslaagde run van de HR-keten eindigde na het herstel |
+| na | API | dezelfde controle als vóór het verlies |
+| na | slot | geen |
+
+Vóór elk deel logt de opname buiten beeld in met de testgebruiker, en stopt als dat mislukt.
+Na de laatste scène van het deel vóór het verlies meet de opname elk filmbestand.
+Zij stopt als een bestand geen video is of korter duurt dan zijn ondertitels, en laat een eerder deel dan staan.
+Bij het samenvoegen meet de opname de bestanden van beide delen op dezelfde manier.
+
+De ondertitels en de pagina's in beeld bevatten ook uitspraken zonder controle:
+
+- De data is verzonnen.
+- Het platform draait bij OVHcloud.
+- De back-up staat buiten het cluster en bleef bewaard.
+- Het wachtwoord is hetzelfde als vóór het verlies.
+- Het hele platform is terug uit een back-up buiten het cluster, zoals de ondertitel van het slot zegt.
+- De slotpagina zegt dat het platform is hersteld vanaf een back-up buiten het cluster.
+
+### Opnames van de hersteltest
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud, chart `0.1.0-rc.10` | `7d9a7ef8` | 2026-12-25 | 99,0 s | `hersteltest-platform.webm` en `.srt` |
+
+De opname is gemaakt vóór `just restore-test-down`.
+Alle 17 ondertitels vallen binnen de grenzen.
+
+![Begin, midden en einde van de video van de hersteltest](images/hersteltest.jpg)

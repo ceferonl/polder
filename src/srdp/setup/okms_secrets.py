@@ -3,8 +3,8 @@
 Each Kubernetes Secret from ``deploy/secrets.toml`` is one OKMS secret on ``srdp/<secret>``, with its
 keys as data fields. A value that exists is never replaced. The DNS key, the Entra values and the dhi.io pull
 token come from local files and are overwritten when the stored data differs.
-The OpenTofu paths come as the JSON of the ``okms_secrets`` output on stdin, and each one is written with its
-full data when the stored data differs. Every path is read before the first write, so a failed read writes nothing.
+The OpenTofu paths come on stdin as one JSON object, merged from the outputs ``okms_secrets`` and
+``lake_service_secrets``. Each path is written with its full data when the stored data differs. Every path is read before the first write, so a failed read writes nothing.
 
 Run through ``just padc-secrets <env>``.
 """
@@ -26,7 +26,9 @@ from srdp.setup.local_secrets import LocalSecret, env_value, load_secrets, make_
 
 logger = logging.getLogger(__name__)
 
-SKIPPED_SECRETS = frozenset({"srdp-postgres", "srdp-ducklake-s3-writer", "srdp-ducklake-s3-reader", "srdp-garage"})
+SKIPPED_SECRETS = frozenset(
+    {"srdp-postgres", "srdp-ducklake-s3-writer", "srdp-ducklake-s3-reader", "srdp-garage", "srdp-backup-s3-writer"}
+)
 # Pad C runs DuckLake, so it has no Lakekeeper and no bucket for an Iceberg warehouse.
 LAKEKEEPER_SECRETS = frozenset(
     {
@@ -46,21 +48,17 @@ ENTRA_FIELDS = {
     "tenant-id": "ENTRA_TENANT_ID",
     "client-id": "ENTRA_CLIENT_ID_ZITADEL",
     "client-secret": "ENTRA_CLIENT_SECRET_ZITADEL",
-    "hr-demo-user": "ENTRA_USER_HR_DEMO",
+    "demo-user": "ENTRA_USER_DEMO",
 }
-ENTRA_USER_KEY = "ENTRA_USER_HR_DEMO"
+ENTRA_USER_KEY = "ENTRA_USER_DEMO"
 DHI_PATH = "srdp/srdp-dhi-pull"
 DHI_FIELDS = {"username": "DHI_USERNAME", "token": "DHI_TOKEN"}
 TOKEN_URL = "https://www.ovh.com/auth/oauth2/token"  # noqa: S105
 REQUEST_TIMEOUT_SECONDS = 30
+LAKE_SERVICES = ("api", "cbs-example", "duckdb-ui", "hr", "marimo", "streamlit")
 REQUIRED_TOFU_PATHS = frozenset(
-    {
-        "srdp/srdp-postgres",
-        "srdp/postgres-ca",
-        "srdp/srdp-ducklake-s3-writer",
-        "srdp/srdp-ducklake-s3-reader",
-        "srdp/srdp-chart-values",
-    }
+    {"srdp/srdp-postgres", "srdp/postgres-ca", "srdp/srdp-chart-values"}
+    | {f"srdp/srdp-ducklake-s3-{service}" for service in LAKE_SERVICES}
 )
 OPTIONAL_TOFU_PATHS = frozenset({"mesh/routes", "srdp/srdp-hr-cdc"})
 
@@ -99,7 +97,7 @@ class _ReadAhead:
 
 
 def platform_secrets(specs: tuple[LocalSecret, ...]) -> tuple[LocalSecret, ...]:
-    """Drop the Secrets that OpenTofu or Garage own, those of Lakekeeper, and the OIDC client keys that Zitadel makes.
+    """Drop the Secrets that OpenTofu or Garage own, the backup key, those of Lakekeeper and the OIDC client keys.
 
     Args:
         specs: The credentials from ``deploy/secrets.toml``.
@@ -177,7 +175,7 @@ def read_entra_files(entra_file: Path, user_file: Path) -> dict[str, str]:
 
     Args:
         entra_file: The file with the tenant ID and the Zitadel client ID and secret.
-        user_file: The file with the Entra user of the HR demo.
+        user_file: The file with the Entra demo user.
 
     Returns:
         The value of each field in ``ENTRA_FIELDS``.
@@ -230,7 +228,7 @@ def read_dhi_file(path: Path) -> dict[str, str]:
 
 
 def read_tofu_secrets(text: str) -> dict[str, dict[str, object]]:
-    """Parse the JSON of the ``okms_secrets`` output into a data map per path.
+    """Parse the merged JSON of the OpenTofu secret outputs into a data map per path.
 
     Args:
         text: The JSON object from path to data.
@@ -245,19 +243,19 @@ def read_tofu_secrets(text: str) -> dict[str, dict[str, object]]:
     try:
         raw = json.loads(text)
     except json.JSONDecodeError as err:
-        msg = "okms_secrets is not valid JSON"
+        msg = "the JSON of okms_secrets and lake_service_secrets is not valid"
         raise ValueError(msg) from err
     if not isinstance(raw, dict):
-        msg = "okms_secrets is not a JSON object"
+        msg = "the JSON of okms_secrets and lake_service_secrets is not an object"
         raise ValueError(msg)  # noqa: TRY004
     unknown = sorted(set(raw) - REQUIRED_TOFU_PATHS - OPTIONAL_TOFU_PATHS)
     missing = sorted(REQUIRED_TOFU_PATHS - set(raw))
     if unknown or missing:
-        msg = f"okms_secrets has unknown paths {unknown} and misses paths {missing}"
+        msg = f"okms_secrets and lake_service_secrets have unknown paths {unknown} and miss paths {missing}"
         raise ValueError(msg)
     for path, data in raw.items():
         if not isinstance(data, dict) or not data or any(value is None for value in data.values()):
-            msg = f"okms_secrets path {path} has no data or a null value"
+            msg = f"OpenTofu path {path} has no data or a null value"
             raise ValueError(msg)
     return raw
 
@@ -412,7 +410,7 @@ def run(
 
 
 def main(argv: list[str]) -> None:
-    """Fill Secret Manager from ``argv``, the ``okms_secrets`` JSON on stdin and the environment.
+    """Fill Secret Manager from ``argv``, the OpenTofu JSON on stdin and the environment.
 
     Args:
         argv: ``[env, dns_file, entra_file, user_file, dhi_file]``.

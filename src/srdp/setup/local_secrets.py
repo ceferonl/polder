@@ -624,8 +624,16 @@ def _compose_zitadel(env_path: Path, domain: str) -> ZitadelApi:
     return zitadel_admin(lambda: _read_private(pat), missing, domain)
 
 
+def _save_project_id(env_path: Path, project_id: str) -> None:
+    """Save the project ID in ``.env``, for the role check of the API."""
+    text = env_path.read_text()
+    if env_value(text, "SRDP_PROJECT_ID") != project_id:
+        _replace_env(env_path, set_env(text, {"SRDP_PROJECT_ID": project_id}))
+        logger.info("Saved SRDP_PROJECT_ID in %s.", env_path)
+
+
 def ensure_compose_oidc(env_path: Path, domain: str) -> None:
-    """Create or update the oauth2-proxy app and save its client in ``.env``.
+    """Create or update the oauth2-proxy app and the admin role, and save the client and the project ID in ``.env``.
 
     Args:
         env_path: The Compose ``.env`` file. Zitadel writes ``admin.pat`` to ``deploy/zitadel-admin`` next to its folder.
@@ -641,14 +649,17 @@ def ensure_compose_oidc(env_path: Path, domain: str) -> None:
     client = provision_oidc(api, hosts, stored)
     if client is None:
         logger.info("oauth2-proxy already has the Zitadel app.")
-        return
-    client_id, client_secret = client
-    _replace_env(
-        env_path, set_env(text, {"OAUTH2_PROXY_CLIENT_ID": client_id, "OAUTH2_PROXY_CLIENT_SECRET": client_secret})
-    )
-    logger.info("Saved the OIDC client in %s.", env_path)
+    else:
+        client_id, client_secret = client
+        _replace_env(
+            env_path, set_env(text, {"OAUTH2_PROXY_CLIENT_ID": client_id, "OAUTH2_PROXY_CLIENT_SECRET": client_secret})
+        )
+        logger.info("Saved the OIDC client in %s.", env_path)
+    _save_project_id(env_path, provision_access(api, domain))
 
 
+# The role for Dagster, the SQL console and every table without a rule, see src/srdp/api/access.py.
+ADMIN_ROLE = "platform-admin"
 HR_READER_ROLE = "hr-reader"
 # The service accounts of the platform, with the key suffix in the secrets file and whether they get HR_READER_ROLE.
 DEMO_ACCOUNTS = (
@@ -659,6 +670,7 @@ DEMO_ACCOUNTS = (
 DEMO_ACCOUNTS_FILE = "zitadel-service-accounts.secrets"
 KIND_DEMO_ACCOUNTS_FILE = "zitadel-service-accounts-kind.secrets"
 OEAPI_CONFIGMAP = "srdp-oeapi"
+PROJECT_ID_ANNOTATION = "srdp/oeapi-project-id"
 LOGIN_IDP = "Microsoft"
 _EQUALS = "TEXT_QUERY_METHOD_EQUALS"
 # The project fields that the project PUT of the management API accepts.
@@ -687,12 +699,12 @@ def _ensure_role_assertion(api: ZitadelApi, project_id: str) -> None:
         logger.info("Zitadel project %s now returns the user roles.", OIDC_PROJECT)
 
 
-def _ensure_role(api: ZitadelApi, project_id: str) -> None:
-    """Add HR_READER_ROLE to the project when it is missing."""
+def _ensure_role(api: ZitadelApi, project_id: str, role: str) -> None:
+    """Add a role to the project when it is missing."""
     roles = api("POST", f"projects/{project_id}/roles/_search", {}).get("result") or []
-    if HR_READER_ROLE not in {role["key"] for role in roles}:
-        api("POST", f"projects/{project_id}/roles", {"roleKey": HR_READER_ROLE, "displayName": HR_READER_ROLE})
-        logger.info("Added the role %s to Zitadel project %s.", HR_READER_ROLE, OIDC_PROJECT)
+    if role not in {found["key"] for found in roles}:
+        api("POST", f"projects/{project_id}/roles", {"roleKey": role, "displayName": role})
+        logger.info("Added the role %s to Zitadel project %s.", role, OIDC_PROJECT)
 
 
 def _ensure_roles_in_token(api: ZitadelApi, project_id: str) -> None:
@@ -716,18 +728,81 @@ def _find_user(api: ZitadelApi, query: dict) -> str | None:
     return result[0]["id"] if result else None
 
 
-def _ensure_grant(api: ZitadelApi, user_id: str, project_id: str) -> None:
-    """Give a user HR_READER_ROLE on the project, in its existing grant when it has one."""
+def _ensure_grant(api: ZitadelApi, user_id: str, project_id: str, role: str) -> None:
+    """Give a user a role on the project, in its existing grant when it has one."""
     queries = [{"userIdQuery": {"userId": user_id}}, {"projectIdQuery": {"projectId": project_id}}]
     grants = api("POST", "users/grants/_search", {"queries": queries}).get("result") or []
     if not grants:
-        api("POST", f"users/{user_id}/grants", {"projectId": project_id, "roleKeys": [HR_READER_ROLE]})
-    elif HR_READER_ROLE not in grants[0].get("roleKeys", []):
-        roles = [*grants[0].get("roleKeys", []), HR_READER_ROLE]
+        api("POST", f"users/{user_id}/grants", {"projectId": project_id, "roleKeys": [role]})
+    elif role not in grants[0].get("roleKeys", []):
+        roles = [*grants[0].get("roleKeys", []), role]
         api("PUT", f"users/{user_id}/grants/{grants[0]['id']}", {"roleKeys": roles})
     else:
         return
-    logger.info("Gave user %s the role %s.", user_id, HR_READER_ROLE)
+    logger.info("Gave user %s the role %s.", user_id, role)
+
+
+def _oidc_project_id(api: ZitadelApi) -> str:
+    """Return the ID of the SRDP project.
+
+    Raises:
+        RuntimeError: When the project is missing.
+    """
+    project_id = _find_by_name(api, "projects/_search", OIDC_PROJECT)
+    if project_id is None:
+        msg = f"Zitadel project {OIDC_PROJECT} not found, run the oidc recipe first"
+        raise RuntimeError(msg)
+    return project_id
+
+
+def grant_admin_role(api: ZitadelApi, user_id: str) -> None:
+    """Give a user ADMIN_ROLE, and make that role when it is missing.
+
+    Args:
+        api: A caller for the Zitadel management API with an admin token.
+        user_id: The ID of the user.
+
+    Raises:
+        RuntimeError: When the project is missing.
+    """
+    project_id = _oidc_project_id(api)
+    _ensure_role(api, project_id, ADMIN_ROLE)
+    _ensure_grant(api, user_id, project_id, ADMIN_ROLE)
+
+
+def provision_access(api: ZitadelApi, domain: str) -> str:
+    """Make ADMIN_ROLE, put the roles in the access tokens and give the role to the first administrator.
+
+    The first administrator gets the role only while no user has it.
+
+    Args:
+        api: A caller for the Zitadel management API with an admin token.
+        domain: The base domain, so the first administrator is ``zitadel-admin@zitadel.auth.<domain>``.
+
+    Returns:
+        The ID of the SRDP project, the audience of the access tokens.
+
+    Raises:
+        RuntimeError: When the project or the oauth2-proxy app is missing.
+    """
+    project_id = _oidc_project_id(api)
+    _ensure_role_assertion(api, project_id)
+    _ensure_role(api, project_id, ADMIN_ROLE)
+    _ensure_roles_in_token(api, project_id)
+    queries = [
+        {"projectIdQuery": {"projectId": project_id}},
+        {"roleKeyQuery": {"roleKey": ADMIN_ROLE, "method": _EQUALS}},
+    ]
+    if api("POST", "users/grants/_search", {"queries": queries}).get("result"):
+        return project_id
+    # The full name, because a user of an IdP can choose the part before the @.
+    name = f"zitadel-admin@zitadel.auth.{domain}"
+    user_id = _find_user(api, {"userNameQuery": {"userName": name, "method": _EQUALS}})
+    if user_id is None:
+        logger.warning("%s not found. Give %s to an administrator in the Zitadel console.", name, ADMIN_ROLE)
+    else:
+        _ensure_grant(api, user_id, project_id, ADMIN_ROLE)
+    return project_id
 
 
 def _ensure_account(api: ZitadelApi, name: str, stored_secret: str | None) -> tuple[str, dict | None]:
@@ -777,12 +852,9 @@ def provision_demo_accounts(api: ZitadelApi, stored_accounts: str, entra_user: s
     Raises:
         RuntimeError: When the project or the oauth2-proxy app is missing.
     """
-    project_id = _find_by_name(api, "projects/_search", OIDC_PROJECT)
-    if project_id is None:
-        msg = f"Zitadel project {OIDC_PROJECT} not found, run the oidc recipe first"
-        raise RuntimeError(msg)
+    project_id = _oidc_project_id(api)
     _ensure_role_assertion(api, project_id)
-    _ensure_role(api, project_id)
+    _ensure_role(api, project_id, HR_READER_ROLE)
     _ensure_roles_in_token(api, project_id)
     accounts = stored_accounts
     for name, suffix, with_role in DEMO_ACCOUNTS:
@@ -793,7 +865,7 @@ def provision_demo_accounts(api: ZitadelApi, stored_accounts: str, entra_user: s
             new = {f"CLIENT_ID_{suffix}": client["clientId"], f"CLIENT_SECRET_{suffix}": client["clientSecret"]}
             accounts = set_env(accounts, new)
         if with_role:
-            _ensure_grant(api, user_id, project_id)
+            _ensure_grant(api, user_id, project_id, HR_READER_ROLE)
         if stored_id and has_old_prefix(stored_id, name):
             _remove_account(api, stored_id)
     if entra_user:
@@ -801,7 +873,7 @@ def provision_demo_accounts(api: ZitadelApi, stored_accounts: str, entra_user: s
         if user_id is None:
             logger.info("%s has not signed in yet. Sign in with Microsoft once and run this again.", entra_user)
         else:
-            _ensure_grant(api, user_id, project_id)
+            _ensure_grant(api, user_id, project_id, HR_READER_ROLE)
     return DemoSetup(project_id=project_id, accounts=accounts)
 
 
@@ -904,15 +976,13 @@ def ensure_compose_demo_accounts(env_path: Path, domain: str, secrets_dir: Path)
     api = zitadel_admin(lambda: _read_private(pat), missing, domain)
     accounts_path = secrets_dir / DEMO_ACCOUNTS_FILE
     stored = _read_private(accounts_path) or ""
-    entra_user = env_value(_read_private(secrets_dir / "entra-user.secrets") or "", "ENTRA_USER_HR_DEMO")
+    entra_user = env_value(_read_private(secrets_dir / "entra-user.secrets") or "", "ENTRA_USER_DEMO")
+    provision_access(api, domain)
     setup = provision_demo_accounts(api, stored, entra_user)
     if setup.accounts != stored:
         _write_private(accounts_path, setup.accounts)
         logger.info("Saved the service accounts in %s.", accounts_path)
-    text = env_path.read_text()
-    if env_value(text, "SRDP_PROJECT_ID") != setup.project_id:
-        _replace_env(env_path, set_env(text, {"SRDP_PROJECT_ID": setup.project_id}))
-        logger.info("Saved SRDP_PROJECT_ID in %s.", env_path)
+    _save_project_id(env_path, setup.project_id)
     uc3 = uc3_env(setup.accounts)
     text = env_path.read_text()
     changed = [name for name, value in uc3.items() if env_value(text, name) != value]
@@ -1053,7 +1123,9 @@ def ensure_openmetadata_env(env_path: Path, secrets_dir: Path, mode: str) -> Non
 
 
 def ensure_kind_oidc(namespace: str, domain: str, secrets_dir: Path | None = None) -> None:
-    """Create or update the oauth2-proxy app, store its client in ``srdp-oauth2-proxy`` and restart oauth2-proxy.
+    """Create or update the oauth2-proxy app and the admin role, and store the client and the project ID.
+
+    The client goes in ``srdp-oauth2-proxy``, and oauth2-proxy restarts.
 
     Args:
         namespace: The namespace of the release.
@@ -1082,6 +1154,7 @@ def ensure_kind_oidc(namespace: str, domain: str, secrets_dir: Path | None = Non
         store_oidc_client(namespace, *client)
     if client is not None:
         roll_oauth2_proxy(namespace, *client)
+    store_project_id(namespace, provision_access(api, domain))
     if secrets_dir is not None:
         token = (secret_value(namespace, "iam-admin-pat", "pat") or "").strip()
         _ensure_entra_login(secrets_dir, domain, token)
@@ -1095,6 +1168,40 @@ def _configmap_value(namespace: str, name: str, key: str) -> str | None:
             return None
         raise RuntimeError(result.stderr.strip())
     return (json.loads(result.stdout).get("data") or {}).get(key)
+
+
+def store_project_id(namespace: str, project_id: str) -> None:
+    """Put the project ID in ConfigMap ``srdp-oeapi``, and roll the API once for each ID.
+
+    The pod template carries the ID. The same ID changes nothing, and a rerun retries a roll that failed.
+
+    Args:
+        namespace: The namespace of the release.
+        project_id: The ID of the SRDP project.
+
+    Raises:
+        RuntimeError: When ``kubectl`` fails to roll the API.
+    """
+    if _configmap_value(namespace, OEAPI_CONFIGMAP, "project-id") != project_id:
+        _apply(
+            {
+                "apiVersion": "v1",
+                "kind": "ConfigMap",
+                "metadata": {"name": OEAPI_CONFIGMAP, "namespace": namespace},
+                "data": {"project-id": project_id},
+            }
+        )
+        logger.info("Saved the project ID in ConfigMap %s.", OEAPI_CONFIGMAP)
+    patch = {"spec": {"template": {"metadata": {"annotations": {PROJECT_ID_ANNOTATION: project_id}}}}}
+    result = _kubectl(
+        "patch", "deployment", "api", "--namespace", namespace, "--type", "merge", "--patch", json.dumps(patch)
+    )
+    if result.returncode != 0 and "NotFound" in result.stderr:
+        logger.info("The API does not run yet, so nothing restarts.")
+        return
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip())
+    logger.info("The API runs with the stored project ID.")
 
 
 def ensure_demo_project(api: ZitadelApi, namespace: str, accounts_path: Path, entra_user: str | None) -> DemoSetup:
@@ -1120,22 +1227,7 @@ def ensure_demo_project(api: ZitadelApi, namespace: str, accounts_path: Path, en
     if setup.accounts != stored:
         _write_private(accounts_path, setup.accounts)
         logger.info("Saved the service accounts in %s.", accounts_path)
-    current = _configmap_value(namespace, OEAPI_CONFIGMAP, "project-id")
-    if current == setup.project_id:
-        return setup
-    _apply(
-        {
-            "apiVersion": "v1",
-            "kind": "ConfigMap",
-            "metadata": {"name": OEAPI_CONFIGMAP, "namespace": namespace},
-            "data": {"project-id": setup.project_id},
-        }
-    )
-    logger.info("Saved the project ID in ConfigMap %s.", OEAPI_CONFIGMAP)
-    result = _kubectl("rollout", "restart", "deployment", "api", "--namespace", namespace)
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip())
-    logger.info("The API restarts with the new project ID.")
+    store_project_id(namespace, setup.project_id)
     return setup
 
 
@@ -1152,6 +1244,7 @@ def ensure_kind_demo_accounts(namespace: str, domain: str, secrets_dir: Path) ->
         "Secret iam-admin-pat not found, is Zitadel deployed?",
         domain,
     )
+    provision_access(api, domain)
     ensure_demo_project(api, namespace, secrets_dir / KIND_DEMO_ACCOUNTS_FILE, None)
 
 

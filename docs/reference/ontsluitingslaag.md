@@ -1,7 +1,6 @@
 # Ontsluitingslaag tussen bron en platform
 
 Deze pagina beschrijft hoe data van een bron het platform bereikt, en welk onderdeel de bron daarvoor uitleest of haar berichten ontvangt.
-Het ontwerp staat in `docs/specs/2026-12-23-issue-157-ontsluitingslaag-design.md`.
 Een verwijzing naar code noemt een pad vanaf de root van de repo en de naam van een functie, test of route.
 Code die alleen in een open pull request staat, krijgt het nummer van die pull request en geen pad.
 
@@ -43,9 +42,10 @@ Een instelling zonder integratieplatform kan beginnen met dlt in Dagster, en val
 
 De demo kent geen teams.
 Alle onderdelen staan in één repo en draaien in één Compose-stack, dus de demo bewijst deze verdeling niet.
-Het ontwerp van #104 noemt het integratieplatform de integratielaag.
-Dat ontwerp geeft het integratieplatform in productie een eigen cluster per omgeving, en dat past bij deze verdeling.
-Waar Debezium in productie draait, blijft open in #105.
+[ADR-0022](../adr/0022-integratiecluster-per-omgeving.md) noemt het integratieplatform de integratielaag.
+Die ADR geeft het integratieplatform in productie een eigen cluster per omgeving, en dat past bij deze verdeling.
+In productie draait Debezium in een eigen Kafka Connect op het integratiecluster, met de managed Kafka van OVHcloud als broker ([de keuzes rond Kafka](kafka-keuzes.md#debezium-in-een-eigen-kafka-connect)).
+Dev is gebouwd in #105, en stage en prod staan in #280.
 
 ## Overzicht
 
@@ -204,7 +204,7 @@ Geen dienst leest `srdp.hr.contract.changed` als afnemer, en alleen `camel-soap`
 Een ontvangende route voor een webhook bestaat niet.
 Het ontwerp voor de weg naar Bronze is een landing-topic per bron, waar Camel het ontvangen bericht op schrijft.
 Dagster laadt dat topic naar Bronze en blijft zo de enige schrijver.
-Het topic `srdp.hr.contract.changed` past daar niet voor, omdat het de vertaalde vorm bevat en berichten hooguit zeven dagen bewaart.
+Het topic `srdp.hr.contract.changed` past daar niet voor, omdat het de vertaalde vorm bevat en een bewaartijd van zeven dagen heeft.
 De afnemer, de webhook en het landing-topic zijn niet gebouwd.
 
 Status: deels gebouwd
@@ -309,8 +309,8 @@ Status: deels gebouwd
 
 | Schakel | Waar de stand staat | Na een storing | Status en bewijs |
 |:---|:---|:---|:---|
-| Bron naar Debezium | het replicatieslot `hr_cdc` in de bron, en het topic `hr-cdc.connect-offsets` | Debezium leest verder vanaf de laatste stand. Houdt het slot meer dan 1 GB WAL vast, dan vervalt het. De connector faalt dan, en de healthcheck van `srdp-kafka-connect` wordt `unhealthy`. Een beheerder herstelt dat met de hand. Hij verwijdert het slot en start de stack opnieuw, en daarna maakt Debezium een nieuw slot en een nieuwe snapshot. Een rij die tijdens de storing verdween, krijgt geen DELETE-event en blijft in Silver, Gold en de API actueel. | De schakel is gebouwd, met handmatig herstel en zonder test daarop. Het slot en `snapshot.mode` staan in `deploy/docker/kafka-connect/start.sh`, de grens van 1 GB bij de service `hr-source` in `deploy/docker/docker-compose.hr.yml` en de healthcheck in `deploy/docker/kafka-connect/health.sh`. Het herstel staat in `docs/demo/beelink-runbook.md` onder "Een vervallen slot". |
-| Kafka naar Bronze | de volgende offset per partitie in de resource-state van dlt | De volgende run leest vanaf die offset. De consumer legt zelf geen offset vast in Kafka. | De schakel is gebouwd, met `kafka_consumer` en `_change_resource` in `src/srdp/cdc.py` en de test `tests/projects/hr/etl/test_cdc_assets.py::test_second_run_appends_nothing`. |
+| Bron naar Debezium | het replicatieslot `hr_cdc` in de bron, en het topic `hr-cdc.connect-offsets` | Debezium leest verder vanaf de laatste stand. Houdt het slot meer dan 1 GB WAL vast, dan vervalt het. De connector faalt dan, en de healthcheck van `srdp-kafka-connect` wordt `unhealthy`. Een beheerder herstelt dat met de hand. Hij verwijdert het slot en start de stack opnieuw, en daarna maakt Debezium een nieuw slot en een nieuwe snapshot. Een rij die tijdens de storing verdween, krijgt geen DELETE-event en blijft in Silver, Gold en de API actueel. | De schakel is gebouwd, met handmatig herstel en zonder test daarop. Het slot en `snapshot.mode` staan in `deploy/docker/kafka-connect/start.sh`, de grens van 1 GB bij de service `hr-source` in `deploy/docker/docker-compose.hr.yml` en de healthcheck in `deploy/docker/kafka-connect/health.sh`. Het herstel staat in `docs/demo/demo-host-runbook.md` onder "Een vervallen slot". |
+| Kafka naar Bronze | de volgende offset per partitie in de resource-state van dlt | De volgende run leest vanaf die offset. De consumer legt zelf geen offset vast in Kafka. Een bericht dat `parse_change` niet kan lezen, stopt de run, en elke volgende run stopt op hetzelfde bericht. De fout noemt het topic, de partitie en de offset, en geen waarde uit het bericht. | De schakel is gebouwd, met `kafka_consumer` en `_change_resource` in `src/srdp/cdc.py` en de test `tests/projects/hr/etl/test_cdc_assets.py::test_second_run_appends_nothing`. De test `tests/test_cdc.py::test_run_stops_on_a_broken_message` dekt het onleesbare bericht. |
 | Bron naar Bronze met dlt | de hoogste geladen `mutatiedatum` in de state van dlt | De volgende run vraagt alleen nieuwere rijen op. | De schakel is gebouwd, met `select_newer` en `make_resource` in `projects/hr/src/etl/ingest.py` en de test `tests/projects/hr/etl/test_ingest.py::test_second_run_appends_nothing`. |
 | SOAP naar Kafka | Camel bewaart geen stand. | De afzender krijgt een fout en moet het bericht opnieuw sturen. Camel bevestigt pas na de schrijfactie op Kafka. Een dubbel bericht houdt dezelfde `ce_id`. Ontdubbelen door de afnemer is niet gebouwd, want er is geen afnemer. | De schakel is gebouwd tot en met Kafka, met de route `soap-contractmutatie` in `integration/camel/src/main/resources/routes/soap-contractmutatie.camel.yaml` en de test `integration/camel/src/test/java/org/example/integration/soap/SoapRouteTest.java::kafkaFailureHasNoDeadLetter`. De tests `test_t8_resend_gives_two_events_one_id` en `test_t9_kafka_down_gives_server_fault` in `tests/integration/test_soap_contractmutatie.py` dekken het dubbele bericht en de uitval van Kafka, en draaien alleen tegen een stack. |
 | Goudevent naar de listener | de offset van de consumer group `gold-event-listener` in Kafka | De listener haalt gemiste events in, zolang het topic ze bewaart. Het topic bewaart ze zeven dagen of tot 64 MiB. | De schakel is gebouwd, met `kafka_consumer` en `handle_message` in `src/srdp/events/listener.py` en het topic `srdp.gold.materialized` in `deploy/docker/kafka-init.sh`. De test `tests/events/test_listener.py::test_consumer_config_uses_listener_group` laat zien dat de listener de groep gebruikt en zelf de offset vastlegt. |
@@ -348,7 +348,7 @@ Het ontwerp voor inkomende berichten van Camel is een landing-topic per bron.
 Camel schrijft daar het ontvangen bericht, en Dagster laadt het naar Bronze.
 Zo blijft Dagster de enige schrijver.
 De milestone verbiedt schrijfrechten op Bronze voor wat zij de integratielaag noemt, en noemt het landing-topic als nog niet vastgelegd.
-Het topic `srdp.hr.contract.changed` is daar niet geschikt voor, omdat het de vertaalde vorm bevat en berichten hooguit zeven dagen bewaart (`deploy/docker/kafka-init.sh`).
+Het topic `srdp.hr.contract.changed` is daar niet geschikt voor, omdat het de vertaalde vorm bevat en een bewaartijd van zeven dagen heeft (`deploy/docker/kafka-init.sh`).
 
 Een CDC-topic bevat de tabelvorm van de bron.
 Een afnemer van de servicebus hoort een canoniek bericht te krijgen, zodat een wijziging in de brontabel hem niet raakt.
@@ -426,21 +426,18 @@ Deze lijst noemt wat niet of deels gebouwd is, wat geen test heeft en wat nog op
 - Een synchrone aanroep van een bron via de gateway bestaat niet.
 - Een koppeling die meer bronnen combineert, is niet gebouwd, omdat de demo één bron heeft.
 - Het herstel na een vervallen replicatieslot is handwerk, en geen test dekt het.
-- De plek van Debezium en het integratieplatform in productie is open in #105.
-- Managed Kafka en Kafka Connect van OVHcloud zijn een spike in #165.
+- De integratielaag van stage en prod is niet gebouwd en staat in #280.
 - Een schema registry voor de berichten op Kafka is getest in een spike (#166).
-  De uitkomst staat in [de keuzes nu en later](keuzes-nu-en-later.md).
+  De uitkomst staat in [de keuzes rond Kafka](kafka-keuzes.md#schema-registry).
   De demo heeft er geen.
 
 ### Open vragen
 
 Deze vragen blijven open, omdat ze geld, beveiliging of dataverlies raken.
 
-- O1. Waar draaien Debezium en Kafka in productie?
-  De keuze kost geld en hoort bij #105 en #165.
-- O2. Mag een tweede afnemer de ruwe CDC-topics lezen?
+- O1. Mag een tweede afnemer de ruwe CDC-topics lezen?
   Dat verruimt de toegang tot alle kolommen van de HR-tabellen.
   Deze pagina beveelt een canoniek topic aan en kent geen rechten toe.
-- O3. Hoe lang bewaren CDC-topics en landing-topics persoonsgegevens in productie?
+- O2. Hoe lang bewaren CDC-topics en landing-topics persoonsgegevens in productie?
   De demo bewaart synthetische berichten zonder tijdslimiet.
   Een kortere termijn gooit data weg en beperkt het herstel na een storing.

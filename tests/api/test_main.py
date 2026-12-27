@@ -2,11 +2,15 @@ import anyio
 import duckdb
 import httpx
 import pytest
+from tests.oeapi.conftest import ROLE_CLAIM, FakeKeys, mint, settings
 
 from srdp.api import main
+from srdp.api.access import ADMIN_ROLE, CatalogAccess
+from srdp.oeapi.auth import TokenValidator
 
 # Table tNN holds NN + 1 rows. The schemas differ, so a response that holds another request's result does not match.
 TABLES = {"alpha": 3, "beta": 40}
+HEADERS: dict[str, str] = {}
 
 
 def _catalog() -> duckdb.DuckDBPyConnection:
@@ -36,6 +40,16 @@ def setup_calls(monkeypatch):
         conn.close()
 
 
+@pytest.fixture(autouse=True)
+def admin_token(monkeypatch, rsa_key) -> str:
+    """Turn the role check of the API on, and return the token of an administrator."""
+    access = CatalogAccess(TokenValidator(settings(), FakeKeys(rsa_key), ADMIN_ROLE))
+    monkeypatch.setattr(main.app.state, "access", access, raising=False)
+    token = mint({ROLE_CLAIM: {ADMIN_ROLE: {}}}, rsa_key)
+    monkeypatch.setitem(HEADERS, "Authorization", f"Bearer {token}")
+    return token
+
+
 def _get_all(requests: list[tuple[str, dict]]) -> list[httpx.Response]:
     """Send every request to the API at the same time, as concurrent clients do.
 
@@ -48,7 +62,7 @@ def _get_all(requests: list[tuple[str, dict]]) -> list[httpx.Response]:
         async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:
 
             async def get(i: int, path: str, params: dict) -> None:
-                responses[i] = await client.get(path, params=params)
+                responses[i] = await client.get(path, params=params, headers=HEADERS)
 
             async with anyio.create_task_group() as tg:
                 for i, (path, params) in enumerate(requests):
@@ -159,3 +173,48 @@ def test_catalog_lists_skip_technical_schema(api_lake):
     assert filtered.json() == {"tables": []}
     assert info.status_code == httpx.codes.NOT_FOUND
     assert preview.status_code == httpx.codes.NOT_FOUND
+
+
+def _get_token_page() -> httpx.Response:
+    """Open the token page as a signed-in user, with a Host header that the caller chose."""
+
+    async def get() -> httpx.Response:
+        transport = httpx.ASGITransport(app=main.app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://chosen-by-caller.test") as client:
+            return await client.get("/token", headers={"X-Auth-Request-Access-Token": "synthetic-token"})
+
+    return anyio.run(get)
+
+
+def test_token_page_names_own_domain(monkeypatch):
+    """The curl example uses the configured domain, and ignores the Host header of the request."""
+    monkeypatch.setenv("SRDP_DOMAIN", "dev.example.test")
+    response = _get_token_page()
+    assert response.status_code == 200
+    assert "https://api.dev.example.test/catalog/tables" in response.text
+    assert "chosen-by-caller.test" not in response.text
+
+
+@pytest.mark.parametrize("domain", [None, ""])
+def test_token_page_fails_without_domain(monkeypatch, domain):
+    """A missing or empty domain gives an error, and no example with a wrong address."""
+    if domain is None:
+        monkeypatch.delenv("SRDP_DOMAIN", raising=False)
+    else:
+        monkeypatch.setenv("SRDP_DOMAIN", domain)
+    assert _get_token_page().status_code == 500
+
+
+def test_dagster_url_comes_from_the_setting(monkeypatch):
+    """The API sends its GraphQL queries to the configured address."""
+    urls = []
+
+    async def post(_client, url, **_kwargs) -> httpx.Response:
+        urls.append(url)
+        return httpx.Response(200, json={"data": {"assetsOrError": {"nodes": []}}}, request=httpx.Request("POST", url))
+
+    monkeypatch.setenv("DAGSTER_GRAPHQL_URL", "http://dagster.example.test/graphql")
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    [response] = _get_all([("/dagster/assets", {})])
+    assert response.json() == {"assets": []}
+    assert urls == ["http://dagster.example.test/graphql"]
