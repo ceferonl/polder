@@ -602,9 +602,20 @@ demo-record-azure stage retake="":
 	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
 	uv run "${extras[@]}" playwright install chromium
 	forward_log="$(mktemp)"
-	kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 > "$forward_log" 2>&1 &
+	# kubectl loses an idle connection while the chain runs, so this starts the forward again until the recipe ends.
+	keep_forward() {
+		local child
+		trap 'kill "$child" 2>/dev/null; wait "$child"; exit 0' TERM
+		while true; do
+			kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 >> "$forward_log" 2>&1 & child=$!
+			wait "$child" || true
+			echo "the forward to the gateway ended, starting it again" >&2
+			sleep 1
+		done
+	}
+	keep_forward &
 	forward=$!
-	trap 'kill "$forward" 2>/dev/null || true; rm -f "$forward_log"' EXIT
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" || true; rm -f "$forward_log"' EXIT
 	waited=0
 	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
 		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
