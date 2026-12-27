@@ -335,8 +335,19 @@ def _answers(comment: Comment, command: str) -> bool:
     return command == (found[1] or found[2]).lower()
 
 
-def _newest_answer(comments: Sequence[Comment], command: str, lines: Sequence[str]) -> Answer:
-    """Return the newest answer to a command and the first of the lines that it holds."""
+def newest_answer(comments: Sequence[Comment], command: str) -> Comment:
+    """Return the newest answer of Atlantis to a command.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        command: `PLAN` or `APPLY`.
+
+    Returns:
+        The comment.
+
+    Raises:
+        PlatformCheckError: There is no answer, or the newest one failed or is for another directory.
+    """
     answers = [comment for comment in comments if _answers(comment, command)]
     if not answers:
         msg = f"the pull request has no {command} answer of Atlantis"
@@ -348,6 +359,12 @@ def _newest_answer(comments: Sequence[Comment], command: str, lines: Sequence[st
     if not comment.body.startswith(f"Ran {command.capitalize()} for dir: `{PROJECT_DIR}` "):
         msg = f"the newest {command} answer of Atlantis is not for {PROJECT_DIR} only"
         raise PlatformCheckError(msg)
+    return comment
+
+
+def _newest_with_line(comments: Sequence[Comment], command: str, lines: Sequence[str]) -> Answer:
+    """Return the newest answer to a command and the first of the lines that it holds."""
+    comment = newest_answer(comments, command)
     for line in lines:
         if line in comment.body:
             return Answer(comment, line)
@@ -367,7 +384,7 @@ def plan_answer(comments: Sequence[Comment]) -> Answer:
     Raises:
         PlatformCheckError: There is no plan, or the newest one failed, is for another directory or has other counts.
     """
-    return _newest_answer(comments, PLAN, [PLAN_LINE])
+    return _newest_with_line(comments, PLAN, [PLAN_LINE])
 
 
 def apply_answer(comments: Sequence[Comment]) -> Answer:
@@ -382,7 +399,7 @@ def apply_answer(comments: Sequence[Comment]) -> Answer:
     Raises:
         PlatformCheckError: There is no apply, or the newest one failed, is for another directory or reports no success.
     """
-    return _newest_answer(comments, APPLY, APPLY_LINES)
+    return _newest_with_line(comments, APPLY, APPLY_LINES)
 
 
 def apply_command(comments: Sequence[Comment], answer: Answer) -> Comment:

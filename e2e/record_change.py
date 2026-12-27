@@ -118,7 +118,7 @@ class ChangeFilm:
         release = flux_table(self._kubectl(RELEASE), OLD_RELEASE_INTERVAL)
 
         def film(studio: Studio) -> list[FilmSegment]:
-            stage = _guest(studio)
+            stage = guest_stage(studio)
             return [
                 *film_page(stage, SCENES["title"], change_title_page(studio.meta)),
                 *film_terminal(stage, SCENES["source"], (SOURCE.command, source), f"source: every {OLD_SYNC_INTERVAL}"),
@@ -132,8 +132,8 @@ class ChangeFilm:
     def plan(self) -> StageFilm:
         """Check the plan of Atlantis, and return the film of both changed files and the plan."""
         number = self._number("plan")
-        pull = self._pull_request(number)
-        answer = plan_answer(self._comments(number))
+        pull = fetch_pull_request(self._command, number)
+        answer = plan_answer(fetch_comments(self._command, number))
         scene = scene_after_cut(SCENES["plan"], cut_seconds(pull.created_at, answer.comment.created_at))
         files = f"{pull.html_url}/files"
         sync = ADDED_LINE.format(text=f'sync_interval = "{NEW_SYNC_INTERVAL}"')
@@ -144,7 +144,7 @@ class ChangeFilm:
         ]
 
         def film(studio: Studio) -> list[FilmSegment]:
-            stage = _guest(studio)
+            stage = guest_stage(studio)
             shots = [lambda part=part: show_part(stage, part) for part in parts]
             comment = comment_part(pull, answer.comment, answer.line)
             return [
@@ -157,15 +157,15 @@ class ChangeFilm:
     def apply(self) -> StageFilm:
         """Check the apply and the new interval, and return the film of the command, the answer and the interval."""
         number = self._number("apply")
-        pull = self._pull_request(number)
-        comments = self._comments(number)
+        pull = fetch_pull_request(self._command, number)
+        comments = fetch_comments(self._command, number)
         answer = apply_answer(comments)
         command = apply_command(comments, answer)
         seconds = cut_seconds(plan_answer(comments).comment.created_at, answer.comment.created_at)
         source = flux_table(self._kubectl(SOURCE), NEW_SYNC_INTERVAL)
 
         def film(studio: Studio) -> list[FilmSegment]:
-            stage = _guest(studio)
+            stage = guest_stage(studio)
             asked = comment_part(pull, command, APPLY_COMMAND)
             answered = comment_part(pull, answer.comment, answer.line)
             return [
@@ -184,13 +184,13 @@ class ChangeFilm:
     def merge(self) -> StageFilm:
         """Check the merge, and return the film of the state of the pull request."""
         number = self._number("merge")
-        pull = self._pull_request(number)
+        pull = fetch_pull_request(self._command, number)
         merge = merge_of(pull)
-        applied = apply_answer(self._comments(number)).comment.created_at
+        applied = apply_answer(fetch_comments(self._command, number)).comment.created_at
         scene = scene_after_cut(SCENES["merged"], cut_seconds(applied, merge.at))
 
         def film(studio: Studio) -> list[FilmSegment]:
-            stage = _guest(studio)
+            stage = guest_stage(studio)
             part = WebPart(pull.html_url, MERGED_HEADER, MERGED_LABEL)
             return film_scene(stage, scene, [lambda: show_part(stage, part)], "merged: GitHub shows the state Merged")
 
@@ -198,14 +198,14 @@ class ChangeFilm:
 
     def after(self) -> StageFilm:
         """Check that dev runs the merge commit, and return the film of it, the new interval and the closing page."""
-        merge = merge_of(self._pull_request(self._number("after")))
+        merge = merge_of(fetch_pull_request(self._command, self._number("after")))
         kustomization = self._kubectl(KUSTOMIZATION)
         scene = scene_after_cut(SCENES["revision"], cut_seconds(merge.at, reconciled_at(kustomization, merge.commit)))
         applied = flux_table(kustomization, NEW_SYNC_INTERVAL)
         release = flux_table(self._kubectl(RELEASE), NEW_RELEASE_INTERVAL)
 
         def film(studio: Studio) -> list[FilmSegment]:
-            stage = _guest(studio)
+            stage = guest_stage(studio)
             return [
                 *film_terminal(stage, scene, (KUSTOMIZATION.command, applied), "revision: the merge commit"),
                 *film_terminal(
@@ -217,23 +217,45 @@ class ChangeFilm:
         return film
 
     def _number(self, stage: str) -> str:
-        if not self._settings.pr:
-            msg = f"stage {stage} needs the number of the pull request, run `just demo-record-change {stage} <pr>`"
-            raise ValueError(msg)
-        return self._settings.pr
-
-    def _pull_request(self, number: str) -> PullRequest:
-        return read_pull_request(self._command(["gh", "api", PULL_REQUEST.format(number=number)]))
-
-    def _comments(self, number: str) -> list[Comment]:
-        return read_comments(self._command(["gh", "api", "--paginate", "--slurp", COMMENTS.format(number=number)]))
+        return required_number(self._settings.pr, f"demo-record-change {stage}")
 
     def _kubectl(self, target: FluxObject) -> str:
         kubectl = ["kubectl", "--kubeconfig", str(self._settings.kubeconfig), "get", target.kind, target.name]
         return self._command([*kubectl, "--namespace", target.namespace, "-o", "json"])
 
 
-def _guest(studio: Studio) -> Stage:
+def required_number(number: str, recipe: str) -> str:
+    """Return the number of the pull request.
+
+    Args:
+        number: The number from the settings, or an empty text.
+        recipe: The recipe with its stage, for the message.
+
+    Returns:
+        The number.
+
+    Raises:
+        ValueError: There is no number.
+    """
+    if not number:
+        stage = recipe.rpartition(" ")[2]
+        msg = f"stage {stage} needs the number of the pull request, run `just {recipe} <pr>`"
+        raise ValueError(msg)
+    return number
+
+
+def fetch_pull_request(command: Command, number: str) -> PullRequest:
+    """Ask GitHub for a pull request."""
+    return read_pull_request(command(["gh", "api", PULL_REQUEST.format(number=number)]))
+
+
+def fetch_comments(command: Command, number: str) -> list[Comment]:
+    """Ask GitHub for the comments of a pull request, oldest first."""
+    return read_comments(command(["gh", "api", "--paginate", "--slurp", COMMENTS.format(number=number)]))
+
+
+def guest_stage(studio: Studio) -> Stage:
+    """Open a page that is not signed in anywhere."""
     return open_stage(studio, browser_context(studio.browser))
 
 

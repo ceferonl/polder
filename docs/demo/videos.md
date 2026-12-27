@@ -1,6 +1,6 @@
 # Demovideo's
 
-Deze pagina beschrijft de zes end-to-end video's van [#447](https://github.com/ceferonl/polder/issues/447), en video 7 over de integratielaag op dev (#105).
+Deze pagina beschrijft de zes end-to-end video's van [#447](https://github.com/ceferonl/polder/issues/447), video 7 over de integratielaag op dev (#105) en video 8 over de destroy van dev (#387).
 Ze noemt de eisen aan elke video, de controles tijdens de opname en per video het recept met de voorwaarden.
 [Opname en presentatie](opname.md) beschrijft de oudere opname `demo-keten.webm` van `just demo-record`.
 
@@ -37,7 +37,7 @@ De maintainer beslist of een video publiek wordt.
 - Tijdens het filmen leest een scan elke 500 ms de tekst en de invulvelden van de pagina.
 - De scan zoekt de geheimen die de opname kent, en e-mailadressen, IP-adressen, account-ID's en bedragen.
 - Zit er meer dan 2 seconden tussen twee volledige scans, dan stopt de opname van video 2.
-  De opnames van video 1, 3, 4, 5, 6 en 7 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
+  De opnames van video 1, 3, 4, 5, 6, 7 en 8 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
 - Na het samenvoegen controleert de opname de video en de gegevens over het bestand op de bekende geheimen.
   Ze controleert de ondertitels, `rapport.txt` en `record.log` ook op de persoonsgegevens en accountgegevens.
 - De opname stopt als een ondertitel buiten de grenzen valt of niet in zijn segment past.
@@ -245,7 +245,7 @@ Neem dan opnieuw op wanneer de machine rustig is.
 
 ## Een video in stappen opnemen
 
-De video's 3, 4, 5, 6 en 7 volgen werk met lange wachttijden, soms van uren.
+De video's 3, 4, 5, 6, 7 en 8 volgen werk met lange wachttijden, soms van uren.
 De opname filmt daarom per aanroep één stap en sluit daarna af.
 De opname leest alleen, en de beheerder doet zelf elke stap die iets wijzigt.
 Video 7 is de uitzondering, want haar stappen `uc3` en `soap` draaien zelf een controle op dev.
@@ -262,6 +262,7 @@ Video 7 is de uitzondering, want haar stappen `uc3` en `soap` draaien zelf een c
   De oude beelden van die stap verdwijnen pas als de nieuwe klaar zijn.
 - De opname weigert de log van een recept dat vóór haar eerste stap startte.
 - `finish` maakt de video en weigert dat zolang er een stap ontbreekt.
+  Een optionele stap, zoals `cluster` van video 8, mag ontbreken, en `finish` meldt dat in de log.
   Draai `finish` na een `retake` opnieuw.
   Mislukt een herhaalde `finish`, dan kan ook de eerdere video weg zijn.
   De losse beelden blijven dan staan.
@@ -1119,6 +1120,109 @@ De opnamecode zelf stond toen nog niet in een commit.
 De stap `soap` is gefilmd vóór de stap `uc3`, terwijl de video ze andersom toont.
 
 ![Begin, midden en einde van video 7](images/video-7.jpg)
+
+## Video 8: dev afbreken via Atlantis
+
+Het bestand heet `video-8-destroy-via-atlantis`.
+De video toont eerst het draaiende dev, met de Entra-login, de startpagina en een antwoord van de API.
+Daarna toont hij de destroy-PR met het bestand `DESTROY`, het plan van Atlantis en de uitkomst van `atlantis apply`.
+
+### Voorwaarden
+
+- Dev draait nog volledig bij de stap `before`.
+- `~/.config/platform/entra-user.secrets` bestaat met mode 600, en het account voldoet aan de voorwaarden van [video 2](#video-2-het-platform-bij-ovhcloud-gebruiken).
+- `gh` is ingelogd en mag de repository lezen.
+- De stap `cluster` vraagt een open Kubernetes-API en `~/.config/platform/kubeconfig-padc-dev.yaml`.
+  Zet `SRDP_KUBECONFIG` als het bestand ergens anders staat.
+- `uv`, `just`, `ffmpeg`, `ffprobe`, `certutil`, `git` en `gh` staan geïnstalleerd, en `kubectl` voor de stap `cluster`.
+- De variabelen `DEBUG` en `PWDEBUG` zijn leeg.
+- Het recept leest de hostnaam uit `padc_zone` in de `Justfile`.
+  Film elke stap daarom vanaf een werkkopie waarin `padc_zone` nog de zone van het draaiende dev is.
+
+### Opnemen
+
+De opname wijzigt niets.
+In de voorbeelden is `<pr>` het nummer van de destroy-PR.
+
+1. Film het draaiende dev, vóór elke afbraakstap.
+
+   ```bash
+   just demo-record-destroy before
+   ```
+
+2. Film de servers als de Kubernetes-API open is.
+   Deze stap is optioneel.
+
+   ```bash
+   just demo-record-destroy cluster
+   ```
+
+3. Volg [Destroy through Atlantis](../06-deployment.md#destroy-through-atlantis) tot het plan in de destroy-PR staat.
+4. Film het bestand en het plan.
+
+   ```bash
+   just demo-record-destroy plan <pr>
+   ```
+
+5. Lees het plan en geef het commando `atlantis apply -d deploy/opentofu/ovhcloud/lakehouse/envs/dev` in een comment.
+6. Wacht op het antwoord van Atlantis en film de uitkomst.
+
+   ```bash
+   just demo-record-destroy apply <pr>
+   ```
+
+7. Film dat het adres van de startpagina niet meer bestaat.
+   Deze stap is optioneel.
+
+   ```bash
+   just demo-record-destroy gone <pr>
+   ```
+
+8. Maak de video en bekijk hem.
+
+   ```bash
+   just demo-record-destroy finish
+   ```
+
+Film een stap opnieuw met `retake` als derde argument, zoals `just demo-record-destroy plan <pr> retake`.
+De stappen `before` en `cluster` hebben geen nummer, dus geef daar een leeg tweede argument.
+
+```bash
+just demo-record-destroy before "" retake
+```
+
+Een `retake` van `before` of `cluster` kan niet meer nadat dev is afgebroken.
+
+### Controles per scène
+
+| Scène | Controle |
+|---|---|
+| Login, startpagina en API | Dezelfde controles als bij video 2. |
+| Servers | Het cluster heeft minstens één node, en elke node is `Ready`. De tabel toont een nummer in plaats van de naam. |
+| Bestand | De pull request voegt alleen `DESTROY` van dev toe, en is geopend na de start van de opname. |
+| Plan | Het nieuwste antwoord op een plan gaat alleen over dev, bevat geen fout en noemt 0 toevoegingen, 0 wijzigingen en minstens 1 verwijdering. Het aantal in de ondertitel komt uit dat antwoord. |
+| Apply | Hetzelfde als bij video 3, en het plan ervoor is het destroy-plan. |
+| Adres weg | Atlantis meldt een geslaagde apply, en de browser meldt `ERR_NAME_NOT_RESOLVED`. |
+
+Van de twee antwoorden van Atlantis blijft alleen de gecontroleerde regel op de pagina staan.
+De opname haalt de rest van de comment weg, want daar kunnen project-ID's, IP-adressen of URN's in staan.
+
+Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
+
+- Alle gegevens zijn verzonnen.
+- Het platform draait op de getoonde servers.
+- De ontwikkelomgeving is afgebroken, zoals de slotpagina zegt.
+  Dat volgt uit het antwoord van Atlantis.
+- Het adres verdwijnt door de destroy.
+  `just padc-down dev` verwijdert de DNS-records al vóór de destroy.
+
+De scène met het commando toont de openbare GitHub-naam van wie het commando geeft.
+
+### Opnames
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud dev | nog niet opgenomen | | | `video-8-destroy-via-atlantis.webm` en `.srt` |
 
 ## De video van de hersteltest
 

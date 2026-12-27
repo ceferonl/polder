@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Run the recipe of the change video with a stub of uv and a fake home, offline."""
+"""Run the recipes of the change video and the destroy video with a stub of uv and a fake home, offline."""
 
 import os
 import shutil
@@ -14,6 +14,7 @@ TIMEOUT_SECONDS = 60
 RECORDER_STUB = """#!/bin/sh
 all="$*"
 case "$all" in *"--group recording"*) ;; *) exit 0 ;; esac
+echo "${SRDP_DOMAIN-unset}" > "$HOME/domain"
 echo "pr=$SRDP_PR ${SSL_CERT_FILE-unset} $PYTHONPATH ${all##*openlineage }" >> "$HOME/seen"
 """
 
@@ -31,7 +32,7 @@ def home(tmp_path: Path) -> Path:
     return tmp_path / "home"
 
 
-def run_recipe(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run_recipe(home: Path, *args: str, recipe: str = "demo-record-change") -> subprocess.CompletedProcess[str]:
     """Run the recipe in the repo root with the stub and the fake home."""
     assert JUST is not None
     env = {
@@ -41,7 +42,7 @@ def run_recipe(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
         "SSL_CERT_FILE": "/synthetic/ca.pem",
     }
     return subprocess.run(  # noqa: S603
-        [JUST, "demo-record-change", *args],
+        [JUST, recipe, *args],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -84,4 +85,44 @@ def test_wrong_number_stops_before_the_browser(home: Path, args: tuple[str, ...]
 
     assert result.returncode == 2
     assert "is no number of a pull request" in result.stderr
+    assert not (home / "seen").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "number", "passed"),
+    [
+        (("before",), "", "before"),
+        (("before", "", "retake"), "", "before retake"),
+        (("cluster",), "", "cluster"),
+        (("plan", "42"), "42", "plan"),
+        (("apply", "42", "retake"), "42", "apply retake"),
+        (("gone", "42"), "42", "gone"),
+        (("finish",), "", "finish"),
+    ],
+    ids=["before", "before-retake", "cluster", "plan", "apply-retake", "gone", "finish"],
+)
+def test_destroy_gets_stage_number_and_domain(home: Path, args: tuple[str, ...], number: str, passed: str) -> None:
+    """The domain follows `padc_zone`, so a new zone changes the video too."""
+    assert JUST is not None
+    zone = subprocess.run(  # noqa: S603
+        [JUST, "--evaluate", "padc_zone"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+    result = run_recipe(home, *args, recipe="demo-record-destroy")
+
+    assert result.returncode == 0, result.stderr
+    last = (home / "seen").read_text().splitlines()[-1]
+    assert last == f"pr={number} unset projects/hr/src:e2e python e2e/record_destroy.py {passed}"
+    domain = (home / "domain").read_text().strip()
+    assert domain.startswith("dev.")
+    assert domain.endswith(f".{zone}")
+
+
+@pytest.mark.parametrize("args", [("plan",), ("apply", ""), ("gone",), ("before", "retake")], ids="-".join)
+def test_destroy_with_wrong_number_stops(home: Path, args: tuple[str, ...]) -> None:
+    """The recipe says how to call it, and does not start the browser install or the recorder."""
+    result = run_recipe(home, *args, recipe="demo-record-destroy")
+
+    assert result.returncode == 2
+    assert "just demo-record-destroy <stage> <pr>" in result.stderr
     assert not (home / "seen").exists()
