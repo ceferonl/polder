@@ -64,7 +64,7 @@ def test_recorder_runs_in_mesh_session(tmp_path: Path, args: tuple[str, ...]) ->
     assert recorder.endswith("python e2e/record_platform.py")
 
 
-@pytest.mark.parametrize("env_name", ["stage", "prod", "beelink", "", "Dev"])
+@pytest.mark.parametrize("env_name", ["stage", "prod", "demo-host", "", "Dev"])
 def test_other_env_starts_nothing(tmp_path: Path, env_name: str) -> None:
     """Every environment except dev stops the recipe before the installs and the mesh session."""
     result, calls = run_recipe(tmp_path, env_name)

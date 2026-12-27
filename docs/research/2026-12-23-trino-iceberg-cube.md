@@ -260,7 +260,7 @@ Het geval van een onderdeel zonder actieve contracten op de eerdere peildatum kw
 
 Voor een peildatum in het bedrijf, zoals "hoeveel FTE op 1 juni", past de historietabel.
 Time travel beantwoordt een andere vraag, namelijk wat het rapport op een eerder moment liet zien.
-Die vraag staat in de rij "Vorige stand van het rapport" van de keuzelijst.
+Die vraag staat in de roadmap.
 
 De view `workforce_history` vraagt een filter op `as_of`.
 Zonder dat filter maakte `FILTER_PARAMS` er `(1 = 1)` van, en Trino weigerde de SQL met `mismatched input '='`.
@@ -541,7 +541,7 @@ Het advies is om de definities nu in Qlik te laten, zoals HHs wil.
 De definities in Qlik gelden alleen voor Qlik, en dat is genoeg zolang Qlik de enige afnemer van de metingen is.
 Een gedeelde semantische laag is pas nodig als een tweede afnemer dezelfde definities moet gebruiken, zoals een API, een notebook of een tweede BI-tool.
 Kies dan Cube op Trino op Iceberg als de metingen ook historie of platinum moeten geven.
-Die route vraagt dat de HR-keten op Iceberg draait, en de rij "Tabelformaat" in [de keuzelijst](../reference/keuzes-nu-en-later.md) noemt Iceberg al als latere keuze.
+Die route vraagt dat de HR-keten op Iceberg draait, en [de roadmap](../reference/roadmap.md) noemt Iceberg al als latere keuze.
 Vraagt de tweede afnemer alleen de actuele stand, dan blijft het advies van #155 geldig, want Cube op de ODS is lichter en vraagt geen nieuwe dienst.
 Qlik leest de definities uit de SQL API van Cube met een laadscript, zoals [de Qlik-test](2026-12-24-qlik-cube-voorbereiding.md) later mat.
 Of Qlik rechtstreeks op Trino kan lezen, met de historie van Iceberg en de definities nog in Qlik, is niet getest.

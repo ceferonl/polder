@@ -90,8 +90,8 @@ def read_log(log: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
-def test_default_env_is_beelink(stubs: tuple[dict[str, str], Path]) -> None:
-    """Without env the recipe uses the Beelink domain and the mkcert CA."""
+def test_default_env_is_demo_host(stubs: tuple[dict[str, str], Path]) -> None:
+    """Without env the recipe uses the demo-host domain and the mkcert CA."""
     env, log = stubs
     result = run_recipe(env)
     assert result.returncode == 0, result.stderr
@@ -128,11 +128,12 @@ def test_padc_env_drops_ssl_cert_file(stubs: tuple[dict[str, str], Path]) -> Non
     assert "PY_SSL_CERT_FILE=unset" in lines
 
 
-@pytest.mark.parametrize("env_name", ["test", "", "Dev", "beelink2"])
+@pytest.mark.parametrize("env_name", ["test", "", "Dev", "demo-host2"])
 def test_unknown_env_fails_before_uv(stubs: tuple[dict[str, str], Path], env_name: str) -> None:
     """An unknown env exits non-zero and never runs the check."""
     env, log = stubs
     result = run_recipe(env, env_name)
     assert result.returncode != 0
     assert f"unknown env '{env_name}'" in result.stderr
+    assert "use demo-host," in result.stderr
     assert not any(line.startswith("SRDP_DOMAIN=") for line in read_log(log))

@@ -27,14 +27,14 @@ local_domain_args := domain_args + " --set-json 'zitadel.login.customConfigmapCo
 # Every hostname the stack serves, for the mkcert certificates. The wildcard
 # also covers a client project's own hostnames under the domain.
 domain_hosts := '"' + domain + '" "*.' + domain + '" "auth.' + domain + '" "marimo.' + domain + '" "dagster.' + domain + '" "streamlit.' + domain + '" "marquez.' + domain + '" "api.' + domain + '" "duckdb.' + domain + '"'
-# Compose files of the Beelink stack, in load order and relative to deploy/docker,
-# where the docker-* recipes run. The Beelink override loads last, after the platform, HR and integration overlays.
+# Compose files of the demo-host stack, in load order and relative to deploy/docker,
+# where the docker-* recipes run. The demo-host override loads last, after the platform, HR and integration overlays.
 # SRDP_STACK_PROFILE=lakehouse leaves out the integration layer, the default integratie keeps it.
-beelink_profile := env("SRDP_STACK_PROFILE", "integratie")
-beelink_default_files := if beelink_profile == "integratie" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.integration.yml:docker-compose.hr-integration.yml:docker-compose.beelink-integration.yml:docker-compose.beelink.yml" } else if beelink_profile == "lakehouse" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.beelink.yml" } else { error("unknown SRDP_STACK_PROFILE '" + beelink_profile + "', use integratie or lakehouse") }
-# The files for the owner recipes, with the extra file that scripts/beelink_stack.py passes from the lease.
-# Only the private _beelink-* recipes use this list. In a public recipe, the variable would come from the shell of the caller.
-beelink_compose_files := beelink_default_files + (if env("SRDP_EXTRA_COMPOSE_FILE", "") == "" { "" } else { ":" + env("SRDP_EXTRA_COMPOSE_FILE") })
+demo_host_profile := env("SRDP_STACK_PROFILE", "integratie")
+demo_host_default_files := if demo_host_profile == "integratie" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.integration.yml:docker-compose.hr-integration.yml:docker-compose.demo-host-integration.yml:docker-compose.demo-host.yml" } else if demo_host_profile == "lakehouse" { "docker-compose.yml:docker-compose.override.yml:docker-compose.platform.yml:docker-compose.hr.yml:docker-compose.demo-host.yml" } else { error("unknown SRDP_STACK_PROFILE '" + demo_host_profile + "', use integratie or lakehouse") }
+# The files for the owner recipes, with the extra file that scripts/demo_host_stack.py passes from the lease.
+# Only the private _demo-host-* recipes use this list. In a public recipe, the variable would come from the shell of the caller.
+demo_host_compose_files := demo_host_default_files + (if env("SRDP_EXTRA_COMPOSE_FILE", "") == "" { "" } else { ":" + env("SRDP_EXTRA_COMPOSE_FILE") })
 # Staged prod rollout: apps that every partial stage leaves off.
 prod_apps_off := "--set dagster.enabled=false --set marimo.enabled=false --set quarto.enabled=false --set streamlit.enabled=false --set api.enabled=false --set duckdbUi.enabled=false --set marquez.enabled=false --set offsiteBackup.enabled=false --set lakekeeper.enabled=false --set lake.format=ducklake"
 prod_traefik_only_args := "--set zitadel.enabled=false --set zitadel-db.enabled=false --set oauth2-proxy.enabled=false --set setup.enabled=false --set hub.enabled=false " + prod_apps_off
@@ -259,9 +259,9 @@ platform_compose := "docker compose -f docker-compose.yml -f docker-compose.over
 # Login V2 picks http for a public host with "localhost" in it, see config/traefik/dynamic/login.yml.
 login_public_host := "auth." + uppercase(domain)
 
-# Refuse to run when the shared Beelink stack has an owner clone on this host.
+# Refuse to run when the shared demo-host stack has an owner clone on this host.
 _refuse-stack-owner:
-	owner={{quote(stack_owner)}}; if [ -d "$owner" ]; then echo "The stack owner '$owner' exists, so the Compose stack belongs to the shared Beelink stack. Use 'just beelink-up' and see docs/demo/beelink-runbook.md." >&2; exit 1; fi
+	owner={{quote(stack_owner)}}; if [ -d "$owner" ]; then echo "The stack owner '$owner' exists, so the Compose stack belongs to the shared demo-host stack. Use 'just demo-host-up' and see docs/demo/demo-host-runbook.md." >&2; exit 1; fi
 
 # Start the Compose stack with the platform and HR overlays. Pass -d to detach.
 platform-up *args: _refuse-stack-owner docker-tls docker-secrets
@@ -406,7 +406,7 @@ check-uc3 *args:
 	if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{integration_compose}}"; fi
 	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T dagster-code-hr python -m etl.cli check-uc3 ${parts[@]+"${parts[@]}"}
 
-# Drop the replication slot of Debezium, if it exists. Run it before a rollout without wal_level=logical, see docs/demo/beelink-runbook.md.
+# Drop the replication slot of Debezium, if it exists. Run it before a rollout without wal_level=logical, see docs/demo/demo-host-runbook.md.
 hr-cdc-drop-slot:
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{platform_compose}} exec -T hr-source psql -U hr -d hr -v ON_ERROR_STOP=1 -c "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = 'hr_cdc'"
 
@@ -442,7 +442,7 @@ kafka action service:
 check-kafka-access:
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T gold-event-listener python -m srdp.events.access_check
 
-# Run the demo script twice against the pad A or pad D stack: steps 0 to 5 on both, step 6 (CDC) on pad D only. It wipes the demo data, see docs/demo/beelink-runbook.md.
+# Run the demo script twice against the pad A or pad D stack: steps 0 to 5 on both, step 6 (CDC) on pad D only. It wipes the demo data, see docs/demo/demo-host-runbook.md.
 platform-demo:
 	for run in 1 2; do echo "Demo run $run of 2"; SRDP_DOMAIN='{{domain}}' uv run --extra api --extra ducklake --extra platform --extra openlineage env SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" pytest e2e/test_demo.py -x -vv --tb=short || exit 1; done
 
@@ -476,32 +476,32 @@ testset domain profile target="compose" ca="":
 	  fi
 	fi
 
-# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through beelink-run.
+# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv keeps the system trust store for PyPI.
 demo-record-viewer:
 	PYTHONPATH=projects/hr/src:e2e uv run env SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" SRDP_DOMAIN='{{domain}}' python e2e/record_viewer.py
 
-# Record the chain from source change to gateway answer (<= 180 s). It wipes the demo data. Run it through beelink-run, see docs/demo/opname.md.
+# Record the chain from source change to gateway answer (<= 180 s). It wipes the demo data. Run it through demo-host-run, see docs/demo/opname.md.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
 demo-record:
 	SRDP_DOMAIN='{{domain}}' PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" python e2e/record.py'
 
-# Film the whole chain as video 1, with a failed delivery and its recovery (<= 360 s). It wipes the demo data and stops the SFTP receiver for some minutes. Run it through beelink-run.
+# Film the whole chain as video 1, with a failed delivery and its recovery (<= 360 s). It wipes the demo data and stops the SFTP receiver for some minutes. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
 demo-record-full:
 	SRDP_DOMAIN='{{domain}}' PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && export SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" && exec python e2e/record_full.py'
 
-# Log in as hr-demo through the Microsoft button, check hr-reader in the token and GET /catalog/tables. Run it through beelink-run, see docs/reference/zitadel-entra.md.
-# The env is beelink (default, mkcert CA), dev, stage or prod. A pad C env uses <env>.<padc_zone> and sets no CA, so Python trusts the system store.
+# Log in as demo-user through the Microsoft button, check hr-reader in the token and GET /catalog/tables. Run it through demo-host-run, see docs/reference/zitadel-entra.md.
+# The env is demo-host (default, mkcert CA), dev, stage or prod. A pad C env uses <env>.<padc_zone> and sets no CA, so Python trusts the system store.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
-entra-check env="beelink":
+entra-check env="demo-host":
 	#!/usr/bin/env bash
 	set -euo pipefail
 	env={{quote(env)}}
 	case "$env" in
-	  beelink) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem" ;;
+	  demo-host) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem" ;;
 	  dev|stage|prod) domain="$env.{{padc_zone}}"; ca="" ;;
-	  *) echo "unknown env '$env', use beelink, dev, stage or prod" >&2; exit 1 ;;
+	  *) echo "unknown env '$env', use demo-host, dev, stage or prod" >&2; exit 1 ;;
 	esac
 	unset SSL_CERT_FILE
 	SRDP_DOMAIN="$domain" ENTRA_CHECK_CA_FILE="$ca" PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && if [ -n "$ENTRA_CHECK_CA_FILE" ]; then export SSL_CERT_FILE="$ENTRA_CHECK_CA_FILE"; fi && exec python e2e/entra_check.py'
@@ -619,7 +619,7 @@ demo-accounts secrets_dir="~/.config/platform":
 	cd deploy/docker && if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{platform_compose}}"; fi && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose up -d --no-deps oauth2-proxy
 
 # On a stack with LAKE_FORMAT=iceberg, check what the login of the apps can change in the lake, with a scratch table of Dagster.
-# Give refused with authorization on, or allowed with [setup.lakekeeper] authorization = false. Run it through beelink-run.
+# Give refused with authorization on, or allowed with [setup.lakekeeper] authorization = false. Run it through demo-host-run.
 check-lake-access expected:
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -666,7 +666,7 @@ lake-parity:
 	# The route over the CDC topics needs Kafka, which only the integration layer starts.
 	on_db=$(docker ps --filter network=srdp-db --format '{{{{.Names}}')
 	if ! grep -qx srdp-kafka <<< "$on_db"; then
-		echo "lake-parity: srdp-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the Beelink with SRDP_STACK_PROFILE unset." >&2
+		echo "lake-parity: srdp-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the demo-host with SRDP_STACK_PROFILE unset." >&2
 		exit 2
 	fi
 	lake_format=$(docker inspect --format '{{{{range .Config.Env}}{{{{$pair := split . "="}}{{{{if eq (index $pair 0) "LAKE_FORMAT"}}{{{{index $pair 1}}{{{{end}}{{{{end}}' srdp-dagster-code-hr)
@@ -691,84 +691,137 @@ lake-parity:
 	fi
 	exit "$code"
 
-# ─── Beelink (rootless Podman, loopback only) ────────────────────────────────
+# ─── Demo-host (rootless Podman, loopback only) ────────────────────────────────
 
-# Clone that owns the shared Beelink stack, from SRDP_STACK_OWNER.
+# Clone that owns the shared demo-host stack, from SRDP_STACK_OWNER.
 stack_owner := env("SRDP_STACK_OWNER", home_directory() / "repositories" / "polder-stack")
-beelink_stack := "uv run --no-project python scripts/beelink_stack.py --owner " + quote(stack_owner)
+demo_host_stack := "uv run --no-project python scripts/demo_host_stack.py --owner " + quote(stack_owner)
 
 # Pass minutes to wait for a busy stack.
-# After the minutes, `--env KEY=VALUE` and `--compose-file <name>` change this stack until the next beelink-up.
-# Take the lease and start the shared Beelink stack from this worktree, SRDP_STACK_PROFILE=lakehouse without the integration layer.
+# After the minutes, `--env KEY=VALUE` and `--compose-file <name>` change this stack until the next demo-host-up.
+# Take the lease and start the shared demo-host stack from this worktree, SRDP_STACK_PROFILE=lakehouse without the integration layer.
 [positional-arguments]
-beelink-up wait='0' *args:
-	{{beelink_stack}} up --wait {{quote(wait)}} "${@:2}"
+demo-host-up wait='0' *args:
+	{{demo_host_stack}} up --wait {{quote(wait)}} "${@:2}"
 
 # Run a stack recipe of the owner clone, at the deployed commit, on the shared stack, such as hr-seed.
-beelink-run recipe *args:
-	COMPOSE_FILE='{{beelink_default_files}}' {{beelink_stack}} run {{quote(recipe)}} {{args}}
+demo-host-run recipe *args:
+	COMPOSE_FILE='{{demo_host_default_files}}' {{demo_host_stack}} run {{quote(recipe)}} {{args}}
 
-# Create or update the oauth2-proxy app in the Beelink Zitadel and recreate oauth2-proxy.
-beelink-oidc:
-	{{beelink_stack}} oidc
+# Create or update the oauth2-proxy app in the demo-host Zitadel and recreate oauth2-proxy.
+demo-host-oidc:
+	{{demo_host_stack}} oidc
 
-# Create the service accounts of Lakekeeper in the Beelink Zitadel, see docker-lakekeeper.
-beelink-lakekeeper:
-	{{beelink_stack}} lakekeeper
+# Create the service accounts of Lakekeeper in the demo-host Zitadel, see docker-lakekeeper.
+demo-host-lakekeeper:
+	{{demo_host_stack}} lakekeeper
 
-# Set the Zitadel settings of the platform in the Beelink stack, see demo-accounts.
-beelink-zitadel *args:
-	{{beelink_stack}} zitadel {{args}}
+# Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
+demo-host-zitadel *args:
+	{{demo_host_stack}} zitadel {{args}}
 
-# Stop the shared Beelink stack and keep the lease.
-beelink-down:
-	{{beelink_stack}} down
+# Stop the shared demo-host stack and keep the lease.
+demo-host-down:
+	{{demo_host_stack}} down
 
-# Claim the lease of the shared Beelink stack for this worktree, for up to 480 minutes.
-beelink-claim minutes='60':
-	{{beelink_stack}} claim {{quote(minutes)}}
+# Claim the lease of the shared demo-host stack for this worktree, for up to 480 minutes.
+demo-host-claim minutes='60':
+	{{demo_host_stack}} claim {{quote(minutes)}}
 
-# Release the lease of the shared Beelink stack.
-beelink-release:
-	{{beelink_stack}} release
+# Release the lease of the shared demo-host stack.
+demo-host-release:
+	{{demo_host_stack}} release
 
-# Show who holds the lease of the shared Beelink stack.
-beelink-status:
-	{{beelink_stack}} status
+# Show who holds the lease of the shared demo-host stack.
+demo-host-status:
+	{{demo_host_stack}} status
 
-# Owner recipe for beelink-up. Start the Compose stack on the Beelink, detached. See docs/demo/beelink-runbook.md.
-_beelink-up *args: && _beelink-remove-inactive
-	COMPOSE_FILE='{{beelink_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-up -d {{args}}
+# Settings of the Strix pentest. The image is pinned by digest and the sandbox joins the host network to reach the loopback ports of Traefik.
+strix_secrets := home_directory() / ".config" / "platform" / "strix.secrets"
+strix_home := home_directory() / ".local" / "state" / "platform" / "strix"
+strix_image := "ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759"
+strix_network := "host"
+strix_quick_turns := "30"
+strix_deep_turns := "300"
+strix_deep_budget := "25"
+# Subdomains of the targets. The empty entry is the root domain.
+strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
+
+# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick or deep. See deploy/pentest/strix-instructions.md.
+demo-host-pentest mode='quick':
+	#!/usr/bin/env bash
+	set -euo pipefail
+	case {{quote(mode)}} in
+		quick) limits=(--max-turns {{strix_quick_turns}} --max-budget 2) ;;
+		deep) limits=(--max-turns {{strix_deep_turns}} --max-budget {{strix_deep_budget}}) ;;
+		*) echo "unknown mode '{{mode}}': use quick or deep" >&2; exit 2 ;;
+	esac
+	secrets={{quote(strix_secrets)}}
+	if [ ! -f "$secrets" ] || [ -z "$(find "$secrets" -perm 600)" ]; then
+		echo "$secrets must exist with mode 600" >&2
+		exit 1
+	fi
+	set -a
+	. "$secrets"
+	. {{quote(home_directory() / ".config" / "platform" / "zitadel-service-accounts.secrets")}}
+	. {{quote(home_directory() / ".config" / "platform" / "demo-viewer.secrets")}}
+	set +a
+	export SRDP_DOMAIN={{quote(domain)}}
+	if [ -z "${DOCKER_HOST:-}" ] && [ -S "/run/user/$(id -u)/podman/podman.sock" ]; then export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"; fi
+	home={{quote(strix_home)}}
+	mkdir -p "$home"
+	chmod 700 "$home"
+	instructions="$home/instructions-{{mode}}.md"
+	(umask 077; envsubst '$SRDP_DOMAIN $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
+	targets=()
+	for h in {{strix_hosts}}; do targets+=(--target "https://${h:+$h.}{{domain}}"); done
+	log="$home/run-{{mode}}-$(date -u +%Y%m%dT%H%M%SZ).log"
+	export STRIX_IMAGE={{quote(strix_image)}} STRIX_DOCKER_SANDBOX_NETWORK={{quote(strix_network)}} STRIX_TELEMETRY=false
+	cd "$home"
+	rc=0
+	(umask 077; strix -n -m {{quote(mode)}} "${limits[@]}" --instruction-file "$instructions" "${targets[@]}" > "$log" 2>&1) || rc=$?
+	echo "log: $log"
+	echo "results: $home/strix_runs/"
+	case "$rc" in
+		0) echo "strix finished: no findings" ;;
+		2) echo "strix finished: findings present" ; rc=0 ;;
+		*) echo "strix failed with exit $rc" >&2 ;;
+	esac
+	exit "$rc"
+
+# Owner recipe for demo-host-up. Start the Compose stack on the demo-host, detached. See docs/demo/demo-host-runbook.md.
+_demo-host-up *args: && _demo-host-remove-inactive
+	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-up -d {{args}}
 
 # Remove the containers of the Compose profiles iceberg and s3 when their profile is off. The volumes stay.
 # Compose itself leaves them on `up --remove-orphans` and on `down`, because it knows their services.
-_beelink-remove-inactive:
+_demo-host-remove-inactive:
 	#!/usr/bin/env bash
 	set -euo pipefail
-	export COMPOSE_FILE='{{beelink_compose_files}}' SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}'
+	export COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}'
 	cd deploy/docker
 	active=$(docker compose config --services | sort)
 	optional=$(docker compose --profile iceberg --profile s3 config --services | sort)
 	inactive=$(comm -13 <(echo "$active") <(echo "$optional"))
 	if [ -n "$inactive" ]; then docker compose --profile iceberg --profile s3 rm --stop --force $inactive; fi
 
-# Owner recipe for beelink-up. Mark a STARTED run as failed when its code server container started after the run.
-_beelink-fail-orphaned-runs:
-	cd deploy/docker && export COMPOSE_FILE='{{beelink_compose_files}}' SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' && starts=$(docker inspect --format '{{{{.Name}}={{{{.State.StartedAt}}' $(docker compose ps -q)) && docker exec -i "$(docker compose ps -q dagster-daemon)" python - $starts < ../../scripts/orphaned_runs.py
+# Owner recipe for demo-host-up. Mark a STARTED run as failed when its code server container started after the run.
+_demo-host-fail-orphaned-runs:
+	cd deploy/docker && export COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' && starts=$(docker inspect --format '{{{{.Name}}={{{{.State.StartedAt}}' $(docker compose ps -q)) && docker exec -i "$(docker compose ps -q dagster-daemon)" python - $starts < ../../scripts/orphaned_runs.py
 
-_beelink-oidc:
-	COMPOSE_FILE='{{beelink_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-oidc
+_demo-host-oidc:
+	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-oidc
 
-# Owner recipe for beelink-lakekeeper. The restart can recreate a code server, so mark its runs as failed afterwards.
-_beelink-lakekeeper: && _beelink-fail-orphaned-runs
-	COMPOSE_FILE='{{beelink_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-lakekeeper
+# Owner recipe for demo-host-lakekeeper. The restart can recreate a code server, so mark its runs as failed afterwards.
+_demo-host-lakekeeper: && _demo-host-fail-orphaned-runs
+	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-lakekeeper
 
-# Owner recipe for beelink-zitadel. Set the Zitadel settings of the platform in the Beelink stack, see demo-accounts.
-_beelink-zitadel *args:
-	COMPOSE_FILE='{{beelink_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just demo-accounts {{args}}
+# Owner recipe for demo-host-zitadel. Set the Zitadel settings of the platform in the demo-host stack, see demo-accounts.
+_demo-host-zitadel *args:
+	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just demo-accounts {{args}}
 
-_beelink-down: _beelink-remove-inactive
-	COMPOSE_FILE='{{beelink_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-down
+_demo-host-down: _demo-host-remove-inactive
+	COMPOSE_FILE='{{demo_host_compose_files}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' just docker-down
 
 # ─── Spike Camel with Kafka (#95, separate Compose project) ──────────────────
 
@@ -1414,6 +1467,91 @@ spike-stackable-down:
 	uv run --no-project --python=3.13 --with=boto3==1.44.21 python spikes/stackable/clean.py || rc=$?
 	rm -f {{quote(spike_stackable_secrets)}} {{quote(spike_stackable_kubeconfig)}}
 	exit "$rc"
+
+# ─── Spike OpenLakeForge (#602, own Compose project and kind cluster) ────────
+
+# Commit of github.com/openlakeforge/openlakeforge under test. v0.8.0 has no DuckDB or Polars profile for Gold.
+spike_openlakeforge_commit := "6f96d68a3e0afe935805f47f24fb13b6bc18748f"
+
+# Secret file of the spike, for its own containers and pods only.
+spike_openlakeforge_secrets := home_directory() / ".config" / "platform" / "openlakeforge-spike.secrets"
+
+# Kubeconfig of the spike cluster. Mode 600, removed by spike-openlakeforge-down.
+spike_openlakeforge_kubeconfig := home_directory() / ".config" / "platform" / "openlakeforge-spike.kubeconfig"
+
+# The project name is explicit, so COMPOSE_PROJECT_NAME of the caller cannot point the spike at another stack.
+_spike_openlakeforge_compose := "docker compose -p srdp-openlakeforge-spike -f spikes/openlakeforge/compose.yml"
+
+# Create the spike secret file with mode 600 when it is missing.
+_spike-openlakeforge-secret:
+	f={{quote(spike_openlakeforge_secrets)}}; if [ ! -f "$f" ]; then mkdir -p "$(dirname "$f")" && (umask 077 && printf 'OPENLAKEFORGE_SPIKE_PG_USER=spike\nOPENLAKEFORGE_SPIKE_PG_PASSWORD=%s\nOPENLAKEFORGE_SPIKE_LAKEKEEPER_ENCRYPTION_KEY=%s\nOPENLAKEFORGE_SPIKE_S3_ACCESS_KEY_ID=%s\nOPENLAKEFORGE_SPIKE_S3_SECRET_ACCESS_KEY=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" "$(openssl rand -hex 10)" "$(openssl rand -hex 24)" > "$f"); fi
+
+# Clone OpenLakeForge and check out the pinned commit. The test on .git keeps git away from this repository.
+_spike-openlakeforge-src:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	src=.data/openlakeforge-spike/src
+	[ -d "$src/.git" ] || git clone --quiet https://github.com/openlakeforge/openlakeforge "$src"
+	git -C "$src" checkout --quiet --detach {{spike_openlakeforge_commit}}
+	head=$(git -C "$src" rev-parse HEAD)
+	if [ "$head" != {{spike_openlakeforge_commit}} ]; then
+	    echo "$src is at $head, not at {{spike_openlakeforge_commit}}" >&2
+	    exit 1
+	fi
+
+# Run the OpenLakeForge spike. The default repeats the core, and the steps for the engines and the measurements are in spike.sh. Engine names, pipeline names and numbers belong to the step before them.
+spike-openlakeforge-run *steps='lakekeeper up costs pipeline sales_core_pipeline pipeline order_revenue_pipeline maintenance': _spike-openlakeforge-src _spike-openlakeforge-secret
+	#!/usr/bin/env bash
+	set -euo pipefail
+	{{_spike_cube_docker}}
+	export DOCKER_BUILDKIT=0 COMPOSE_BAKE=false
+	set -a; . {{quote(spike_openlakeforge_secrets)}}; set +a
+	export OPENLAKEFORGE_SPIKE_KUBECONFIG={{quote(spike_openlakeforge_kubeconfig)}}
+	mkdir -p .data/openlakeforge-spike-logs
+	set -- {{steps}}
+	while [ "$#" -gt 0 ]; do
+	    step=("$1")
+	    shift
+	    while [[ "${1:-}" =~ ^([0-9]+|trino|duckdb|polars|[a-z_]+_pipeline)$ ]]; do
+	        step+=("$1")
+	        shift
+	    done
+	    if [ "${step[0]}" = lakekeeper ]; then
+	        {{_spike_openlakeforge_compose}} --profile run down -v --remove-orphans
+	        {{_spike_openlakeforge_compose}} up -d --wait lakekeeper silo
+	        {{_spike_openlakeforge_compose}} --profile run run --rm -T runner
+	    else
+	        bash spikes/openlakeforge/spike.sh "${step[@]}"
+	    fi
+	done
+
+# Delete the spike cluster, the Compose project, the host images olf recorded, the work directory, the secret file and the kubeconfig. The logs stay.
+spike-openlakeforge-down:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	{{_spike_cube_docker}}
+	f={{quote(spike_openlakeforge_secrets)}}
+	if [ -f "$f" ]; then set -a; . "$f"; set +a; fi
+	# Compose reads every variable of the file, also to remove a project of which the secret file is gone.
+	for name in PG_USER PG_PASSWORD LAKEKEEPER_ENCRYPTION_KEY S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+	    var="OPENLAKEFORGE_SPIKE_$name"
+	    export "$var=${!var:-unused}"
+	done
+	if [ -f spikes/openlakeforge/spike.sh ]; then
+	    OPENLAKEFORGE_SPIKE_KUBECONFIG={{quote(spike_openlakeforge_kubeconfig)}} bash spikes/openlakeforge/spike.sh down
+	fi
+	{{_spike_openlakeforge_compose}} --profile run down -v --remove-orphans
+	work=.data/openlakeforge-spike
+	if [ -d "$work" ]; then
+	    # olf records each host image that it built, pulled or tagged. Without --force an image in use stays.
+	    find "$work" -name olf-host-images.txt -exec cat {} + | sort -u | while read -r image; do
+	        docker rmi "$image" || echo "Kept host image $image" >&2
+	    done
+	    # Go module caches are read-only.
+	    chmod -R u+w "$work"
+	    rm -rf "$work"
+	fi
+	rm -f "$f" {{quote(spike_openlakeforge_kubeconfig)}}
 
 # ─── Spike storage access (#164, separate Compose project) ───────────────────
 
@@ -2302,7 +2440,7 @@ padc-s3-key-replace env service:
 	echo "  just padc-s3-key-check $env $old_key"
 	finished=yes
 
-# Pad C (#131, #287): create the oauth2-proxy OIDC client in Zitadel, put it in Secret Manager and restart oauth2-proxy. It also sets the Entra IdP and gives hr-demo the role hr-reader. Needs the mesh or the break-glass address.
+# Pad C (#131, #287): create the oauth2-proxy OIDC client in Zitadel, put it in Secret Manager and restart oauth2-proxy. It also sets the Entra IdP and gives demo-user the role hr-reader. Needs the mesh or the break-glass address.
 padc-oidc env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}
@@ -2369,7 +2507,7 @@ padd-secrets env:
 # Image of the padd-netcheck pod: psql 18, curl 8 and OpenBSD nc, pinned by the digest of its multi-arch index.
 padd_netcheck_image := "docker.io/wbitt/network-multitool:sha-a180b64-extra@sha256:4f0eb76de357295b7753d809c1f9ef1d8922cb76de288edbb3873aad7bea383d"
 
-# Pad D: check from a pod in the integration cluster what it can and cannot reach (spec #104, section 6), and the mTLS of Kafka while it is on. Needs both kubeconfigs.
+# Pad D: check from a pod in the integration cluster what it can and cannot reach (ADR 0022), and the mTLS of Kafka while it is on. Needs both kubeconfigs.
 padd-netcheck env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}
@@ -2961,11 +3099,11 @@ iceberg-spike-destroy:
 
 # Iceberg spike (#94): run spike.py against the local S3 store or the OVHcloud bucket (target local or ovh)
 iceberg-spike-run target:
-	cd docs/research/2026-12-22-iceberg-duckdb-ovhcloud && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local up -d --wait && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile run run --rm runner {{target}}
+	cd spikes/iceberg-duckdb && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local up -d --wait && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile run run --rm runner {{target}}
 
 # Iceberg spike (#94): stop the spike containers and remove their volumes
 iceberg-spike-down:
-	cd docs/research/2026-12-22-iceberg-duckdb-ovhcloud && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local --profile run down -v
+	cd spikes/iceberg-duckdb && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local --profile run down -v
 
 # Netwerkproef (#274): shared prelude. Reads ~/.config/platform/ovhcloud-netproef.secrets and refuses the dev project.
 _netproef_prelude := '''
@@ -3172,7 +3310,7 @@ kafka-spike-cost:
 	done
 	item=$(api GET "$base/instance" | jq -c '.[] | select((.name // "") | startswith("platform-kafka-spike-")) | {kind: "instance", plan: "", flavor: "d2-2", nodes: 1, created_at: .created}')
 	items+="$item"$'\n'
-	printf '%s' "$items" | jq -s . | (cd docs/research/2026-12-23-managed-kafka-ovhcloud && uv run --no-project --python 3.13 --with pydantic==2.13.4 python cost.py) | redact
+	printf '%s' "$items" | jq -s . | (cd spikes/managed-kafka && uv run --no-project --python 3.13 --with pydantic==2.13.4 python cost.py) | redact
 
 # Kafka spike (#165): run tofu in kafka-spike with the spike client. Owner recipe of the other kafka-spike recipes.
 _kafka-spike-tofu *args:
@@ -3292,7 +3430,7 @@ _kafka-spike-client-env bootstrap:
 	} > "$env_new"
 	chmod 600 "$env_new"
 	mv "$env_new" "$dir/spike.env"
-	sed -e "s|@BOOTSTRAP@|$bootstrap|g" -f <(printf 's|@KEYSTORE_PASSWORD@|%s|g\n' "$keystore_password") docs/research/2026-12-23-managed-kafka-ovhcloud/connect-worker.properties.tmpl > "$dir/connect-worker.properties"
+	sed -e "s|@BOOTSTRAP@|$bootstrap|g" -f <(printf 's|@KEYSTORE_PASSWORD@|%s|g\n' "$keystore_password") spikes/managed-kafka/connect-worker.properties.tmpl > "$dir/connect-worker.properties"
 	chmod 600 "$dir/connect-worker.properties"
 
 # Kafka spike (#165): create the spike resources, write the key files and print the cost estimate. Output goes through redact into the logs directory.
@@ -3320,7 +3458,7 @@ kafka-spike-settle version:
 	[ -n "$id" ] || { echo "KAFKA_SPIKE_KAFKA_ID missing in spike.env, run kafka-spike-apply" >&2; exit 1; }
 	path="/cloud/project/$TF_VAR_service_name/database/kafka/$id"
 	# Print the highest metadata.version that a broker supports, such as 4.3-IV0.
-	broker_version() { docker compose -f docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml --env-file "$dir/spike.env" exec -T connect bash -c 'c=$(mktemp); grep -E "^(security|ssl)" /secrets/connect-worker.properties > "$c"; /opt/kafka/bin/kafka-features.sh --bootstrap-server "$(sed -n "s/^bootstrap.servers=//p" /secrets/connect-worker.properties)" --command-config "$c" describe; rm -f "$c"' 2>/dev/null | sed -n 's/^Feature: metadata.version.*SupportedMaxVersion: \([^[:space:]]*\).*/\1/p'; }
+	broker_version() { docker compose -f spikes/managed-kafka/compose.yml --env-file "$dir/spike.env" exec -T connect bash -c 'c=$(mktemp); grep -E "^(security|ssl)" /secrets/connect-worker.properties > "$c"; /opt/kafka/bin/kafka-features.sh --bootstrap-server "$(sed -n "s/^bootstrap.servers=//p" /secrets/connect-worker.properties)" --command-config "$c" describe; rm -f "$c"' 2>/dev/null | sed -n 's/^Feature: metadata.version.*SupportedMaxVersion: \([^[:space:]]*\).*/\1/p'; }
 	last=""
 	for ((i = 0; i < ${KAFKA_SPIKE_SETTLE_POLLS:-180}; i++)); do
 		[ "$i" = 0 ] || sleep 20
@@ -3341,7 +3479,7 @@ kafka-spike-destroy:
 	#!/usr/bin/env bash
 	umask 077
 	{{_kafka_spike_prelude}}
-	compose=docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml
+	compose=spikes/managed-kafka/compose.yml
 	if [ -f "$compose" ]; then
 		if [ -f "$dir/spike.env" ]; then
 			docker compose -f "$compose" --env-file "$dir/spike.env" --profile run down -v || echo "compose down failed" >&2
@@ -3392,7 +3530,7 @@ kafka-spike-availability:
 kafka-spike-build:
 	#!/usr/bin/env bash
 	set -euo pipefail
-	KAFKA_SPIKE_LOCAL_PG_PASSWORD=unused KAFKA_SPIKE_BOOTSTRAP=unused KAFKA_SPIKE_KEYSTORE_PASSWORD=unused DOCKER_BUILDKIT=0 COMPOSE_BAKE=false docker compose -f docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml --profile run build connect camel
+	KAFKA_SPIKE_LOCAL_PG_PASSWORD=unused KAFKA_SPIKE_BOOTSTRAP=unused KAFKA_SPIKE_KEYSTORE_PASSWORD=unused DOCKER_BUILDKIT=0 COMPOSE_BAKE=false docker compose -f spikes/managed-kafka/compose.yml --profile run build connect camel
 
 # Kafka spike (#165): run the clients of one target against the managed Kafka (local, managed, vm, probe-start or probe-stop). Output goes through redact into the logs directory.
 kafka-spike-run target:
@@ -3404,8 +3542,8 @@ kafka-spike-run target:
 		*) echo "unknown target '$target', use local, managed, vm, probe-start or probe-stop" >&2; exit 1;;
 	esac
 	{{_kafka_spike_prelude}}
-	compose=docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml
-	spike_dir=docs/research/2026-12-23-managed-kafka-ovhcloud
+	compose=spikes/managed-kafka/compose.yml
+	spike_dir=spikes/managed-kafka
 	[ -f "$dir/spike.env" ] || { echo "$dir/spike.env not found, run kafka-spike-apply" >&2; exit 1; }
 	docker image inspect kafka-spike/connect:dev kafka-spike/camel:dev > /dev/null 2>&1 || { echo "images missing, run just kafka-spike-build" >&2; exit 1; }
 	run=$(date -u +%Y%m%d%H%M%S)
@@ -3716,7 +3854,7 @@ _kafka-spike-probe-seq:
 	#!/usr/bin/env bash
 	umask 077
 	{{_kafka_spike_prelude}}
-	docker compose -f docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml --env-file "$dir/spike.env" exec -T source psql -v ON_ERROR_STOP=1 -U postgres -d hr -At -c "SELECT probe_seq FROM employee WHERE id = 1"
+	docker compose -f spikes/managed-kafka/compose.yml --env-file "$dir/spike.env" exec -T source psql -v ON_ERROR_STOP=1 -U postgres -d hr -At -c "SELECT probe_seq FROM employee WHERE id = 1"
 
 # Kafka spike (#165): start a spike recipe (kafka-spike-apply, kafka-spike-settle, kafka-spike-destroy, kafka-spike-build or kafka-profile-spike-up, -down, -upgrade, -fault) in its own user unit, outside the session
 [positional-arguments]
@@ -4020,7 +4158,7 @@ kafka-profile-spike-down:
 	pdir="$cfg/kafka-profile-spike"
 	{{_kafka_profile_spike_lib}}
 	log="$logs/profile-down-$(date -u +%Y%m%dT%H%M%SZ).log"
-	compose=docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml
+	compose=spikes/managed-kafka/compose.yml
 	uv_cache=kafka-profile-spike-uv-cache
 	# remove_uv_cache: remove the volume of kafka-profile-spike-access-check. An absent volume is fine.
 	remove_uv_cache() {
@@ -4243,8 +4381,8 @@ kafka-profile-spike-access-check:
 	pdir="$cfg/kafka-profile-spike"
 	{{_kafka_profile_spike_lib}}
 	log="$logs/profile-access-check-$(date -u +%Y%m%dT%H%M%SZ).log"
-	compose=docs/research/2026-12-23-managed-kafka-ovhcloud/compose.yml
-	spike_dir="$PWD/docs/research/2026-12-24-strimzi-profiel-ovhcloud"
+	compose=spikes/managed-kafka/compose.yml
+	spike_dir="$PWD/spikes/strimzi-profiel"
 	[ -f "$dir/spike.env" ] || { echo "$dir/spike.env not found, run kafka-profile-spike-up" >&2; exit 1; }
 	# The runner image of the #165 spike, so that the digest lives in one place.
 	image=$(awk '/^  runner:/ { r = 1 } r && $1 == "image:" { print $2; exit }' "$compose")
@@ -4419,15 +4557,15 @@ netproef-empty:
 
 # Delta Lake spike (#248): run spike.py against the local S3 store or the prefix delta-spike/ in the bucket of #94 (target local or ovh)
 delta-spike-run target:
-	cd docs/research/2026-12-23-delta-duckdb-ovhcloud && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local up -d --wait && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile run run --rm runner {{target}}
+	cd spikes/delta-duckdb && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local up -d --wait && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile run run --rm runner {{target}}
 
 # Delta Lake spike (#248): remove the prefix delta-spike/ from the bucket of #94; the bucket itself stays
 delta-spike-clean:
-	cd docs/research/2026-12-23-delta-duckdb-ovhcloud && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile run run --rm runner clean-ovh
+	cd spikes/delta-duckdb && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile run run --rm runner clean-ovh
 
 # Delta Lake spike (#248): stop the spike containers and remove their volumes
 delta-spike-down:
-	cd docs/research/2026-12-23-delta-duckdb-ovhcloud && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local --profile run down -v
+	cd spikes/delta-duckdb && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local --profile run down -v
 
 # Pad C DNS zone (#358), delegated from another DNS provider. The environments are <env>.<padc_zone>.
 padc_zone := "platform.cefero.nl"

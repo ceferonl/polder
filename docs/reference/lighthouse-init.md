@@ -18,7 +18,10 @@
 | `.github/pull_request_template.md` | SRDP, vervangen | de lighthouse-template met Evidence-tabel |
 | `.github/dependabot.yml` | door init teruggezet, door ons weer verwijderd | zie `DEMO-CHANGES.md` |
 
-Achteraf aangepast: `[paths] specs = "docs/specs"` in `lighthouse.toml`, omdat spec en plan daar staan (standaard was `docs/developer/planning/specs`).
+Achteraf aangepast: `[paths] specs` in `lighthouse.toml`.
+Bij de init werd dat `docs/specs`, omdat spec en plan daar stonden (standaard was `docs/developer/planning/specs`).
+Sinds 2026-12-26 is het `.lighthouse/work/specs`, zodat een nieuwe spec een werkbestand is dat git negeert (#464).
+De bestaande specs staan nog in `docs/specs`, tot #464 ze verwerkt.
 
 Labels op GitHub: `blocked-issue`, `blocked-external`, `needs-session`, `needs-action` (met `lighthouse labels migrate` hernoemd van `needs-mind` en `needs-hands`). `area:`-labels nog niet.
 
@@ -30,11 +33,11 @@ Init voegde geen workflow toe (level `light`). De CI is dus alleen `ci.yml` uit 
 |:---|:---|
 | `ci.yml` | `pre-commit`, `secrets`, `test`, `architecture` |
 
-De andere SRDP-workflows staan uit in de GitHub-instellingen (taak 3).
+De andere SRDP-workflows staan uit in de GitHub-instellingen.
 
 ## Wat ontbreekt voor deze keten
 
-- Geen job die de compose start: F4 en de rooktests draaien alleen lokaal.
+- Geen job die de compose start: de volledige stack en de rooktests draaien alleen lokaal.
 - Geen contracttests voor `projects/hr/`.
 - Op 2026-12-20 naar level `standard` (`lighthouse init --upgrade --level standard`): `commit-test-gate`, `ruff-format-check`, `ty-gate` en de skills `write-issue` en `fix-pr` staan nu aan. `review-spec` en `review-plan` staan nog uit. Het pack is van `v0.29.0-dev.6`; de binary is `v0.29.0-dev.152`.
 - `language` stond op `"en"`; op `"nl"` gezet, omdat spec, plan, issues en commits Nederlands zijn.
@@ -50,13 +53,14 @@ Genomen in O7 (#16) op 2026-12-20.
   Zo'n job vraagt een dhi.io-token als repo-secret en veel runner-tijd, en de demo wordt niet onderhouden.
 - De rooktest van de hele stack blijft lokaal, met `just platform-up` (O4, #13) en de twee doorlopen van het demoscript (P14, #29).
 
-## Issues (taak 5)
+## Issues
 
-Eén issue per werkpakket en per open punt (plan, taak 5). Afhankelijkheden staan als `blocked_by`-relatie en label `blocked-issue` op GitHub; de U-issues dragen `upstream-kandidaat`.
+Eén issue per werkpakket en per open punt.
+Afhankelijkheden staan als `blocked_by`-relatie en label `blocked-issue` op GitHub; de U-issues dragen `upstream-kandidaat`.
 
 | Code | Issue | Titel |
 |:---|:---|:---|
-| O1 | #10 | Bewijs dat dlt's `ducklake`-destination in SRDP's catalogus schrijft (B9) |
+| O1 | #10 | Bewijs dat dlt's `ducklake`-destination in SRDP's catalogus schrijft |
 | O2 | #11 | Controleer OEAPI v6.0: tag, wijzigingsfilter, paginering, `affiliations` |
 | O3 | #12 | Regel een Entra-test-tenant met app-registratie |
 | O4 | #13 | Volledige SRDP-compose lokaal met de override |

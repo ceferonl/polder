@@ -91,7 +91,7 @@ De scan leest geen afbeeldingen, canvassen, gesloten shadow roots of tekst uit C
 Ze mist ook een waarde die alleen tussen twee volledige scans in beeld staat, en dat kan bijna 2 seconden duren.
 Bekijk daarom na elke opname de hele video voordat iemand anders hem krijgt.
 
-## Video 1: de hele HR-keten op de Beelink
+## Video 1: de hele HR-keten op de demo-host
 
 Het bestand heet `video-1-hr-keten`.
 De video volgt de wijziging van contract `100042-1` van de bron tot het CSV-bestand bij de ontvanger.
@@ -113,34 +113,34 @@ De opname duurt ongeveer een kwartier.
    Dit commando neemt ook de lease.
 
    ```bash
-   just beelink-up 9
+   just demo-host-up 9
    ```
 
 2. Verleng de lease.
 
    ```bash
-   just beelink-claim 120
+   just demo-host-claim 120
    ```
 
 3. Neem de video op.
 
    ```bash
-   just beelink-run demo-record-full
+   just demo-host-run demo-record-full
    ```
 
 4. Zet de demodata terug.
 
    ```bash
-   just beelink-run hr-seed reset
-   just beelink-run hr-seed init
-   just beelink-run uc3-reset
+   just demo-host-run hr-seed reset
+   just demo-host-run hr-seed init
+   just demo-host-run uc3-reset
    ```
 
 5. Controleer dat `uc3-sftp-receiver` draait en dat `chain_schedule` aanstaat.
 6. Geef de lease vrij.
 
    ```bash
-   just beelink-release
+   just demo-host-release
    ```
 
 Doe de stappen 4 tot en met 6 ook als de opname is mislukt.
@@ -164,7 +164,7 @@ Controleer dat met `docker ps -a --filter name=srdp-uc3-replay`.
 
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
-| Beelink, Compose | `94465538` | 2026-12-25 | 172,3 s | `video-1-hr-keten.webm` en `.srt` |
+| Demo-host, Compose | `94465538` | 2026-12-25 | 172,3 s | `video-1-hr-keten.webm` en `.srt` |
 
 Ondertitel 17 is na de opname gecorrigeerd in het `.srt`-bestand en in `ondertitels.md`.
 De eerste tekst noemde een onjuiste duur voor de vijf pogingen.

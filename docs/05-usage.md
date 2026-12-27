@@ -63,7 +63,7 @@ You do not need to change the Dockerfile.
 
 1. Set the extension names, separated by spaces: `export DUCKDB_EXTENSIONS="spatial excel"`.
 2. Build the image. For Docker Compose, run `docker compose build duckdb-ui` in `deploy/docker/`. For kind, run `just kind-load-images`.
-3. Run `LOAD spatial;` in the DuckDB UI.
+3. Use the functions of the extension in the DuckDB UI. The UI loads every extension of the image at start.
 
 The extensions are fixed when you build the image, and a deployment only pulls the image.
 The published `ghcr.io/srdp-hub/duckdb-ui` image has the default extensions only.

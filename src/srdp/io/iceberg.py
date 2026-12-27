@@ -23,6 +23,7 @@ from srdp.io.lake import (
     IcebergRestCatalog,
     LakeCatalog,
     LakeFormat,
+    LakeLocations,
     TableVersion,
     dlt_s3_access,
     no_maintenance_message,
@@ -337,6 +338,16 @@ class IcebergCatalog(LakeCatalog):
     def has_maintenance(self) -> bool:
         """The platform has no maintenance of Iceberg tables."""
         return False
+
+    @property
+    def locations(self) -> LakeLocations:
+        """The warehouse in the bucket, the REST catalog, and the token endpoint when ``authorization`` is on."""
+        settings = self._settings
+        token_url = settings.oauth2_token_url if settings.authorization else None
+        return LakeLocations(
+            directories=[S3StorageBackend(self._s3).get_base_path(), settings.catalog_url],
+            paths=[token_url] if token_url else [],
+        )
 
     def attach(self, conn: duckdb.DuckDBPyConnection, *, writer: bool) -> None:  # noqa: ARG002  # part of the interface
         """Create the S3 secret, log in and attach the warehouse.

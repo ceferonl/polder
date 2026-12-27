@@ -9,12 +9,12 @@ from types import ModuleType
 
 import pytest
 import yaml
+from tests.recipes import JUSTFILE, recipe_body, script_function
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPIKE = REPO_ROOT / "spikes" / "stackable"
 KIND_CONFIG = SPIKE / "kind-config.yaml"
 SCRIPT = SPIKE / "spike.sh"
-JUSTFILE = REPO_ROOT / "Justfile"
 CLUSTER = "srdp-stackable-spike"
 MANIFESTS = SPIKE / "manifests"
 KAFKA = MANIFESTS / "kafka.yaml"
@@ -40,28 +40,8 @@ DEBEZIUM_VERSION = re.compile(r"^ARG DEBEZIUM_VERSION=.*$", re.MULTILINE)
 DEBEZIUM_CHECKSUM = re.compile(r"--checksum=sha256:([0-9a-f]{64}) https://repo1\.maven\.org/\S*debezium")
 CONTROL_PLANE = "node-role.kubernetes.io/control-plane"
 NOTE = REPO_ROOT / "docs" / "research" / "2026-12-24-stackable-platform.md"
-CHOICES = REPO_ROOT / "docs" / "reference" / "keuzes-nu-en-later.md"
+ROADMAP = REPO_ROOT / "docs" / "reference" / "roadmap.md"
 QUESTIONS = range(1, 8)
-
-
-def recipe_body(name: str) -> str:
-    """Return the lines after `<name>:` in the Justfile up to the first empty line."""
-    lines = JUSTFILE.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if re.match(rf"^{re.escape(name)}\b[^:]*:(?!=)", line))
-    body: list[str] = []
-    for line in lines[start + 1 :]:
-        if not line.strip():
-            break
-        body.append(line)
-    return "\n".join(body)
-
-
-def script_function(name: str) -> str:
-    """Return the lines of `<name>() {` up to the first line that is only `}`."""
-    lines = SCRIPT.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith(f"{name}() {{"))
-    end = next(i for i in range(start, len(lines)) if lines[i] == "}")
-    return "\n".join(lines[start : end + 1])
 
 
 def test_kind_config_has_no_host_ports() -> None:
@@ -89,7 +69,7 @@ def test_recipes_use_own_cluster() -> None:
 
 def test_run_deletes_cluster_first() -> None:
     """spike.sh up deletes an earlier spike cluster before it creates one."""
-    up = script_function("cmd_up")
+    up = script_function(SCRIPT, "cmd_up")
     assert up.index("kind delete cluster") < up.index("kind create cluster")
 
 
@@ -97,7 +77,7 @@ def test_down_tolerates_missing_cluster() -> None:
     """spike-stackable-down ends with rm -f of the secret file and kubeconfig."""
     body = recipe_body("spike-stackable-down")
     assert "rm -f" in body
-    assert script_function("cmd_down").count("|| true") >= 1
+    assert script_function(SCRIPT, "cmd_down").count("|| true") >= 1
 
 
 def test_run_uses_classic_builder() -> None:
@@ -204,25 +184,25 @@ def test_source_loads_sql_through_psql() -> None:
     container = chain_pod_specs()[0]["containers"][0]
     assert container["args"][0] == "postgres"
     assert "initdb" not in SOURCE.read_text()
-    assert "psql -U hr -d hr -v ON_ERROR_STOP=1 -f /sql/source.sql" in script_function("cmd_chain")
+    assert "psql -U hr -d hr -v ON_ERROR_STOP=1 -f /sql/source.sql" in script_function(SCRIPT, "cmd_chain")
 
 
 def test_failover_stops_a_worker_node() -> None:
     """cmd_failover stops the kind node of the partition leader with docker stop."""
-    body = script_function("cmd_failover")
+    body = script_function(SCRIPT, "cmd_failover")
     assert "docker stop" in body
     assert "srdp-stackable-spike-worker" in body
 
 
 def test_failover_writes_during_outage() -> None:
     """cmd_failover inserts rows after docker stop and counts them before docker start."""
-    body = script_function("cmd_failover")
+    body = script_function(SCRIPT, "cmd_failover")
     assert body.index("docker stop") < body.index("INSERT INTO employee") < body.index("docker start")
 
 
 def test_failover_restarts_node() -> None:
     """cmd_failover starts the node again and reports the ISR after the restart."""
-    body = script_function("cmd_failover")
+    body = script_function(SCRIPT, "cmd_failover")
     assert body.index("docker start") < body.index("isr-after-restart")
 
 
@@ -278,7 +258,7 @@ def test_lakekeeper_runs_on_control_plane() -> None:
 
 def test_trino_falls_back_to_generic() -> None:
     """cmd_trino tries the iceberg connector first, then the generic one, and prints the kind."""
-    body = script_function("cmd_trino")
+    body = script_function(SCRIPT, "cmd_trino")
     assert body.index("manifests/trino.yaml") < body.index("manifests/trino-generic.yaml")
     assert "result trino-catalog-kind" in body
     generic = next(yaml.safe_load_all((MANIFESTS / "trino-generic.yaml").read_text()))["spec"]["connector"]["generic"]
@@ -313,7 +293,7 @@ def test_iceberg_catalog_uses_tls_and_region() -> None:
 
 def test_trino_fallback_restarts_pods_first() -> None:
     """The generic fallback deletes the coordinator pod before wait_trino."""
-    body = script_function("cmd_trino")
+    body = script_function(SCRIPT, "cmd_trino")
     generic = body.index("manifests/trino-generic.yaml")
     delete = body.index("k delete pod", generic)
     assert generic < delete < body.index("wait_trino", delete)
@@ -322,14 +302,14 @@ def test_trino_fallback_restarts_pods_first() -> None:
 
 def test_trino_secret_not_echoed() -> None:
     """cmd_trino builds the S3 secret from a pipe of env, with no echo or printf of a key."""
-    body = script_function("cmd_trino")
+    body = script_function(SCRIPT, "cmd_trino")
     assert "grep '^TRINO_SPIKE_S3_'" in body
     assert "spike-s3" in body
 
 
 def test_memory_reads_docker_stats() -> None:
     """cmd_memory prints one MEMORY line per kind node from docker stats."""
-    body = script_function("cmd_memory")
+    body = script_function(SCRIPT, "cmd_memory")
     assert "docker stats --no-stream" in body
     assert "MEMORY" in body
 
@@ -384,8 +364,9 @@ def test_note_ends_with_the_advice() -> None:
     assert headings[-1] == "## Samenvatting en advies"
 
 
-def test_choice_rows_link_the_note() -> None:
-    """The Stackable and Broker rows of keuzes-nu-en-later link the note."""
-    lines = CHOICES.read_text().splitlines()
-    for prefix in ("| Dataplatform als geheel |", "| Broker | Apache Kafka via Stackable"):
-        assert "2026-12-24-stackable-platform.md" in next(line for line in lines if line.startswith(prefix))
+def test_roadmap_links_the_stackable_verdict() -> None:
+    """The data platform and broker rows of the roadmap link why Stackable is not the base."""
+    lines = ROADMAP.read_text(encoding="utf-8").splitlines()
+    for prefix in ("| Dataplatform als geheel |", "| Broker |"):
+        row = next(line for line in lines if line.startswith(prefix))
+        assert "kafka-keuzes.md#waarom-stackable-afviel" in row, prefix

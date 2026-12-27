@@ -19,6 +19,7 @@ Everything SRDP builds can be traced to its source.
 
 - Pre-commit hooks run before each commit.
   They look for secrets and private keys and check code style, types and YAML.
+  They also look for IPv4 addresses, home paths, email addresses and cloud account numbers in the docs.
 - `just test` runs the tests that keep Docker Compose, the Helm chart and `srdp.toml` consistent.
 - Contributors and AI assistants follow a review checklist for injection, least privilege, state consistency and failure order.
 
@@ -107,6 +108,7 @@ Those protections depend on cluster configuration and do not follow from install
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
 Every active Zitadel user can therefore open every app behind that forwardAuth, including Dagster and the SQL console.
+SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Three routes of the platform skip the forwardAuth.
 The Gravitee gateway and portal routes run no forwardAuth (`config/traefik/dynamic/gateway.yml`).
 The OEAPI paths `/persons` and `/organisations` of the OEAPI run no forwardAuth, on Compose and on Kubernetes.
@@ -172,6 +174,62 @@ SRDP applies this to what an image contains, who runs it, what it can change and
   The key of `hr` opens all layers, because `hr` writes the whole chain and runs the lake maintenance.
   The key of `duckdb-ui` can read all layers.
   If a key leaks, follow the [runbook for a leaked key](12-leaked-s3-key.md).
+
+### Penetration Test
+
+On 2026-12-26 an authorized penetration test of the SRDP demo ran with [Strix](https://github.com/usestrix/strix) 1.8.1.
+The sandbox image was `ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759`, pinned by digest.
+The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STRIX_LLM` in `~/.config/platform/strix.secrets`.
+The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
+Only a white-box scan of a clone at that commit ran, and no attack reached the running stack.
+The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
+No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
+
+The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
+The `gpt-5.6` family passes the guardrail, so the test used `gpt-5.6-luna`.
+
+**White-box scan (step 1a).**
+Strix scanned a clone of the repository in `quick` mode with `--max-turns 30`.
+The run took about five and a half minutes.
+The subscription reports no per-call cost, so `--max-turns` bounds the run instead of `--max-budget`.
+The scan recorded 21 surfaces and reached the turn limit before it wrote its final report.
+It filed one finding of severity medium, found no issue on 13 surfaces, ruled out 3 and marked 4 as not applicable.
+Four agents did not finish, so the result is incomplete.
+Strix recorded no result for information disclosure, insecure deserialization and race conditions.
+
+The finding is a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
+The template writes deploy secrets to a `.env` file and then sets the whole checkout to mode 777.
+The GCP module is unowned and not deployed under [ADR-0017](adr/0017-core-platform-and-reference-deployments.md), so the severity stays medium.
+The fix is tracked in [issue #617](https://github.com/ceferonl/polder/issues/617).
+
+Strix ruled out these three suspicions, because they are no real weakness:
+
+| Suspicion | Reason |
+|---|---|
+| SQL injection in the catalog routes of `src/srdp/api/main.py` | `sql_identifier` escapes quotes, the existence checks use bound parameters, and `limit` must be an integer. |
+| Reflected XSS on `/token` in `src/srdp/api/main.py` | `escape()` runs on the header values before they enter the HTML. |
+| SQL injection in the OEAPI routes | The queries use bound parameters, and the routes accept only valid UUIDs and bounded paging. |
+
+**Live runs (steps 1b and 2).**
+The trial run and the deep run against the live stack did not run, so they have no duration and no cost.
+Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
+Every tool in the sandbox resolves `*.srdp.localhost` to loopback under glibc (RFC 6761), where Traefik does not listen inside the sandbox.
+Strix offers no way to override that resolution for its proxy and browser, and host networking fails the Caido port.
+The recipe `just demo-host-pentest` uses host networking, so it starts Strix but cannot complete a live run yet.
+No deep budget was derived, because the deep run did not run, so `strix_deep_budget` stays at its default of 25.
+A live path needs a change beyond the scope of this test and is tracked in [issue #618](https://github.com/ceferonl/polder/issues/618).
+
+**Coverage per goal.**
+
+| Goal | Tested live | Result |
+|---|---|---|
+| Traefik and oauth2-proxy entry | No | Blocked, see issue #618 |
+| Zitadel login, self-registration and tokens | No | Blocked, see issue #618 |
+| OEAPI API JWT check, roles and cross-role access | No | Blocked, see issue #618 |
+| Web interfaces behind the login | No | Blocked, see issue #618 |
+
+The white-box scan read code of the OEAPI API and of the Traefik and oauth2-proxy configuration, and filed no finding there.
+A code scan does not replace the live test of these goals.
 
 ## Reporting and Standards
 

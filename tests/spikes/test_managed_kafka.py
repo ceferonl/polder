@@ -14,9 +14,9 @@ import pytest
 from pydantic import ValidationError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SPIKE = REPO_ROOT / "docs" / "research" / "2026-12-23-managed-kafka-ovhcloud"
+SPIKE = REPO_ROOT / "spikes" / "managed-kafka"
 NOTE = REPO_ROOT / "docs" / "research" / "2026-12-23-managed-kafka-ovhcloud.md"
-CHOICES = REPO_ROOT / "docs" / "reference" / "keuzes-nu-en-later.md"
+AREA = REPO_ROOT / "docs" / "architecture" / "integration.md"
 HEADINGS = [
     "## Samenvatting en advies",
     "## Opzet",
@@ -112,7 +112,7 @@ def test_cost_warnings(cost, total: str, count: int) -> None:
     ],
 )
 def test_prices_match_spec_table(cost, key, nodes: int, hourly: str) -> None:
-    """The catalogue prices per node add up to the hourly prices of the spec."""
+    """The catalogue prices per node add up to the hourly prices of #165."""
     assert (cost.PRICES[key] * nodes).quantize(Decimal("0.01")) == Decimal(hourly)
 
 
@@ -253,7 +253,6 @@ def test_note_ends_with_the_advice() -> None:
     assert headings[-1] == "## Samenvatting en advies"
 
 
-def test_broker_row_links_the_note() -> None:
-    """The Broker row of keuzes-nu-en-later links the spike note."""
-    row = next(line for line in CHOICES.read_text().splitlines() if line.startswith("| Broker | Eén Kafka-container"))
-    assert "2026-12-23-managed-kafka-ovhcloud.md" in row
+def test_area_doc_links_the_broker_choice() -> None:
+    """The integration area doc links the choice of the broker for dev."""
+    assert "](../reference/kafka-keuzes.md#de-keuze-voor-dev)" in AREA.read_text(encoding="utf-8")

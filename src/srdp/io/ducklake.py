@@ -25,6 +25,7 @@ from srdp.io.lake import (
     KnownFileError,
     LakeCatalog,
     LakeFormat,
+    LakeLocations,
     LakeLockedError,
     TableVersion,
     dlt_s3_access,
@@ -375,6 +376,11 @@ class DuckLakeCatalog(LakeCatalog):
     def has_maintenance(self) -> bool:
         """The maintenance methods work on DuckLake."""
         return True
+
+    @property
+    def locations(self) -> LakeLocations:
+        """The root of the data files."""
+        return LakeLocations(directories=[self._storage.get_base_path()])
 
     def attach(self, conn: duckdb.DuckDBPyConnection, *, writer: bool) -> None:
         """Configure storage and attach the catalog. A writer also applies the tuning options.

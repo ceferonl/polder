@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Render the Beelink stack with the comparison overlay and check who reaches Lakekeeper and what `parity` gets."""
+"""Render the demo-host stack with the comparison overlay and check who reaches Lakekeeper and what `parity` gets."""
 
 import json
 import re
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from tests.deploy.test_compose import COMPOSE_FILE, render_project
-from tests.deploy.test_compose_beelink import PLATFORM_REQUIRED_ENV, beelink_files, unlabelled_mounts
+from tests.deploy.test_compose_demo_host import PLATFORM_REQUIRED_ENV, demo_host_files, unlabelled_mounts
 from tests.deploy.test_compose_iceberg import CLIENTS, ICEBERG_ENV, LAKEKEEPER_SERVICES
 
 from srdp.io.iceberg import IcebergSettings
@@ -58,8 +58,8 @@ def _own_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def render(tmp_path: Path, *profiles: str, **env: str) -> Services:
-    """Return the services of the Beelink stack with the overlay loaded last."""
-    files = (*beelink_files(), OVERLAY_FILE)
+    """Return the services of the demo-host stack with the overlay loaded last."""
+    files = (*demo_host_files(), OVERLAY_FILE)
     return render_project(tmp_path, {**COMPARE_ENV, **env}, *profiles, files=files)["services"]
 
 

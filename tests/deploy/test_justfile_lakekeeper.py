@@ -121,7 +121,7 @@ def test_restart_keeps_files_and_version(stack: Stack) -> None:
 
 
 def test_given_compose_files_win(stack: Stack) -> None:
-    """The Beelink recipe gives its own list of files."""
+    """The demo-host recipe gives its own list of files."""
     stack.run(COMPOSE_FILE="a.yml:b.yml")
 
     assert stack.calls("compose up")
@@ -172,9 +172,9 @@ def test_clients_on_ducklake_keep_running(stack: Stack) -> None:
     assert [call.split(" [")[0].split()[-1] for call in stack.calls("compose up")] == RESTART
 
 
-def test_beelink_fails_orphaned_runs_last(stack: Stack) -> None:
-    """The Beelink recipe marks the runs that lost their process, after the code servers restarted."""
-    result = stack.run("_beelink-lakekeeper")
+def test_demo_host_fails_orphaned_runs_last(stack: Stack) -> None:
+    """The demo-host recipe marks the runs that lost their process, after the code servers restarted."""
+    result = stack.run("_demo-host-lakekeeper")
 
     assert result.returncode == 0, result.stderr
     log = (stack.stubs / "log").read_text().splitlines()
@@ -183,11 +183,11 @@ def test_beelink_fails_orphaned_runs_last(stack: Stack) -> None:
     assert clients < len(log) - 1
 
 
-def test_beelink_failed_restart_keeps_runs(stack: Stack) -> None:
+def test_demo_host_failed_restart_keeps_runs(stack: Stack) -> None:
     """A restart that fails is reported, and no run is marked."""
     (stack.stubs / "exit-code").write_text("1\n")
 
-    assert stack.run("_beelink-lakekeeper").returncode != 0
+    assert stack.run("_demo-host-lakekeeper").returncode != 0
     assert not stack.calls("exec -i")
 
 

@@ -10,7 +10,7 @@ Het lidmaatschap van een rol moet daarom ook in Lakekeeper staan, en het platfor
 De weigeringen gelden alleen in de catalogus, want in deze opzet heeft de lezer dezelfde S3-sleutel als de schrijver.
 Het advies is Lakekeeper te houden als Iceberg-catalogus, met Polaris als terugvaloptie.
 
-Deze notitie hoort bij #389 en bij de rij "Catalogus van de tabellen" in [keuzes nu en later](../reference/keuzes-nu-en-later.md).
+Deze notitie hoort bij #389 en bij [de roadmap](../reference/roadmap.md).
 Ze sluit het open punt uit het advies van [spike #163](2026-12-23-polaris-duckdb-ovhcloud.md), waar de login en de rechten van Lakekeeper nog niet getest waren.
 De uitkomsten komen uit twee runs van `just spike-lakekeeper-authz-run` op 24 december 2026 op de Beelink, elk met een verse installatie van de spike-stack.
 Beide runs geven 33 regels `RESULT` met dezelfde uitkomsten, namelijk 32 keer `works` en één keer `fails`.

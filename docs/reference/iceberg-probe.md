@@ -2,14 +2,14 @@
 
 Deze pagina legt vast wat DuckDB, dlt en Lakekeeper doen op een Iceberg-warehouse in Garage, met login via Zitadel over HTTPS.
 De keuze tussen DuckLake en Iceberg per deploy (#382) bouwt op deze uitkomsten.
-De meting liep op 24 december 2026 op de Beelink.
+De meting liep op 24 december 2026 op de demo-host.
 Twee volledige runs van `just iceberg-probe-run` gaven elk 111 regels met dezelfde uitkomsten.
 De eerste run volgde op een verse installatie van de probe-stack, en de tweede op een tweede `just iceberg-probe-up`.
 Een deel van de uitkomsten komt uit een losse controle buiten het script, en [Losse controles](#losse-controles) noemt die.
 De tabellen bevatten alleen synthetische rijen.
-De run op de volledige stack staat in [Live op de Beelink](#live-op-de-beelink).
+De run op de volledige stack staat in [Live op de demo-host](#live-op-de-demo-host).
 
-[Spike #389](../research/2026-12-24-lakekeeper-oidc-rechten.md) beantwoordde de vragen over rechten per tabel, rollen en herstart al.
+[Spike #389](lakekeeper-rechten.md) beantwoordde de vragen over rechten per tabel, rollen en herstart al.
 Deze probe herhaalt daarvan alleen wat door Garage, HTTPS of een recht op het warehouse kan verschillen.
 
 ## Uitkomst per vraag
@@ -410,9 +410,9 @@ Deze uitkomsten zijn één keer gemeten, buiten `iceberg_lakekeeper.py`.
 - DuckDB 2.0.1.
 - De laatste kolom verwijderen, `ADD COLUMN` met een genest type, en `CREATE TABLE ... AS` zonder rijen.
 
-## Live op de Beelink
+## Live op de demo-host
 
-Op 25 december 2026 draaide de gedeelde Compose-stack op de Beelink op Iceberg, met rootless Podman.
+Op 25 december 2026 draaide de gedeelde Compose-stack op de demo-host op Iceberg, met rootless Podman.
 De code stond op commit `fc47d18d`.
 De controle zonder rechtencontrole liep op commit `6900f2a6`, die alleen `authorization = false` zet.
 Beide commits zijn van vóór de merge met het dagelijkse onderhoud van DuckLake (#450).
@@ -427,7 +427,7 @@ Het warehouse, de bucket en de database van Lakekeeper waren nieuw, op een stack
 | `check-lake-access allowed`, met `authorization = false` en `allowall` | Exitcode 0 |
 | `hr-seed cdc-reset` en een tweede keten | In elke tabel evenveel rijen als na de eerste keten |
 | De kolomquery van de OpenMetadata-setup | 308 kolommen, en geen kolom van het type `UNKNOWN` |
-| Terug naar DuckLake met `beelink-up` zonder opties | Geen container van Lakekeeper, OpenFGA of Garage meer |
+| Terug naar DuckLake met `demo-host-up` zonder opties | Geen container van Lakekeeper, OpenFGA of Garage meer |
 
 De keten vulde alle lagen van brons tot en met platinum.
 
@@ -459,9 +459,10 @@ De chart in een cluster, de overlay voor productie, OVHcloud en een upgrade van 
 
 ## Niet gemeten
 
-- Object Storage van OVHcloud; [spike #369](../research/2026-12-24-iceberg-s3-ovhcloud.md) mat dat met andere versies en zonder deze login.
+- Object Storage van OVHcloud; [spike #369](lake-op-objectopslag.md) mat dat met andere versies en zonder deze login.
 - Kubernetes, en Docker op de Mac.
 - Een upgrade van Lakekeeper of OpenFGA.
 - Overschrijven van grote tabellen, en onderhoud dat de oude bestanden opruimt.
+  [Spike #602](openlakeforge.md#vergelijking-met-delete-plus-insert) verving daarna een tabel van 5 miljoen rijen, en ruimde met [Floe](openlakeforge.md#onderhoud-met-floe) snapshots en wezen op van een tabel die PyIceberg schreef.
 - De snelheid van `httplib` tegenover de standaardclient.
 - Een nieuw token in een dlt-run die langer duurt dan de geldigheid van het token.

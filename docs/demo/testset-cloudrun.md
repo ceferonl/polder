@@ -27,15 +27,15 @@ Het recept heeft vier argumenten.
 | `ca` | Pad naar een CA-bestand. Laat het leeg om de systeemcertificaten te gebruiken. |
 
 Op een cloud blijft `ca` leeg, omdat het certificaat publiek is.
-Voor een mkcert-omgeving, zoals de Beelink, geef je het bestand `rootCA.pem` mee.
+Voor een mkcert-omgeving, zoals de demo-host, geef je het bestand `rootCA.pem` mee.
 Het recept stopt met code 2 bij een onbekend profiel, een onbekend target of een `ca`-bestand dat niet bestaat.
 
 Het profiel `integratie` draait na de pytest-run ook het SOAP-geval `valid`.
 Op target `kubernetes` slaat het recept die stap over en schrijft het de regel `NOT RUN: SOAP case valid, the recipe of the environment sends it`.
 Het recept van de omgeving stuurt dan zelf het SOAP-bericht, zoals `just azure-testset integratie` of `just scaleway-testset integratie`.
 
-Op de Beelink draai je het recept via `beelink-run`.
-Het runbook beschrijft dat in de sectie "Testset voor een cloudrun" van `docs/demo/beelink-runbook.md`.
+Op de demo-host draai je het recept via `demo-host-run`.
+Het runbook beschrijft dat in de sectie "Testset voor een cloudrun" van `docs/demo/demo-host-runbook.md`.
 
 ## Invoer van een cloudrun
 
@@ -74,7 +74,7 @@ De set draait eerst de stappen 0 tot en met 5 van het demoscript (`e2e/test_demo
 | OEAPI met 401, 403 en de v6-schema's | `test_step_5_access` | `just testset <domein> lakehouse` | ja |
 
 Op target `kubernetes` bereikt de set de containers via `kubectl` in plaats van `docker`.
-Die weg is live getest op Azure ([notitie](../research/2026-12-24-testrun-azure-lakehouse.md)).
+Die weg is live getest op Azure ([uitkomst](testrun-azure.md#uitkomst-van-de-testrun-van-24-december-2026)).
 De chart zet `CHECK_GRAPHQL_URL` voor `hr` op de Dagster-webserver in de eigen namespace, zodat de set de GraphQL-API van Dagster bereikt.
 Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/srdp/ovhcloud/traefik-private/networkpolicy.yaml`).
 Die NetworkPolicy laat alleen de privé-Traefik bij de webserver.
@@ -86,7 +86,7 @@ De standaardwaarden van regio en groottes staan in `deploy/opentofu/azure/variab
 Weigert Azure een regio of een grootte, zet dan `TF_VAR_location`, `TF_VAR_node_vm_size` of `TF_VAR_postgres_sku_name` in het bestand met instellingen.
 Op Scaleway draait `just scaleway-testset` het profiel `lakehouse`.
 Dat recept is alleen offline getest.
-De set zelf was daar op 24 december 2026 groen met het recept `testset` ([notitie](../research/2026-12-24-testrun-scaleway-lakehouse.md)).
+De set zelf was daar op 24 december 2026 groen met het recept `testset` ([uitkomst](testrun-scaleway.md#uitkomst-van-de-testrun-van-24-december-2026)).
 Het [draaiboek voor Scaleway](testrun-scaleway.md) beschrijft de hele run, ook met het profiel `integratie`.
 
 ## Profiel integratie
@@ -188,12 +188,12 @@ Met Compose toont een rode `test_lineage_in_marquez`, `test_kafka_access_rules` 
 Draai dan het recept van die controle om de oorzaak te zien.
 
 ```bash
-just beelink-run check-lineage
-just beelink-run check-kafka-access
-just beelink-run check-uc3
+just demo-host-run check-lineage
+just demo-host-run check-kafka-access
+just demo-host-run check-uc3
 ```
 
-Op een andere Compose-host draai je hetzelfde recept zonder `beelink-run`.
+Op een andere Compose-host draai je hetzelfde recept zonder `demo-host-run`.
 Deze recepten werken alleen met Compose.
 
 Op target `kubernetes` toont `test_kafka_access_rules` wel het log van de Job.

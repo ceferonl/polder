@@ -444,7 +444,7 @@ The gRPC port of a code server has no login, so the code servers stay off `srdp-
 | Target | Settings |
 |:---|:---|
 | Compose | `LAKE_FORMAT=iceberg`, `COMPOSE_PROFILES=iceberg,s3` and `SETUP_GARAGE_ENABLED=true` |
-| Beelink stack | The same values as `--env` options of `just beelink-up`, see `docs/demo/beelink-runbook.md` |
+| Demo-host stack | The same values as `--env` options of `just demo-host-up`, see `docs/demo/demo-host-runbook.md` |
 | Chart | `values-iceberg.yaml`, which sets `lake.format: iceberg` and `lakekeeper.enabled: true`, with `lakekeeper.projectId` and `lakekeeper.s3` in your own values file |
 
 Set the profiles with `COMPOSE_PROFILES`, in `.env` or in the environment.
@@ -463,7 +463,7 @@ A switch to an empty lake loads all rows again, which a test showed.
 A switch to a lake that already holds data can skip changes, because dlt keeps its local state when that state has a higher version than the state in the lake.
 This follows from the code of dlt, and nobody measured it.
 After every switch to a lake that is not empty, run `just hr-seed reset` and then `just hr-seed init`.
-On the Beelink stack, run both through `just beelink-run`.
+On the demo-host stack, run both through `just demo-host-run`.
 
 #### Versions and resets on Iceberg
 
@@ -490,7 +490,7 @@ Drop the table to continue, which also ends its history.
 
 - Every overwrite adds a data file and a delete file to the table, and keeps the old ones.
   A platform in production needs maintenance, which SRDP does not have yet.
-  [Spike #369](research/2026-12-24-iceberg-s3-ovhcloud.md) measured that `expire_snapshots` and `remove_orphan_files` of Trino delete the old files, and that `expire_snapshots` of PyIceberg deletes no objects.
+  [Spike #369](reference/lake-op-objectopslag.md#opruimen-op-iceberg) measured that `expire_snapshots` and `remove_orphan_files` of Trino delete the old files, and that `expire_snapshots` of PyIceberg deletes no objects.
 - Maintenance that expires snapshots must also delete their rows from the register in `_lake`.
   Otherwise the register lists versions that nobody can read.
 - A schema or table that was created with the check of privileges off is not visible after the check is on again.
@@ -500,7 +500,7 @@ Drop the table to continue, which also ends its history.
   See [What the backup does not hold](06-deployment.md#what-the-backup-does-not-hold).
 - kind does not support Iceberg, because `curl` in the wait containers sends names on `.localhost` to loopback.
 - The templates for Iceberg in the chart are tested as renders, and they never ran in a cluster.
-  The Compose stack did run on Iceberg, as [the live run](reference/iceberg-probe.md#live-op-de-beelink) of 25 December 2026 shows.
+  The Compose stack did run on Iceberg, as [the live run](reference/iceberg-probe.md#live-op-de-demo-host) of 25 December 2026 shows.
 
 #### dlt and dbt on Iceberg
 
@@ -524,7 +524,7 @@ The command `just lake-parity` runs the HR chain on DuckLake and on Iceberg and 
 An operator runs it.
 CI does not run it, because it needs a running stack and empties the lake of that stack.
 The stack must include the integration layer, because one route reads the CDC topics from Kafka.
-The procedure for the Beelink stack is in `docs/demo/beelink-runbook.md`.
+The procedure for the demo-host stack is in `docs/demo/demo-host-runbook.md`.
 
 The overlay `deploy/docker/docker-compose.lake-compare.yml` adds this to a stack that stays on DuckLake:
 
@@ -550,7 +550,7 @@ A bronze table with a different number of rows on the two formats also fails the
 The assets use the date of today, so the report rejects a comparison when the UTC date changed during a route.
 The report lists the rows per route and table, and the recipe writes it to `.lighthouse/work/`.
 
-On 25 December 2026, two runs on the Beelink Compose stack found every table equal on both routes.
+On 25 December 2026, two runs on the demo-host Compose stack found every table equal on both routes.
 That stack was no fresh install, and only the warehouse `lake-compare` was new.
 The versions were DuckDB 2.0.0, dlt 1.33.0, PyIceberg 0.12.0 and Lakekeeper 0.15.3.
 

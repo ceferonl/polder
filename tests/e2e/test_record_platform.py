@@ -52,7 +52,7 @@ def stage() -> Stage:
         ("MESH_PROXY", "zonder-poort"),
         ("MESH_OPS_ADDRESS", None),
         ("MESH_OPS_ADDRESS", ""),
-        ("SRDP_RECORD_ENV", "beelink"),
+        ("SRDP_RECORD_ENV", "demo-host"),
         ("SRDP_RECORD_ENV", "stage"),
         ("SRDP_RECORD_ENV", "prod"),
     ],

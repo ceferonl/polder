@@ -45,10 +45,10 @@ De opslag komt dan in `eu-central-4`, in dezelfde stad.
 ## Score in "Later: volledig Europees"
 
 [EU Sovereignty Score](https://eusovereigntyscore.eu/nl/vendors/ionos) geeft IONOS een totaal van 64 van 100, laatst gecontroleerd op 9 oktober 2026.
-In de termen van de tabel ["Later: volledig Europees"](../reference/keuzes-nu-en-later.md#later-volledig-europees) is dat J 100, L 65 en B 45.
+In de termen van de tabel ["Volledig Europees"](../reference/roadmap.md#volledig-europees) is dat J 100, L 65 en B 45.
 Dezelfde pagina zegt "Open-source: Nee".
 IONOS past dus niet, want de grens van die tabel is J 100 en L en B elk minstens 80.
-OVHcloud staat in dezelfde tabel op 100 / 60 / 55 (`docs/reference/keuzes-nu-en-later.md`, regel 88).
+OVHcloud staat in dezelfde tabel op 100 / 60 / 55 (`docs/reference/roadmap.md#volledig-europees`).
 IONOS scoort dus 5 punten hoger op lock-in en 10 punten lager op broncode en runtime.
 
 IONOS Group SE is een Duits bedrijf.
@@ -66,7 +66,7 @@ Het issue noemt een eigen platform zonder OpenStack, en de diensten in de servic
 De lijst van CNCF heeft een entry "IONOS Cloud Managed Kubernetes" voor v1.35.6 ([cncf/k8s-conformance](https://github.com/cncf/k8s-conformance/blob/master/v1.35/ionos-cloud/PRODUCT.yaml)).
 
 Voor de rij in de tabel geldt 100 / 65 / 45.
-De rij voor IONOS in `docs/reference/keuzes-nu-en-later.md` volgt met de vergelijking van #351.
+De vergelijking van #351 voor IONOS volgt in `docs/reference/roadmap.md`.
 
 ## Onderdelen
 
@@ -160,7 +160,7 @@ De punten uit het issue zijn de volgende.
 | Adressering | De API-referentie beschrijft virtual-hosted en path-style. De gids voor S3 Browser zegt "Addressing model: Leave Path style" ([S3 Browser](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/s3-tools/s3browser)). Alleen buckets voor een statische website mogen een punt in de naam hebben ([limitations](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/overview/limitations)) | Zet `DUCKLAKE_S3_URL_STYLE=path`, omdat IONOS die stijl in zijn eigen gids aanraadt. Kies een bucketnaam zonder punt. |
 | Ondertekening | V4, zoals het voorbeeld voor boto3 met `signature_version = 's3v4'` toont ([boto3](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/s3-tools/boto3-python-sdk)) | DuckDB `httpfs` en de `curl --aws-sigv4` van de chart gebruiken V4. |
 | Presigned URL's | Ondersteund voor beide typen buckets ([compatibiliteit](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/concepts/s3-api-compatibility)) | De code van SRDP-HHs maakt geen presigned URL's (geen treffer op `presign` in `src/`, `projects/` en `deploy/`). Het punt telt pas als een afnemer ze vraagt. |
-| Rechten per prefix | Een bucket policy kan een gebruiker rechten op een prefix geven, met `Principal` `arn:aws:iam:::user/CONTRACT_USER_ID`, `Resource` `arn:aws:s3:::my-bucket/prefix/*` en de conditie `s3:prefix` ([voorbeelden](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/settings/bucket-policy/examples)) | Dit volgt de opzet van spike #164 op OVHcloud, met een gebruiker per laag of per rol en een policy op zijn prefix (`docs/reference/keuzes-nu-en-later.md`, regel 24). |
+| Rechten per prefix | Een bucket policy kan een gebruiker rechten op een prefix geven, met `Principal` `arn:aws:iam:::user/CONTRACT_USER_ID`, `Resource` `arn:aws:s3:::my-bucket/prefix/*` en de conditie `s3:prefix` ([voorbeelden](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/settings/bucket-policy/examples)) | Dit volgt de opzet van spike #164 op OVHcloud, met een gebruiker per laag of per rol en een policy op zijn prefix (`docs/reference/ovhcloud-s3-toegang.md`). |
 | Tools met de AWS SDK | boto3 vanaf 1.36.0 faalt op `put_object` met "InvalidTrailer", en de omweg is `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` en `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` ([FAQ](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/object-storage-faqs)) | `uv.lock` heeft geen botocore, en dlt schrijft via DuckDB. De state-backend van OpenTofu gebruikt de AWS SDK voor Go, en de OVHcloud-stack zet al `skip_s3_checksum = true` (`deploy/opentofu/ovhcloud/versions.tf`, regel 27). |
 
 DuckDB `httpfs` is volgens DuckDB alleen getest op AWS S3, MinIO, GCS en lakeFS ([httpfs S3 API](https://duckdb.org/docs/2.0/core_extensions/httpfs/s3api.html)).
@@ -170,7 +170,7 @@ Onze eigen afleiding is dat de fout met de checksums DuckDB niet raakt, omdat `h
 Elke gebruiker heeft ten hoogste vijf sleutels, en IONOS raadt technische gebruikers aan voor andere rechten ([sleutels](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/concepts/key-management)).
 Een bucket policy mag bij een contract-owned bucket 1 MiB groot zijn, en bij een user-owned bucket 20 KiB ([limitations](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/overview/limitations)).
 Tijdelijke sleutels zijn er niet, want STS staat op nee.
-Dat raakt de rij "Toegang tot de opslag" van `docs/reference/keuzes-nu-en-later.md` op dezelfde manier als OVHcloud, waar STS faalt (spike #164).
+Dat raakt de toegang tot de opslag in `docs/reference/ovhcloud-s3-toegang.md` op dezelfde manier als OVHcloud, waar STS faalt (spike #164).
 
 Een gids voor de S3-backend van OpenTofu op Object Storage is niet gevonden.
 IONOS documenteert alleen de AWS-provider tegen zijn endpoint, met `skip_region_validation`, `skip_credentials_validation` en `skip_requesting_account_id` ([AWS Terraform](https://docs.ionos.com/cloud/backup-and-storage/ionos-object-storage/s3-tools/awsterraform/awsterraform-configure)).
