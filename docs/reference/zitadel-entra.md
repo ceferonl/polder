@@ -35,6 +35,8 @@ De rol komt bij de eerstvolgende run van `just padc-oidc <env>` na die eerste Mi
 
 Getest op 2026-12-23 op dev van pad C, met Kubernetes `v1.35.11`, als upgrade van een bestaande omgeving (#292).
 De testgebruiker logde in via de knop Microsoft, en `just entra-check dev` vond de rol `hr-reader` in het token.
+Opnieuw getest op 2026-12-27 op `dev.platform.cefero.nl` (#358), met Kubernetes `v1.35.11` en chart `0.1.0-rc.15`, als verse installatie.
+De login via Microsoft slaagde op `auth.dev.platform.cefero.nl`, en `just entra-check dev` eindigde met code 0.
 
 De secrets van de service accounts komen in `~/.config/platform/zitadel-service-accounts.secrets`, met mode 600.
 De keys zijn `CLIENT_ID_WITH_ROLE`, `CLIENT_SECRET_WITH_ROLE`, `CLIENT_ID_NO_ROLE` en `CLIENT_SECRET_NO_ROLE`.

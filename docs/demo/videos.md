@@ -297,8 +297,10 @@ Neem dan opnieuw op wanneer de machine rustig is.
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
 | OVHcloud dev, chart `0.1.0-rc.5` | `1659cd67` | 2026-12-25 | 96,1 s | `video-2-platform-ovhcloud.webm` en `.srt` |
+| OVHcloud dev na de herbouw op `platform.cefero.nl` (#358), chart `0.1.0-rc.15` | `058615de` | 2026-12-27 | 144,5 s | `video-2-platform-ovhcloud.webm` en `.srt` |
 
-Het schema en de aankondiging van de foutmelding komen in de volgende opname.
+De opname van 27 december toont het schema en de aankondiging van de foutmelding.
+De afbeelding hieronder komt uit de opname van 25 december.
 
 ![Begin, midden en einde van video 2](images/video-2.jpg)
 
