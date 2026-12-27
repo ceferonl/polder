@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: MPL-2.0
+# Spike #631: the HR chain against the managed Lakehouse of OVHcloud, with a local rehearsal on Apache Polaris.
+# A separate Compose project: it never touches the SRDP stack or the demo-host stack.
+# Start it through `just spike-lakehouse-local`; `just _spike-lakehouse-compose <local|ovh> <args>` picks the env files.
+name: srdp-ovhcloud-lakehouse
+
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+
+# OVHcloud breaks off requests that carry the default checksums of the AWS SDKs.
+x-checksums: &checksums
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+x-polaris-jdbc: &polaris-jdbc
+  POLARIS_PERSISTENCE_TYPE: relational-jdbc
+  POLARIS_PERSISTENCE_RELATIONAL_JDBC_DATABASE_TYPE: postgresql
+  QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://polaris-db:5432/postgres
+  QUARKUS_DATASOURCE_USERNAME: postgres
+  QUARKUS_DATASOURCE_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_PG_PASSWORD:?run just spike-lakehouse-local}
+  POLARIS_REALM_CONTEXT_REALMS: POLARIS
+
+services:
+  # The HR source, for both targets.
+  source:
+    <<: *hardened
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      <<: *checksums
+      POSTGRES_DB: hr
+      POSTGRES_USER: hr
+      POSTGRES_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_SOURCE_PASSWORD:?run just spike-lakehouse-local}
+    networks: [spike]
+    healthcheck:
+      # TCP, because the server of the first start listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hr", "-d", "hr"]
+      interval: 2s
+      retries: 30
+
+  polaris-db:
+    <<: *hardened
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      <<: *checksums
+      POSTGRES_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_PG_PASSWORD:?run just spike-lakehouse-local}
+    volumes:
+      - ./postgres/create-polaris-schema.sql:/docker-entrypoint-initdb.d/create-polaris-schema.sql:ro,z
+    networks: [spike]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  # One-off: creates the Polaris realm and its root credential in Postgres.
+  polaris-bootstrap:
+    <<: *hardened
+    image: docker.io/apache/polaris-admin-tool:1.9.1@sha256:813fddcd6e335e31e754d50fd47c3a3fb3e7fbbd20f015556a45990152c57e56
+    profiles: ["bootstrap"]
+    command:
+      - bootstrap
+      - --realm=POLARIS
+      - --credential=POLARIS,${LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID:?run just spike-lakehouse-local},${LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET:?run just spike-lakehouse-local}
+    environment:
+      <<: [*polaris-jdbc, *checksums]
+    networks: [spike]
+    depends_on:
+      polaris-db:
+        condition: service_healthy
+
+  polaris:
+    <<: *hardened
+    image: docker.io/apache/polaris:1.9.1@sha256:4bafc38f81b46f7823107c15c05b8fa48c54319e98b3c30e3f30089a1cc2fda9
+    environment:
+      <<: [*polaris-jdbc, *checksums]
+      AWS_ACCESS_KEY_ID: ${LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID:?run just spike-lakehouse-local}
+      AWS_SECRET_ACCESS_KEY: ${LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY:?run just spike-lakehouse-local}
+      AWS_REGION: us-east-1
+      QUARKUS_OTEL_SDK_DISABLED: "true"
+      polaris.authentication.type: internal
+      polaris.features."SUPPORTED_CATALOG_STORAGE_TYPES": '["S3"]'
+    networks: [spike]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8182/q/health/ready"]
+      interval: 2s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+    depends_on:
+      polaris-db:
+        condition: service_healthy
+
+  silo:
+    <<: *hardened
+    image: docker.io/pgsty/silo:RELEASE.2026-09-03T13-18-01Z@sha256:885275e0f42acfdf80304c577d2e46c2c3978a276619d60b9eedd7486f104b30
+    profiles: ["local"]
+    command: server /data
+    environment:
+      <<: *checksums
+      MINIO_ROOT_USER: ${LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID:?run just spike-lakehouse-local}
+      MINIO_ROOT_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY:?run just spike-lakehouse-local}
+    networks: [spike]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      retries: 15
+
+  # Python with the platform code. The connection values are empty until a target has written them.
+  runner:
+    <<: *hardened
+    image: srdp-ovhcloud-lakehouse/runner:spike
+    build:
+      context: ../..
+      dockerfile: projects/hr/Dockerfile
+      target: parity
+    profiles: ["run"]
+    working_dir: /spike
+    entrypoint: ["python"]
+    networks: [spike]
+    volumes:
+      - .:/spike:ro,z
+      - results:/var/lib/parity
+    tmpfs:
+      - /tmp:mode=1777
+    environment:
+      <<: *checksums
+      PYTHONPATH: /spike:/app:/app/projects/hr/src
+      LH_RESULTS: /var/lib/parity/${LAKEHOUSE_SPIKE_TARGET:-local}
+      HR_SOURCE_DSN: postgresql://hr:${LAKEHOUSE_SPIKE_LOCAL_SOURCE_PASSWORD:?run just spike-lakehouse-local}@source:5432/hr
+      LAKE_FORMAT: iceberg
+      ICEBERG_CATALOG_URL: ${LAKEHOUSE_SPIKE_CATALOG_URL:-}
+      ICEBERG_WAREHOUSE: ${LAKEHOUSE_SPIKE_WAREHOUSE:-}
+      ICEBERG_OAUTH2_TOKEN_URL: ${LAKEHOUSE_SPIKE_TOKEN_URL:-}
+      ICEBERG_OAUTH2_SCOPE: PRINCIPAL_ROLE:ALL
+      ICEBERG_S3_BUCKET: ${LAKEHOUSE_SPIKE_S3_BUCKET:-}
+      ICEBERG_S3_ENDPOINT: ${LAKEHOUSE_SPIKE_S3_ENDPOINT:-}
+      ICEBERG_S3_REGION: ${LAKEHOUSE_SPIKE_S3_REGION:-}
+      ICEBERG_S3_USE_SSL: ${LAKEHOUSE_SPIKE_S3_USE_SSL:-true}
+      ICEBERG_S3_URL_STYLE: path
+      LAKEHOUSE_SPIKE_TARGET: ${LAKEHOUSE_SPIKE_TARGET:-local}
+      LAKEHOUSE_SPIKE_REALM: ${LAKEHOUSE_SPIKE_REALM:-}
+      LAKEHOUSE_SPIKE_WRITER_CLIENT_ID: ${LAKEHOUSE_SPIKE_WRITER_CLIENT_ID:-}
+      LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET:-}
+      LAKEHOUSE_SPIKE_WRITER_S3_KEY_ID: ${LAKEHOUSE_SPIKE_WRITER_S3_KEY_ID:-}
+      LAKEHOUSE_SPIKE_WRITER_S3_SECRET: ${LAKEHOUSE_SPIKE_WRITER_S3_SECRET:-}
+      LAKEHOUSE_SPIKE_READER_CLIENT_ID: ${LAKEHOUSE_SPIKE_READER_CLIENT_ID:-}
+      LAKEHOUSE_SPIKE_READER_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_READER_CLIENT_SECRET:-}
+      LAKEHOUSE_SPIKE_READER_S3_KEY_ID: ${LAKEHOUSE_SPIKE_READER_S3_KEY_ID:-}
+      LAKEHOUSE_SPIKE_READER_S3_SECRET: ${LAKEHOUSE_SPIKE_READER_S3_SECRET:-}
+      LAKEHOUSE_SPIKE_ADMIN_CLIENT_ID: ${LAKEHOUSE_SPIKE_ADMIN_CLIENT_ID:-}
+      LAKEHOUSE_SPIKE_ADMIN_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_ADMIN_CLIENT_SECRET:-}
+      LAKEHOUSE_SPIKE_ADMIN_S3_KEY_ID: ${LAKEHOUSE_SPIKE_ADMIN_S3_KEY_ID:-}
+      LAKEHOUSE_SPIKE_ADMIN_S3_SECRET: ${LAKEHOUSE_SPIKE_ADMIN_S3_SECRET:-}
+      # Only lh_local.py reads these: the root account and the key of the local Polaris and store.
+      LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID: ${LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID:-}
+      LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET:-}
+      LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID: ${LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID:-}
+      LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY: ${LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY:-}
+
+networks:
+  spike:
+
+volumes:
+  results:

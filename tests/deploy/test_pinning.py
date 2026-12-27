@@ -16,7 +16,7 @@ CHART_VERSION = re.compile(r"\d+\.\d+\.\d+")
 GITOPS_OPENMETADATA = REPO_ROOT / "deploy/gitops/openmetadata"
 # The images SRDP builds are tagged with the release version or dev, never by digest.
 OWN_IMAGE = re.compile(
-    r"\$\{SRDP_(PLATFORM_)?REGISTRY|^local-|^ghcr\.io/srdp-hub/|^srdp-(camel|flink|registry)-spike/|^kafka-spike/"
+    r"\$\{SRDP_(PLATFORM_)?REGISTRY|^local-|^ghcr\.io/srdp-hub/|^srdp-(camel|flink|registry)-spike/|^kafka-spike/|^srdp-ovhcloud-lakehouse/"
 )
 
 

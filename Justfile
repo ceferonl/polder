@@ -1957,6 +1957,93 @@ spike-iceberg-s3-destroy:
 spike-iceberg-s3-down:
 	{{_spike_cube_docker}}; cd spikes/iceberg-s3 && ICEBERG_S3_SPIKE_PG_PASSWORD=unused ICEBERG_S3_SPIKE_LAKEKEEPER_ENCRYPTION_KEY=unused docker compose --profile run down -v --remove-orphans
 
+# Secret files of the lakehouse spike (#631). They hold the same key names, and the cloud file loads after the local one.
+spike_lakehouse_local_secrets := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike-local.secrets"
+spike_lakehouse_secrets := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike.secrets"
+
+# Command prefix like `_limit` that stops the whole process group and exits 75, so no child of docker stays behind.
+_spike_lakehouse_limit := '''perl -e '$s = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV; die "exec: $!" } $SIG{ALRM} = sub { kill "TERM", -$p; waitpid $p, 0; warn "time limit reached, run the step again\n"; exit 75 }; $SIG{INT} = $SIG{TERM} = sub { kill "TERM", -$p; exit 130 }; alarm $s; waitpid $p, 0; exit($? ? ($? >> 8 || 1) : 0)' '''
+
+# Add each missing local secret of the lakehouse spike to its file.
+_spike-lakehouse-secret:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	umask 077
+	f={{quote(spike_lakehouse_local_secrets)}}
+	mkdir -p "$(dirname "$f")"
+	touch "$f"
+	chmod 600 "$f"
+	# A last line without a newline would merge with the appended line.
+	if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then echo >> "$f"; fi
+	add() { grep -q "^$1=" "$f" || printf '%s=%s\n' "$1" "$2" >> "$f"; }
+	add LAKEHOUSE_SPIKE_LOCAL_PG_PASSWORD "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_SOURCE_PASSWORD "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID root
+	add LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID spike
+	add LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY "$(openssl rand -hex 24)"
+
+# Run docker compose for the lakehouse spike with the env files of a target (local or ovh).
+[positional-arguments]
+_spike-lakehouse-compose target *args:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	target="$1"; shift
+	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
+	just _spike-lakehouse-secret
+	files=(--env-file {{quote(spike_lakehouse_local_secrets)}})
+	if [ "$target" = ovh ]; then
+	  if [ -f {{quote(spike_lakehouse_secrets)}} ]; then
+	    files+=(--env-file {{quote(spike_lakehouse_secrets)}})
+	  # Without the cloud file the values of the local lake would run as ovh, so only down goes on.
+	  elif [[ " $* " != *" down "* ]]; then
+	    echo "missing "{{quote(spike_lakehouse_secrets)}}": create the cloud lakehouse first" >&2; exit 2
+	  fi
+	fi
+	{{_spike_cube_docker}}
+	export DOCKER_BUILDKIT=0 COMPOSE_BAKE=false LAKEHOUSE_SPIKE_TARGET="$target"
+	exec docker compose -p srdp-ovhcloud-lakehouse -f spikes/ovhcloud-lakehouse/compose.yml "${files[@]}" "$@"
+
+# Spike #631: rehearse the lakehouse spike on a local Polaris. Step start empties the environment, sets it up and fills the source; all runs every step.
+spike-lakehouse-local step='all':
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# The steps in order. Each name has a function step_<name>.
+	steps=(start)
+	step={{quote(step)}}
+	if [ "$step" != all ]; then
+	  [[ " ${steps[*]} " == *" $step "* ]] || { echo "step must be all or one of: ${steps[*]}" >&2; exit 2; }
+	  steps=("$step")
+	fi
+	secrets={{quote(spike_lakehouse_local_secrets)}}
+	{{_secrets_edit}}
+	compose() { just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run "$@"; }
+	step_start() {
+	  compose down -v --remove-orphans
+	  # A slow build exits 75 and keeps its cached layers, so run the step again.
+	  {{_spike_lakehouse_limit}} 330 just _spike-lakehouse-compose local --profile run build runner
+	  compose up -d --wait --wait-timeout 90 source polaris-db silo
+	  # The admin tool echoes its command line, which holds the root secret: mask it.
+	  compose run --rm -T polaris-bootstrap 2>&1 | sed -E 's/(--credential=[^,]*,[^,]*,)[^ ]+/\1***/'
+	  compose up -d --wait --wait-timeout 90 polaris
+	  lines=$(compose run --rm -T runner /spike/lh_local.py)
+	  while IFS= read -r line; do
+	    # The line can hold a secret, so the message does not show it.
+	    [[ "$line" == LAKEHOUSE_SPIKE_*=* ]] || { echo "lh_local.py printed an unexpected line" >&2; exit 1; }
+	    put "${line%%=*}" "${line#*=}"
+	  done <<< "$lines"
+	  compose run --rm -T runner -m seed init
+	}
+	SECONDS=0
+	for i in "${!steps[@]}"; do
+	  if [ "$i" -gt 0 ] && [ "$SECONDS" -ge 300 ]; then
+	    echo "time is up; run the remaining steps:" >&2
+	    printf 'just spike-lakehouse-local %s\n' "${steps[@]:i}" >&2
+	    exit 75
+	  fi
+	  "step_${steps[i]}"
+	done
+
 # ─── Production / infra ───────────────────────────────────────────────────────
 
 # Shell prelude of the pad C recipes: validate env, drop ambient credentials, find the secrets file, define put and put_output.
