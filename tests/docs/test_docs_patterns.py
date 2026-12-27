@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from collections import defaultdict
 from pathlib import Path
 from types import ModuleType
 from typing import NamedTuple
@@ -101,7 +102,7 @@ class SharedScan(NamedTuple):
 
     returncode: int
     output: str
-    rules: dict[str, set[str]]
+    hits: defaultdict[str, set[tuple[str, int]]]
 
 
 def value_page(kind: str, value: str) -> str:
@@ -131,10 +132,11 @@ def findings(gitleaks: None, tmp_path_factory: pytest.TempPathFactory) -> Shared
         text=True,
         check=False,
     )
-    rules: dict[str, set[str]] = {}
-    for rule, page in re.findall(r"^RuleID:\s+(\S+)$.*?^File:\s+(\S+)$", result.stdout, re.MULTILINE | re.DOTALL):
-        rules.setdefault(page, set()).add(rule)
-    return SharedScan(result.returncode, result.stdout + result.stderr, rules)
+    hits: defaultdict[str, set[tuple[str, int]]] = defaultdict(set)
+    pattern = r"^RuleID:\s+(\S+)$.*?^File:\s+(\S+)$\s+^Line:\s+(\d+)$"
+    for rule, page, line in re.findall(pattern, result.stdout, re.MULTILINE | re.DOTALL):
+        hits[page].add((rule, int(line)))
+    return SharedScan(result.returncode, result.stdout + result.stderr, hits)
 
 
 @pytest.fixture
@@ -157,18 +159,23 @@ def test_clean_root_passes(check, root):
 @pytest.mark.parametrize(("rule", "value"), [(rule, value) for rule, values in REJECTED.items() for value in values])
 def test_rejects_pattern(findings, rule, value):
     """A sensitive value fails the scan, which names rule and file and hides the value."""
-    assert findings.returncode == 1
-    assert rule in findings.rules[value_page("rejected", value)]
-    assert value not in findings.output
+    # Locals keep the scan output out of the assert messages.
+    returncode = findings.returncode
+    rules = {hit_rule for hit_rule, _ in findings.hits[value_page("rejected", value)]}
+    leaked = value in findings.output
+
+    assert returncode == 1
+    assert rule in rules
+    assert not leaked
 
 
 @pytest.mark.xdist_group("gitleaks")
 @pytest.mark.parametrize("value", [value for values in ALLOWED.values() for value in values])
 def test_allows_value(findings, value):
     """An example value or a reserved value passes."""
-    control = {"docs-ipv4-address"} if value in ALLOWED["docs-home-path"] else {"docs-home-path"}
+    control = "docs-ipv4-address" if value in ALLOWED["docs-home-path"] else "docs-home-path"
 
-    assert findings.rules[value_page("allowed", value)] == control
+    assert findings.hits[value_page("allowed", value)] == {(control, 2)}, findings.output
 
 
 def test_every_rule_has_examples(check):
