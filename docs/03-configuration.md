@@ -216,10 +216,12 @@ Compose replaces an empty `PLATFORM_NAME` with `Dataplatform`.
 OAuth2-Proxy needs an OIDC application in Zitadel.
 A `just` recipe creates it with an admin token that Zitadel makes on its first start.
 It also adds a redirect URI for every host behind the login, and gives OAuth2-Proxy the client ID and secret.
+It creates the role `platform-admin`, gives it to the first administrator, and gives the API the project ID for the role check.
+Before this step, Dagster and the SQL console refuse every user.
 A rerun changes nothing when the application is up to date.
 
 - **Docker Compose**: run `just docker-oidc` after the stack is up.
-  It saves the client in `deploy/docker/.env` and recreates OAuth2-Proxy.
+  It saves the client and the project ID in `deploy/docker/.env`, and recreates OAuth2-Proxy and the API.
 - **Kubernetes**: `just local-deploy` runs `just local-oidc` as its last step.
   It saves the client in the `srdp-oauth2-proxy` Secret and restarts OAuth2-Proxy.
 

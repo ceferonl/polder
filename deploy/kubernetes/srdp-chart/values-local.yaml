@@ -62,6 +62,10 @@ setup:
 api:
   image:
     pullPolicy: Never
+  # just local-deploy creates the ConfigMap with the mkcert CA.
+  oeapi:
+    caConfigMap: srdp-oeapi-ca
+    authHostAliases: true
 
 duckdbUi:
   image:

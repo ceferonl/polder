@@ -100,8 +100,8 @@ De login met Entra staat in [Inloggen via Entra ID aanzetten](#inloggen-via-entr
 Deze stappen gelden voor een volgende testrun op Azure.
 De login via Entra ID is nog niet live op Azure getest.
 
-Na deze stappen kan elk account van de Entra-tenant alle apps achter de login openen, zoals Dagster en de SQL-console.
-De rol `hr-reader` beschermt alleen de OEAPI-routes.
+Na deze stappen kan elk account van de Entra-tenant de apps openen die alleen de login vragen.
+Dagster en de SQL-console vragen de rol `platform-admin`, en het HR-dashboard vraagt `hr-reader` of `platform-admin`.
 Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe.
 [Who Can Sign In](../security.md#who-can-sign-in) beschrijft wie er kan inloggen.
 

@@ -550,6 +550,12 @@ services:
       DUCKLAKE_PG_DB: ducklake
       DUCKLAKE_DATA_PATH: /data/ducklake
       <<: [*ducklake-reader, *iceberg-reader]
+      # The role check of the lake tables and of Dagster and the SQL console.
+      # just docker-oidc writes the project ID. Until then the API refuses them.
+      OEAPI_ISSUER: "https://auth.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}"
+      OEAPI_PROJECT_ID: "${SRDP_PROJECT_ID:-}"
+      OEAPI_JWKS_URL: "https://auth.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}/oauth/v2/keys"
+      OEAPI_CA_BUNDLE: /etc/certs/mkcert-root-ca.pem
       DAGSTER_GRAPHQL_URL: http://dagster-webserver:3000/graphql
       SRDP_DOMAIN: "${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}"
     networks:

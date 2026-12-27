@@ -186,7 +186,8 @@ De video knipt het invullen van het e-mailadres en het wachtwoord weg.
 - De opname werkt alleen op `dev`, en het recept weigert elke andere omgeving.
   De ondertitels noemen `dev`, en stage en prod hebben nog geen beheeradres in de mesh.
 - `~/.config/platform/entra-user.secrets` bestaat met mode 600, zoals voor [`entra-check`](../reference/zitadel-entra.md).
-- Het account heeft de rol `hr-reader` en heeft één keer eerder ingelogd.
+- Het account heeft de rollen `hr-reader` en `platform-admin` en heeft één keer eerder ingelogd.
+  Geen recept geeft het account `platform-admin`, dus [geef die rol zelf](../security.md#give-an-administrator-access) en trek hem na de opname weer in.
 - De machine heeft de toegang tot de hub die `just padc-mesh-probe` vraagt.
 - `uv`, `just`, `ffmpeg`, `ffprobe`, `certutil`, `git`, `tailscale`, `tailscaled`, `tofu`, `jq`, `curl` en `ssh` staan geïnstalleerd.
 - Poort 1055 op `localhost` is vrij.

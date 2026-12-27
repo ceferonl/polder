@@ -107,7 +107,13 @@ Those protections depend on cluster configuration and do not follow from install
 
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
-Every active Zitadel user can therefore open every app behind that forwardAuth, including Dagster and the SQL console.
+Every active Zitadel user can therefore open the apps that ask only for the sign-in.
+Dagster and the SQL console also ask for the role `platform-admin`, and the HR dashboard asks for `hr-reader` or `platform-admin`.
+Traefik asks the API for that check at `GET /authorize`, after the sign-in.
+Traefik refuses the request when the API does not answer.
+The API also asks for a role before it returns the columns, the row count or the rows of a table.
+A table without a rule needs `platform-admin`.
+Marimo, Quarto, Marquez, Grafana, OpenMetadata and the hub ask only for the sign-in.
 SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Three routes of the platform skip the forwardAuth.
 The Gravitee gateway and portal routes run no forwardAuth (`config/traefik/dynamic/gateway.yml`).
@@ -127,7 +133,7 @@ An external IdP with creation allowed still creates a Zitadel user at the first 
 The Compose recipe (`just demo-accounts`) and `just azure-up` add the Entra IdP this way with `entra.secrets` in `~/.config/platform/`, and so does path C (`just padc-oidc <env>`).
 The function `ensure_entra_idp` in `src/srdp/setup/local_secrets.py` sets `isCreationAllowed`.
 The chart itself adds no IdP.
-Every account of that Entra tenant can then sign in and open every app behind the forwardAuth.
+Every account of that Entra tenant can then sign in and open every app that asks for no role.
 The setting `AllowRegister` does not cover this path.
 Without such an IdP, a user exists only when an administrator adds one.
 
@@ -149,6 +155,26 @@ To turn self-registration off on an existing installation:
 1. Open *Default settings* in the Zitadel console.
 2. Open *Login behavior and security*.
 3. Turn off *Register allowed*.
+
+### Give an administrator access
+
+The recipes that create the OIDC client also create the role `platform-admin`.
+These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
+They give the role to the first administrator while nobody has the role.
+[Sign in](03-configuration.md#sign-in) gives the login name of that user.
+
+To give the role to another user:
+
+1. Sign in to the Zitadel console at `https://auth.<domain>/ui/console` as an administrator.
+2. Open *Projects* and select the project `srdp`.
+3. Open *Authorizations*.
+4. Select *New* and select the user.
+5. Select the role `platform-admin`, or `hr-reader` for HR data only.
+6. Select *Save*.
+7. Ask the user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
+
+A new role is only in a new token.
+A removed role works until the current token expires.
 
 ### Least Privilege
 

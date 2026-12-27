@@ -10,7 +10,9 @@ own endpoints, so both share one auth edge and one set of OpenAPI docs.
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from srdp.api.access import ADMIN_ROLE, CatalogAccess
 from srdp.api.main import DAGSTER_REPOSITORY_LOCATION, DAGSTER_REPOSITORY_NAME, create_app, dagster_graphql
+from srdp.oeapi.auth import optional_validator
 
 _KNOWN_PROVINCES = {
     "Groningen",
@@ -102,4 +104,4 @@ async def ingest_income(payload: IngestIncomeRequest) -> dict:
     return {"run_id": result["run"]["runId"], "status": "launched"}
 
 
-app = create_app(extra_routers=[router])
+app = create_app(extra_routers=[router], access=CatalogAccess(optional_validator(ADMIN_ROLE)))

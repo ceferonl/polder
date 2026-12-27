@@ -62,6 +62,7 @@ just docker-up
 
 Run `just docker-oidc` once the stack is up.
 It creates the OIDC application of `oauth2-proxy` in Zitadel and gives `oauth2-proxy` the client.
+It also gives the first administrator the role `platform-admin`, which Dagster, the DuckDB UI and the table previews of the API need.
 On kind, `just local-deploy` does this step itself.
 
 Then open `https://srdp.localhost` and sign in as the first-instance admin.
