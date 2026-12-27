@@ -18,6 +18,13 @@ HEADING = re.compile(r"^#{1,6} (.+)$", re.MULTILINE)
 OVERVIEW_LINE = re.compile(r"^(\d+\. )\[([^\]]+)\]\(#([^)]+)\)\. (.+)$", re.MULTILINE)
 MOMENT = re.compile(r"\d+\. ")
 EUROPE = "Volledig Europees"
+TOPIC = "Onderwerp"
+# These columns hold a name or a score, never a sentence.
+NAME_COLUMNS = {TOPIC, "Europese kandidaat", "J / L / B", "Past"}
+DETAILS = "Uitwerking"
+# A details cell without a sentence holds only links and issue numbers, or one of these names.
+REFERENCE = re.compile(r"(?:\[[^\]]*\]\([^)]*\)|#\d+|\ben\b|[\s,()])+")
+REFERENCE_NAMES = {"De genoemde milestone", "Nog geen issue"}
 # Split, so that this module does not name the removed file itself.
 OLD_LIST = "keuzes-nu-" + "en-later"
 
@@ -44,6 +51,24 @@ def topic_rows(section: str) -> list[list[str]]:
 def sentences(cell: str) -> int:
     """Return the number of sentences in a table cell."""
     return len(SENTENCE_BREAK.findall(LINK_TARGET.sub("]", cell).strip())) + 1
+
+
+def topic_sentences(table: str) -> dict[str, int]:
+    """Return the number of sentences per topic, over all cells of its row."""
+    lines = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines()]
+    header, rows = lines[0], lines[2:]
+    if header[0] != TOPIC:
+        return {}
+    counts: dict[str, int] = {}
+    for row in rows:
+        prose = [
+            cell
+            for column, cell in zip(header, row, strict=True)
+            if column not in NAME_COLUMNS
+            and not (column == DETAILS and (cell in REFERENCE_NAMES or REFERENCE.fullmatch(cell)))
+        ]
+        counts[row[0]] = sum(sentences(cell) for cell in prose)
+    return counts
 
 
 def slug(heading: str) -> str:
@@ -107,6 +132,26 @@ def test_rows_have_two_sentences() -> None:
     rows = topic_rows(roadmap())
     assert rows
     assert [cell for row in rows for cell in row if sentences(cell) > 2] == []
+
+
+def test_topics_have_two_sentences() -> None:
+    """No topic has more than two sentences over all cells of its row."""
+    tables = re.findall(r"(?:^\|.*\n?)+", roadmap(), flags=re.MULTILINE)
+    counts = [topic_sentences(table) for table in tables]
+    assert any(counts)
+    assert [topic for table in counts for topic, count in table.items() if count > 2] == []
+
+
+def test_topic_sentences_counts_the_row() -> None:
+    """The counter adds the cells of a row, and skips names, links and issue numbers."""
+    table = """| Onderwerp | Wat het oplevert | Uitwerking |
+|---|---|---|
+| Verdeeld | Een zin | Eerst komt #1. Daarna volgt [a](b.md) |
+| Eén zin erbij | Een zin | Eerst komt #1 |
+| Verwijzing | Een zin. Nog een zin | #1, #2 en [a](b.md) (#3) |
+| Naam | Een zin | Nog geen issue |
+"""
+    assert topic_sentences(table) == {"Verdeeld": 3, "Eén zin erbij": 2, "Verwijzing": 2, "Naam": 1}
 
 
 def test_sentences_counts() -> None:
