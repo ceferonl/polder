@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MPL-2.0
+# Role check for the HR dashboard: docker-compose.hr.yml mounts this file next
+# to srdp.yml, because that overlay puts HR data in the streamlit service.
+# The priority beats the open streamlit router of srdp.yml. It stays below the
+# rule length of the oauth2-proxy router, which must keep /oauth2/ on this host.
+http:
+  routers:
+    streamlit-hr:
+      service: "streamlit"
+      rule: 'Host(`streamlit.{{ env "SRDP_DOMAIN" }}`)'
+      priority: 200
+      middlewares:
+        - "no-encoded-slash"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-hr-reader"
+        - "strip-access-token"
+  middlewares:
+    require-hr-reader:
+      forwardAuth:
+        address: "http://api:8000/authorize?role=hr-reader&role=platform-admin"
+        authRequestHeaders:
+          - "Authorization"
+          - "X-Auth-Request-Access-Token"

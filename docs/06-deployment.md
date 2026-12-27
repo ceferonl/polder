@@ -347,6 +347,9 @@ You can also do the step by hand in the console:
    After step E, it lists every host, so compare it with the redirect URIs.
 4. Put the client ID and the secret in the `srdp-oauth2-proxy` Secret, as the keys `client-id` and `client-secret`.
 5. Restart OAuth2-Proxy with `kubectl rollout restart deployment/srdp-oauth2-proxy -n srdp`.
+6. Do the steps of [Project en app instellen](reference/zitadel-entra.md#project-en-app-instellen), and also add the role `platform-admin`.
+7. Give the role to an administrator, as [Give an administrator access](security.md#give-an-administrator-access) describes.
+8. Create the ConfigMap `srdp-oeapi` in the namespace `srdp`, with the project ID as the key `project-id`.
 
 ### E. Final deploy with all apps enabled
 
@@ -2963,6 +2966,32 @@ It writes the service accounts to `~/.config/platform/zitadel-service-accounts-k
 
 An image cannot set both `platform: true` and `project: true`.
 The chart fails the render when it does.
+
+### Upgrade to the role check
+
+Follow these steps once, when an installation upgrades to the first release with the role `platform-admin`.
+From that release, Dagster, the SQL console and the table previews of the API need that role.
+The HR dashboard needs `hr-reader` or `platform-admin`.
+
+1. Create the role before the upgrade, with the code of the new release.
+   Run `just docker-oidc` on Compose, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
+   On the other clusters, run `just prod-demo-accounts`.
+   On Compose with `docker-compose.prod.yml`, Zitadel writes no admin token, so do these steps by hand:
+   1. Do the steps of [Project en app instellen](reference/zitadel-entra.md#project-en-app-instellen), and also add the role `platform-admin`.
+   2. Write the ID of the project `srdp` as `SRDP_PROJECT_ID` in `deploy/docker/.env`.
+2. Give the role to each administrator, as [Give an administrator access](security.md#give-an-administrator-access) describes.
+3. Check on Kubernetes that the ConfigMap `srdp-oeapi` exists in the namespace `srdp`.
+   Run `just prod-demo-accounts` when it does not exist.
+4. Upgrade the installation.
+5. Ask each user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
+
+An old session has a token without the role, so step 5 is necessary.
+Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
+
+On pad C, add the middlewares of the role check to `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml`.
+Make that change in the same commit as the new chart pin.
+The middlewares come from the new chart, and a route that names a missing middleware does not work.
+The test `test_leaf_dagster_ops_route` fails until both changes are in the commit.
 
 ### Upgrade to the new Dagster names
 

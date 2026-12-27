@@ -2,11 +2,15 @@ import anyio
 import duckdb
 import httpx
 import pytest
+from tests.oeapi.conftest import ROLE_CLAIM, FakeKeys, mint, settings
 
 from srdp.api import main
+from srdp.api.access import ADMIN_ROLE, CatalogAccess
+from srdp.oeapi.auth import TokenValidator
 
 # Table tNN holds NN + 1 rows. The schemas differ, so a response that holds another request's result does not match.
 TABLES = {"alpha": 3, "beta": 40}
+HEADERS: dict[str, str] = {}
 
 
 def _catalog() -> duckdb.DuckDBPyConnection:
@@ -36,6 +40,16 @@ def setup_calls(monkeypatch):
         conn.close()
 
 
+@pytest.fixture(autouse=True)
+def admin_token(monkeypatch, rsa_key) -> str:
+    """Turn the role check of the API on, and return the token of an administrator."""
+    access = CatalogAccess(TokenValidator(settings(), FakeKeys(rsa_key), ADMIN_ROLE))
+    monkeypatch.setattr(main.app.state, "access", access, raising=False)
+    token = mint({ROLE_CLAIM: {ADMIN_ROLE: {}}}, rsa_key)
+    monkeypatch.setitem(HEADERS, "Authorization", f"Bearer {token}")
+    return token
+
+
 def _get_all(requests: list[tuple[str, dict]]) -> list[httpx.Response]:
     """Send every request to the API at the same time, as concurrent clients do.
 
@@ -48,7 +62,7 @@ def _get_all(requests: list[tuple[str, dict]]) -> list[httpx.Response]:
         async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:
 
             async def get(i: int, path: str, params: dict) -> None:
-                responses[i] = await client.get(path, params=params)
+                responses[i] = await client.get(path, params=params, headers=HEADERS)
 
             async with anyio.create_task_group() as tg:
                 for i, (path, params) in enumerate(requests):

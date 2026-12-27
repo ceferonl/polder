@@ -91,6 +91,19 @@ icon: lucide/life-buoy
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
+### Dagster or the SQL console refuses access
+
+- A page that names a role means that your account does not have that role.
+  Ask an administrator for the role, as [Give an administrator access](security.md#give-an-administrator-access) describes.
+  Then use the link on the page to sign in again.
+- An error 503 with `Role check not configured` means that the API has no project ID.
+  Run `just docker-oidc` on Compose, or `just local-oidc` on kind.
+  On the other clusters, create the ConfigMap `srdp-oeapi` with `just prod-demo-accounts`.
+- An error 500, 502 or 503 without that text means that Traefik got no answer from the API.
+  Start the API, because Traefik refuses these apps without it.
+- A browser that returns to the login page again and again can mean that the project ID is wrong.
+  Run the same recipe again.
+
 ### Browser rejects the self-signed cert
 
 - Run `just docker-tls` or `just local-tls` again, which installs mkcert's local CA into your system trust store, and restart the browser.

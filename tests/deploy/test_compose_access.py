@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Check that Traefik asks for a role before Dagster, the SQL console and the HR dashboard in Compose."""
+
+import pytest
+import yaml
+from tests.deploy.test_compose import COMPOSE_FILE
+from tests.deploy.test_compose_demo_host import DEMO_HOST_FILE
+from tests.deploy.test_compose_login import routing
+from tests.deploy.test_pinning import ComposeLoader
+
+HR_FILE = COMPOSE_FILE.with_name("docker-compose.hr.yml")
+DASHBOARD_MOUNT = "../../config/traefik/dynamic/hr-dashboard.yml:/etc/traefik/dynamic/hr-dashboard.yml:ro"
+IDENTITY_HEADER = "X-Auth-Request-Access-Token"
+
+
+def services(path) -> dict:
+    """Return the services of one Compose file."""
+    return yaml.load(path.read_text(), Loader=ComposeLoader)["services"]  # noqa: S506
+
+
+@pytest.mark.parametrize(
+    ("file", "router", "middlewares"),
+    [
+        (
+            "srdp.yml",
+            "dagster",
+            ["zitadel-login-errors", "zitadel-auth-token", "require-platform-admin", "strip-access-token"],
+        ),
+        (
+            "srdp.yml",
+            "duckdb-ui",
+            ["zitadel-login-errors", "zitadel-auth-token", "require-platform-admin", "strip-access-token"],
+        ),
+        ("srdp.yml", "duckdb-ui-internal", ["zitadel-auth-token", "require-platform-admin", "strip-access-token"]),
+        (
+            "hr-dashboard.yml",
+            "streamlit-hr",
+            ["zitadel-login-errors", "zitadel-auth-token", "require-hr-reader", "strip-access-token"],
+        ),
+    ],
+)
+def test_router_asks_for_the_role(file: str, router: str, middlewares: list[str]) -> None:
+    """The login comes first, then the role, and the app never sees the token."""
+    assert routing(file)["routers"][router]["middlewares"] == ["no-encoded-slash", *middlewares]
+
+
+def test_gates_ask_for_the_right_roles() -> None:
+    """hr-reader opens the HR dashboard only, and an administrator opens everything."""
+    admin = routing("srdp.yml")["middlewares"]["require-platform-admin"]["forwardAuth"]
+    hr = routing("hr-dashboard.yml")["middlewares"]["require-hr-reader"]["forwardAuth"]
+    assert admin["address"] == "http://api:8000/authorize?role=platform-admin"
+    assert hr["address"] == "http://api:8000/authorize?role=hr-reader&role=platform-admin"
+    assert admin["authRequestHeaders"] == hr["authRequestHeaders"] == ["Authorization", IDENTITY_HEADER]
+
+
+def test_refusal_page_survives() -> None:
+    """Only a 401 leads to the login, so the user reads which role is missing."""
+    errors = routing("srdp.yml")["middlewares"]["zitadel-login-errors"]["errors"]
+    assert errors["status"] == ["401"]
+    assert errors["statusRewrites"] == {"401": 302}
+
+
+def test_token_is_stripped() -> None:
+    """An empty value removes the header in Traefik."""
+    headers = routing("srdp.yml")["middlewares"]["strip-access-token"]["headers"]
+    assert headers == {"customRequestHeaders": {IDENTITY_HEADER: ""}}
+
+
+def test_dashboard_router_wins_but_not_over_login() -> None:
+    """The HR router beats the open streamlit router, and /oauth2/ on that host stays with oauth2-proxy."""
+    routers = routing("srdp.yml")["routers"]
+    hr = routing("hr-dashboard.yml")["routers"]["streamlit-hr"]
+    assert hr["rule"] == routers["streamlit"]["rule"]
+    assert hr["service"] == "streamlit"
+    assert len(routers["streamlit"]["rule"]) < hr["priority"] < len(routers["oauth2-proxy"]["rule"])
+
+
+def test_hr_overlay_mounts_the_gate() -> None:
+    """The overlay that brings the HR dashboard also brings its gate, on the demo-host too."""
+    assert DASHBOARD_MOUNT in services(HR_FILE)["traefik"]["volumes"]
+    assert f"{DASHBOARD_MOUNT},z" in services(DEMO_HOST_FILE)["traefik"]["volumes"]
+
+
+def test_base_api_gets_the_role_check() -> None:
+    """The base stack checks roles, and starts before the project ID exists."""
+    env = services(COMPOSE_FILE)["api"]["environment"]
+    assert env["OEAPI_PROJECT_ID"] == "${SRDP_PROJECT_ID:-}"
+    assert env["OEAPI_ISSUER"].startswith("https://auth.")
+    assert env["OEAPI_JWKS_URL"] == env["OEAPI_ISSUER"] + "/oauth/v2/keys"
+    assert env["OEAPI_CA_BUNDLE"] == "/etc/certs/mkcert-root-ca.pem"

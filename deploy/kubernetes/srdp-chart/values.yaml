@@ -821,6 +821,9 @@ marimo:
 # Streamlit dashboard (projects/cbs-example/streamlit)
 streamlit:
   enabled: true
+  # The role that a user needs for the dashboard, next to the login: hr-reader or platform-admin.
+  # Empty asks for the login only. platform-admin always has access.
+  requiredRole: ""
   resources:
     requests:
       cpu: 50m
@@ -1192,8 +1195,9 @@ api:
   # Point DAGSTER_GRAPHQL_URL at the read-only Dagster webserver. Use it only for an API that sends no mutations.
   dagsterReadOnlyWebserver: false
   # OEAPI settings of the API (#130). values-platform.yaml turns them on.
+  # The API always checks roles, with the project ID from ConfigMap srdp-oeapi. Without that ID it refuses them.
   oeapi:
-    # Adds the OEAPI_* and ODS_PG_* env. The project ID comes from ConfigMap srdp-oeapi.
+    # Adds the ODS_PG_* env, and the API does not start without the project ID.
     # Also routes /persons and /organisations past the login, because the API checks the token and role there.
     enabled: false
     # A ConfigMap with key ca.pem that the API trusts for auth.<domain>. Empty uses the system CAs.
