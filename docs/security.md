@@ -108,6 +108,7 @@ Those protections depend on cluster configuration and do not follow from install
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
 Every active Zitadel user can therefore open every app behind that forwardAuth, including Dagster and the SQL console.
+SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Three routes of the platform skip the forwardAuth.
 The Gravitee gateway and portal routes run no forwardAuth (`config/traefik/dynamic/gateway.yml`).
 The OEAPI paths `/persons` and `/organisations` of the OEAPI run no forwardAuth, on Compose and on Kubernetes.

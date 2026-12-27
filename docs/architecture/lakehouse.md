@@ -15,7 +15,7 @@ paths:
   - path: src/srdp/ods
     summary: Projecteert de actuele goudrijen naar de ODS in PostgreSQL en leest ze alleen-lezen terug.
   - path: src/srdp/duckdb_ui
-    summary: Maakt de ingebouwde UI van DuckDB bereikbaar voor andere containers via een reverse proxy.
+    summary: Start de ingebouwde UI van DuckDB op het lake en maakt die via een reverse proxy bereikbaar voor andere containers.
   - path: src/srdp/resources
     summary: Bevat de gedeelde Kubernetes-resourceprofielen voor Dagster-jobs.
   - path: src/srdp/__init__.py
@@ -45,7 +45,7 @@ paths:
 | [src/srdp/lineage](../../src/srdp/lineage) | Zet Dagster-runs en kolomafleidingen om in OpenLineage voor Marquez. |
 | [src/srdp/openmetadata](../../src/srdp/openmetadata) | Vult en controleert de optionele OpenMetadata-catalogus. |
 | [src/srdp/ods](../../src/srdp/ods) | Projecteert de actuele goudrijen naar de ODS in PostgreSQL en leest ze alleen-lezen terug. |
-| [src/srdp/duckdb_ui](../../src/srdp/duckdb_ui) | Maakt de ingebouwde UI van DuckDB bereikbaar voor andere containers via een reverse proxy. |
+| [src/srdp/duckdb_ui](../../src/srdp/duckdb_ui) | Start de ingebouwde UI van DuckDB op het lake en maakt die via een reverse proxy bereikbaar voor andere containers. |
 | [src/srdp/resources](../../src/srdp/resources) | Bevat de gedeelde Kubernetes-resourceprofielen voor Dagster-jobs. |
 | [src/srdp/__init__.py](../../src/srdp/__init__.py) | Markeert de Python-package van de platformbibliotheek. |
 | [src/srdp/layers.py](../../src/srdp/layers.py) | Legt de namen van de lagen vast en de rijselecties die de lagen delen. |
@@ -153,6 +153,7 @@ Een code location kan van een tabel ook na die termijn een vast aantal nieuwste 
 ## Invarianten
 
 - De apps marimo, Streamlit, de API en de DuckDB UI koppelen de DuckLake-catalogus in Compose alleen-lezen: `tests/deploy/test_compose.py:test_apps_attach_the_catalog_read_only`.
+- SQL in de DuckDB UI bereikt alleen het lake, en geen andere bestanden of adressen: `tests/duckdb_ui/test_server.py:test_console_stays_in_the_lake`.
 - De ODS-lezer opent een alleen-lezen sessie, en PostgreSQL weigert daarin een schrijfactie: `tests/ods/test_reader.py:test_reader_session_is_read_only`.
 - Een rij die niet meer in de aangeleverde goudrijen staat, verdwijnt uit de ODS: `tests/ods/test_tables.py:test_project_deletes_stale_rows`.
 - Platformcode importeert geen project: `tests/test_boundaries.py:test_platform_imports_no_project`.
