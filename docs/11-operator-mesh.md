@@ -489,7 +489,7 @@ Do not apply a plan of the whole root to close the access.
 That plan also shows an update of `ovh_okms_secret.gateway_entry`, because the root reads the nodes after the change of the cluster.
 The apply would then read the nodes over the API that it just closed.
 
-These steps closed the access in dev on 2026-12-25.
+These steps closed the access in dev on 2026-12-25, and again on 2026-12-27 after the rebuild of dev.
 Each later `just padd-plan <env>` and `just padd-apply <env>` needs the mesh.
 An apply over the mesh was not tested.
 
