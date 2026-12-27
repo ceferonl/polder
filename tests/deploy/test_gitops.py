@@ -552,7 +552,7 @@ def test_hub_on_dev_has_only_public_apps(tmp_path: Path, monkeypatch: pytest.Mon
     domain = f"dev.{DOMAIN_ROOT}"
 
     assert environment["HUB_DOMAIN"] == domain
-    assert active == {"dagster", "marimo", "streamlit", "api", "duckdb", "marquez", "zitadel", "portal", "grafana"}
+    assert active == {"dagster", "marimo", "streamlit", "api", "marquez", "zitadel", "portal", "grafana"}
     assert unrouted_links(manifests_, active, domain) == set()
 
 
