@@ -92,11 +92,11 @@ De uitwerking van deze drie onderwerpen staat in [de vergelijking met een gedeel
 
 ## 6. Er komt een nieuwe manier om het lake te lezen of te beheren
 
-Elk onderwerp heeft een eigen moment, en de twee spikes zijn kandidaten uit #446.
+Elk onderwerp heeft een eigen moment, en Quack on Demand en het beheerde Lakehouse zijn kandidaten uit #446.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
-| Spike met [Quack on Demand](https://github.com/starlake-ai/qod), zodra SQL-clients of BI-tools direct op DuckLake moeten lezen | Rechten per tabel, rij en kolom boven DuckLake, zonder eigen bouw | Nog geen issue |
+| [Quack on Demand](https://github.com/starlake-ai/qod), zodra SQL-clients direct op het lake moeten lezen en de catalogus tijdelijke toegang tot de opslag uitgeeft | Rechten per tabel, rij en kolom boven het lake, zonder eigen bouw | De reden dat het nu afvalt staat in #630 |
 | Spike met het [beheerde Lakehouse van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-getting-started) op Iceberg, zodra het uit de alpha is | Duidelijkheid of een beheerde dienst past bij de keuze voor Iceberg uit #382. DuckDB kan op Iceberg geen `CREATE OR REPLACE`, dus neem dat mee in de test | Nog geen issue |
 | Cube als semantische laag, zodra een tweede afnemer dezelfde definities nodig heeft | Elke BI-tool gebruikt dezelfde definitie. Cube leest de ODS voor de actuele stand, en Trino op Iceberg als ook historie nodig is | [de spikes met een semantische laag](semantische-laag.md) |
 
@@ -106,8 +106,6 @@ Elk onderwerp heeft een eigen moment, en de redenen staan in [het advies van spi
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
-| Onderhoud op Iceberg met Floe of Trino, zodra Iceberg de standaard wordt of een omgeving erop blijft draaien | De opslag groeit niet blijvend door met elke vervanging | Nog geen issue |
-| dbt op Iceberg met de plugin `duckdb_iceberg`, zodra een project dbt wil draaien met `LAKE_FORMAT=iceberg` | Een team dat SQL kent, kan dbt ook op Iceberg gebruiken | Nog geen issue |
 | Projectcode uitrollen als vaste revisie, zodra een team dat wil zonder een release van het hele platform | Een wijziging in projectcode staat sneller op een omgeving | Nog geen issue |
 | Geheugen per run naast de limiet tonen, zodra runs op Kubernetes tegen hun limiet lopen en Prometheus het verbruik per pod bewaart | Een limiet volgt uit gemeten verbruik | Nog geen issue |
 
