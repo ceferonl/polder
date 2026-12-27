@@ -6,9 +6,10 @@ from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
 import polars as pl
+from overview import Lane, Moment, Overview, Part
 from platform_plan import PlatformScene
 from pydantic import BaseModel, TypeAdapter, ValidationError
-from recording_plan import CREATE_OPS, GATEWAY_EMPLOYEE_CODE, UPDATE_OP, RecordingCheckError, local_page
+from recording_plan import CREATE_OPS, GATEWAY_EMPLOYEE_CODE, UPDATE_OP, RecordingCheckError
 
 from seed.source import MUTATION_FTE_AFTER, MUTATION_FTE_BEFORE
 from srdp.cdc import OP_COLUMN
@@ -27,6 +28,22 @@ REPLAY_COMMAND = 'just uc3-replay | grep -E "$RUN_ID|exit code"'
 FILES_COMMAND = 'just uc3-files | grep "$RUN_ID"'
 DELIVERY_COMMAND = 'just uc3-files "hr-medewerkers-$RUN_ID.csv" | grep -E "employee_number|100042" | cut -d, -f2,6,7'  # columns of the CSV
 
+FULL_OVERVIEW = Overview(
+    lanes=(
+        Lane(
+            parts=(
+                Part(key="source", title="Bron", detail="HR-database"),
+                Part(key="log", title="Logboek", detail="elke wijziging"),
+                Part(key="bronze", title="Brons", detail="ruwe gegevens"),
+                Part(key="silver", title="Zilver", detail="opgeschoond"),
+                Part(key="gold", title="Goud", detail="klaar voor gebruik"),
+                Part(key="api", title="API", detail="voor programma's"),
+                Part(key="file", title="Bestand", detail="voor de ontvanger"),
+            )
+        ),
+    )
+)
+
 FULL_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
         key="title",
@@ -36,6 +53,27 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="overview",
+        texts=(
+            "Een wijziging gaat van de bron, via drie lagen, naar de API.",
+            "Een ander systeem krijgt haar daarna ook als bestand.",
+        ),
+        moment=Moment(heading="Zo loopt een wijziging"),
+    ),
+    PlatformScene(
+        key="lineage",
+        texts=(
+            "Het programma Marquez tekent die weg zelf, van links naar rechts.",
+            "Elk deel begint met dit beeld. In oranje staat waar de video dan is.",
+        ),
+        moment=Moment(heading="Dezelfde weg in Marquez"),
+    ),
+    PlatformScene(
+        key="part-start",
+        texts=("De video begint in goud, de laag die klaar is voor gebruik.",),
+        moment=Moment(heading="Deel 1: de beginstand", active=frozenset({"gold"})),
+    ),
+    PlatformScene(
         key="DP-1",
         texts=(
             "Dit is het contract van medewerker 100042 in het platform.",
@@ -43,17 +81,31 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-source",
+        texts=("Nu verandert er iets in de bron, helemaal links.",),
+        moment=Moment(heading="Deel 2: de wijziging in de bron", active=frozenset({"source", "log"})),
+    ),
+    PlatformScene(
         key="DP-2",
-        texts=(
-            "In de bron wordt de fte van dit contract 1,0. Dat is een volledige baan.",
-            "Hierna volgt de video wat het platform met die wijziging doet.",
-        ),
+        texts=("In de bron wordt de fte van dit contract 1,0. Dat is een volledige baan.",),
+    ),
+    PlatformScene(
+        key="part-layers",
+        texts=("Het platform verwerkt de wijziging in drie lagen.",),
+        moment=Moment(heading="Deel 3: verwerken in drie lagen", active=frozenset({"bronze", "silver", "gold"})),
     ),
     PlatformScene(
         key="DP-3",
         texts=(
             "Het programma Dagster haalt de wijziging op en verwerkt haar in stappen.",
             "De verwerking lukte in {seconds} seconden. Het wachten is uit de video geknipt.",
+        ),
+    ),
+    PlatformScene(
+        key="SB-1",
+        texts=(
+            "Het platform krijgt elke wijziging uit het logboek van de database.",
+            "De bovenste regel is de wijziging. De letter u staat voor update.",
         ),
     ),
     PlatformScene(
@@ -65,6 +117,11 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-api",
+        texts=("De wijziging is verwerkt. Andere programma's kunnen haar nu opvragen.",),
+        moment=Moment(heading="Deel 4: opvragen via de API", active=frozenset({"api"})),
+    ),
+    PlatformScene(
         key="GW-3",
         texts=(
             "Een ander programma vraagt via de API welke medewerkers zijn veranderd.",
@@ -72,33 +129,42 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
-        key="SB-1",
+        key="part-failure",
         texts=(
-            "Het platform krijgt elke wijziging uit het logboek van de database.",
-            "De bovenste regel is de wijziging. De letter u staat voor update.",
+            "Nu volgt een storing die met opzet is gemaakt.",
+            "De ontvanger van het bestand staat uit. Wat doet het platform dan?",
+        ),
+        moment=Moment(
+            heading="Deel 5: afleveren, met een storing",
+            active=frozenset({"file"}),
+            fault="file",
+            warning="Let op: hierna volgt een storing. De ontvanger staat met opzet uit.",
         ),
     ),
     PlatformScene(
         key="SB-3",
         texts=(
-            "Het platform levert ook een bestand af, maar de ontvanger staat met opzet uit.",
-            "Na vijf pogingen staat het bericht apart. Het wachten is uit de video geknipt.",
+            "Het platform probeert het vijf keer. Daarna zet het de levering apart.",
+            "Zo raakt er niets kwijt. Het wachten is uit de video geknipt.",
         ),
+    ),
+    PlatformScene(
+        key="part-recovery",
+        texts=("De storing is voorbij: de ontvanger staat weer aan.",),
+        moment=Moment(heading="Deel 6: herstellen", active=frozenset({"file"})),
     ),
     PlatformScene(
         key="SB-4",
         texts=(
-            "De ontvanger staat weer aan. Het bericht is opnieuw verwerkt, en dat is gelukt.",
+            "De aparte levering is opnieuw verwerkt, en dat is gelukt.",
             "Het bestand staat nu bij de ontvanger. Het tweede bestand meldt dat het klaar is.",
             "In het bestand heeft medewerker 100042 de nieuwe fte van 1,0.",
         ),
     ),
     PlatformScene(
-        key="ML-1",
-        texts=(
-            "Het programma Marquez tekent de weg van de gegevens, van links naar rechts.",
-            "Dit is het einde van die weg, met rechts de map van het bestand.",
-        ),
+        key="part-monitoring",
+        texts=("Een beheerder ziet de storing terug in het programma Grafana.",),
+        moment=Moment(heading="Deel 7: de storing terugzien", active=frozenset({"file"})),
     ),
     PlatformScene(
         key="ML-2",
@@ -110,6 +176,10 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
         key="closing",
         texts=("De wijziging kwam in de API en in het bestand, ook na een mislukte levering.",),
+        moment=Moment(
+            heading="Eén wijziging, van bron tot bestand",
+            active=frozenset(part.key for lane in FULL_OVERVIEW.lanes for part in lane.parts),
+        ),
     ),
 )
 
@@ -146,11 +216,6 @@ def with_seconds(scene: PlatformScene, seconds: float) -> PlatformScene:
         The scene with the filled texts.
     """
     return scene.model_copy(update={"texts": tuple(text.format(seconds=int(seconds)) for text in scene.texts)})
-
-
-def full_closing_page() -> str:
-    """Build the closing page."""
-    return local_page("<h1>Eén wijziging, van bron tot bestand</h1>")
 
 
 def delivery_file(run_id: str) -> str:

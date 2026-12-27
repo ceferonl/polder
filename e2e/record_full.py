@@ -1,11 +1,12 @@
 """Film the whole HR chain on the Compose stack, with a failed delivery and its recovery."""
 
+import json
 import logging
 import os
 import shutil
 import sys
 import time
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +20,7 @@ from full_plan import (
     DEAD_LETTER_COMMAND,
     DELIVERY_COMMAND,
     FILES_COMMAND,
+    FULL_OVERVIEW,
     FULL_SCENES,
     PANELS,
     REPLAY_COMMAND,
@@ -32,10 +34,11 @@ from full_plan import (
     delivery_file,
     delivery_lines,
     file_lines,
-    full_closing_page,
     replay_lines,
     with_seconds,
 )
+from marquez_picture import marquez_picture
+from overview import Overview, Picture, overview_page
 from platform_plan import PlatformScene
 from playwright.sync_api import Browser, BrowserContext, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
@@ -104,6 +107,7 @@ from recording_plan import (
 from secret_guard import SecretGuard, check_debug_env, load_known_secrets
 
 from oeapi import ENV_FILE_PATH, DemoSettings, demo_http_client, fetch_token, load_accounts
+from seed.source import MUTATION_FTE_AFTER, MUTATION_FTE_BEFORE
 from srdp.orchestration.chain import CHAIN_JOB_NAME
 from stack import (
     Chain,
@@ -142,10 +146,19 @@ query RunTimes($runId: ID!) {
 RUN_STARTED = f"text={CHAIN_JOB_NAME} >> visible=true"
 RUN_SUCCEEDED = f'text="{RUN_SUCCESS_TEXT}" >> visible=true'
 LINEAGE_PATH = "/lineage/dataset/ducklake/ducklake.gold.hr_employee?depth=3"
-DELIVERY_LINEAGE_PATH = "/lineage/job/srdp/uc3%2Fhr_csv_delivery?depth=1&isCompact=true"
 UPLOAD_FOLDER = 'text="/upload/hr" >> visible=true'
 PANEL_PATH = "/grafana/d/api-gateway?viewPanel=panel-{number}&from=now-15m&to=now&kiosk"
 PANEL_GRAPH = '[data-testid="data-testid Panel header {title}"] canvas'
+RESULT_GRID = "[role=grid]:not([data-stale])"
+OLD_FTE, NEW_FTE = float(MUTATION_FTE_BEFORE), float(MUTATION_FTE_AFTER)
+# The values that get a ring in the result of each query.
+FTE_RINGS: Mapping[str, tuple[float, ...]] = {
+    "Q1": (OLD_FTE,),
+    "Q2": (OLD_FTE, NEW_FTE),
+    "Q3": (OLD_FTE, NEW_FTE),
+    "Q4": (NEW_FTE,),
+    "Q7": (NEW_FTE,),
+}
 
 
 class ChainRun(NamedTuple):
@@ -185,6 +198,14 @@ class Platform(NamedTuple):
     just: Runner
     gateway: Gateway
     domain: str
+
+
+class Terminal(NamedTuple):
+    """A command with its output, and the text in the output that gets a ring. Empty means no ring."""
+
+    command: str
+    output: str
+    ring: str = ""
 
 
 class RetakeScreen(FilmScreen):
@@ -328,12 +349,39 @@ def panel_answer(docker: Runner, panel: Panel, since: int) -> str:
 class FullFilm:
     """Films each scene of `FULL_SCENES` and checks what it shows. All work on the stack happens off camera."""
 
-    def __init__(self, cameras: Cameras, platform: Platform, meta: RecordingMeta) -> None:
-        """Store the cameras, the ways into the stack and the origin for the title page."""
+    def __init__(self, cameras: Cameras, platform: Platform, meta: RecordingMeta, guard: SecretGuard) -> None:
+        """Store the cameras, the ways into the stack, the origin for the title page and the guard for the picture."""
         self._cameras = cameras
         self._platform = platform
         self._meta = meta
+        self._guard = guard
         self._screens = Screens(platform.domain)
+
+    def picture(self) -> Picture:
+        """Take the picture of the lineage in Marquez, without filming."""
+        main = self._cameras.main
+        with masked_playwright(main, "picture"):
+            show(main.page, f"{self._screens.host('marquez')}{LINEAGE_PATH}", UPLOAD_FOLDER)
+            return marquez_picture(main.page, self._guard)
+
+    def diagram(self, key: str, overview: Overview) -> list[FilmSegment]:
+        """Film the diagram at the moment of a scene.
+
+        Args:
+            key: Key of a scene with a moment.
+            overview: The diagram, with or without the picture of Marquez.
+
+        Returns:
+            The segments of the scene.
+
+        Raises:
+            ValueError: The scene has no moment.
+        """
+        moment = SCENES[key].moment
+        if moment is None:
+            msg = f"scene {key} has no moment"
+            raise ValueError(msg)
+        return self._local(key, overview_page(overview, moment))
 
     def title(self) -> list[FilmSegment]:
         """Film the title page."""
@@ -348,7 +396,9 @@ class FullFilm:
         """Change the source and film the output of the command."""
         stack = self._platform.stack
         output = seed_published(stack.runner, stack.clock, "mutate-fte")
-        return self._terminals("DP-2", [(MUTATION_COMMAND, output)], check_seed_output(output))
+        return self._terminals(
+            "DP-2", [Terminal(MUTATION_COMMAND, output, f"fte {MUTATION_FTE_AFTER}")], check_seed_output(output)
+        )
 
     def chain_run(self) -> tuple[ChainRun, list[FilmSegment]]:
         """Run the chain, and film the run after its start and after its end.
@@ -387,8 +437,10 @@ class FullFilm:
     def gateway(self) -> list[FilmSegment]:
         """Ask the gateway for the changed employees and film the answer."""
         items = gateway_items(self._platform.gateway)
-        output = jq_output(employee_summary(items))
-        return self._terminals("GW-3", [(GATEWAY_COMMAND, output)], check_gateway(items))
+        check = check_gateway(items)
+        [employee] = employee_summary(items)
+        ring = f'"fte": {json.dumps(employee["fte"])}'
+        return self._terminals("GW-3", [Terminal(GATEWAY_COMMAND, jq_output([employee]), ring)], check)
 
     def cdc(self) -> list[FilmSegment]:
         """Film the newest change events of the contract."""
@@ -415,21 +467,11 @@ class FullFilm:
         delivery = just(["uc3-files", delivery_file(run.run_id)], None).decode()
         check = check_delivery(delivery, run.run_id)
         outputs = [
-            (REPLAY_COMMAND, replayed),
-            (FILES_COMMAND, files),
-            (DELIVERY_COMMAND, delivery_lines(delivery)),
+            Terminal(REPLAY_COMMAND, replayed),
+            Terminal(FILES_COMMAND, files),
+            Terminal(DELIVERY_COMMAND, delivery_lines(delivery), f",{MUTATION_FTE_AFTER}"),
         ]
         return self._terminals("SB-4", outputs, check)
-
-    def lineage(self) -> list[FilmSegment]:
-        """Film the lineage of the employees, and then its last part up to the folder of the file."""
-        page = self._cameras.main.page
-        marquez = self._screens.host("marquez")
-        shots: list[Shot] = [
-            lambda: show(page, f"{marquez}{LINEAGE_PATH}", UPLOAD_FOLDER),
-            lambda: show(page, f"{marquez}{DELIVERY_LINEAGE_PATH}", UPLOAD_FOLDER),
-        ]
-        return self._shoot(self._cameras.main, SCENES["ML-1"], shots, "ML-1: Marquez shows the way to /upload/hr")
 
     def monitoring(self, run: ChainRun) -> list[FilmSegment]:
         """Film the panels with the failed delivery of the run."""
@@ -438,16 +480,14 @@ class FullFilm:
         shots = [self._panel(panel) for panel in PANELS]
         return self._shoot(self._cameras.main, SCENES["ML-2"], shots, f"ML-2: {', '.join(checks)}")
 
-    def closing(self) -> list[FilmSegment]:
-        """Film the closing page."""
-        return self._local("closing", full_closing_page())
-
     def _frame(self, query: str) -> pl.DataFrame:
         return read_frame(self._platform.stack.runner, QUERIES[query], [])
 
     def _query(self, query: str) -> Shot:
         def run() -> None:
             self._cameras.notebook.run(query, query)
+            for value in FTE_RINGS[query]:
+                self._cameras.duckdb.camera.ring_number(RESULT_GRID, value)
 
         return run
 
@@ -459,14 +499,14 @@ class FullFilm:
         main = self._cameras.main
         return self._shoot(main, SCENES[key], [lambda: show_local(main.page, document)], f"{key}: local page")
 
-    def _terminals(self, key: str, outputs: Sequence[tuple[str, str]], check: str) -> list[FilmSegment]:
+    def _terminals(self, key: str, outputs: Sequence[Terminal], check: str) -> list[FilmSegment]:
         """Film one terminal page per command and output."""
         main = self._cameras.main
 
-        def terminal(command: str, output: str) -> Shot:
-            return lambda: main.camera.show_terminal(command, output)
+        def shot(terminal: Terminal) -> Shot:
+            return lambda: main.camera.show_terminal(*terminal)
 
-        return self._shoot(main, SCENES[key], [terminal(*shown) for shown in outputs], check)
+        return self._shoot(main, SCENES[key], [shot(terminal) for terminal in outputs], check)
 
     @staticmethod
     def _shoot(stage: Stage, scene: PlatformScene, shots: Sequence[Shot], check: str) -> list[FilmSegment]:
@@ -477,7 +517,7 @@ class FullFilm:
 
 
 def film_scenes(film: FullFilm, just: Runner, clock: Clock) -> list[FilmSegment]:
-    """Film every scene in video order, with the receiver off until the recovery.
+    """Take the picture of Marquez, and film every scene in video order with the receiver off until the recovery.
 
     Args:
         film: Films one scene per method.
@@ -487,12 +527,37 @@ def film_scenes(film: FullFilm, just: Runner, clock: Clock) -> list[FilmSegment]
     Returns:
         The segments in video order.
     """
+    traced = FULL_OVERVIEW.model_copy(update={"picture": film.picture()})
     with receiver_stopped(just):
-        segments = [*film.title(), *film.start_position(), *film.mutation()]
+        segments = [
+            *film.title(),
+            *film.diagram("overview", FULL_OVERVIEW),
+            *film.diagram("lineage", traced),
+            *film.diagram("part-start", traced),
+            *film.start_position(),
+            *film.diagram("part-source", traced),
+            *film.mutation(),
+            *film.diagram("part-layers", traced),
+        ]
         run, run_segments = film.chain_run()
-        segments += [*run_segments, *film.layers(), *film.gateway(), *film.cdc(), *film.dead_letter(run)]
+        segments += [
+            *run_segments,
+            *film.cdc(),
+            *film.layers(),
+            *film.diagram("part-api", traced),
+            *film.gateway(),
+            *film.diagram("part-failure", traced),
+            *film.dead_letter(run),
+        ]
         clock.sleep(SCRAPE_SECONDS)
-    return [*segments, *film.recovery(run), *film.lineage(), *film.monitoring(run), *film.closing()]
+    return [
+        *segments,
+        *film.diagram("part-recovery", traced),
+        *film.recovery(run),
+        *film.diagram("part-monitoring", FULL_OVERVIEW),
+        *film.monitoring(run),
+        *film.diagram("closing", FULL_OVERVIEW),
+    ]
 
 
 @contextmanager
@@ -567,7 +632,7 @@ def film_chain(session: Session, domain: str, output_dir: Path, meta: RecordingM
         t0 = prepare_delivery(just, stack)
         gateway = Gateway(session.http, Screens(domain).gateway(), session.token, t0)
         cameras = open_cameras(session, domain, scenes_dir)
-        film = FullFilm(cameras, Platform(stack, just, gateway, domain), meta)
+        film = FullFilm(cameras, Platform(stack, just, gateway, domain), meta, session.guard)
         segments = film_scenes(film, just, clock)
     guard = session.guard.with_values(cookie_values(session.context))
     film_meta = FilmMeta(**meta.model_dump(), name=VIDEO_STEM, limit_seconds=FILM_LIMIT_SECONDS, label=label)

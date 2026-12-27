@@ -10,13 +10,16 @@ import pytest
 import record_full
 from film import FilmSegment
 from film_screen import FilmScreen, ScanGapError
-from full_plan import FULL_SCENES, PANELS
+from full_plan import FULL_OVERVIEW, FULL_SCENES, PANELS
+from overview import Box, Picture
 from playwright.sync_api import Browser, BrowserContext, Page
 from pydantic import SecretStr
+from record import DuckDbScreen, Gateway
 from record_full import (
     Cameras,
     ChainRun,
     FullFilm,
+    Platform,
     RetakeScreen,
     Session,
     film_chain,
@@ -28,7 +31,8 @@ from record_full import (
     retry_check,
     run_seconds,
 )
-from recording_plan import RecordingCheckError, RecordingMeta
+from record_platform import Stage
+from recording_plan import RecordingCheckError, RecordingMeta, terminal_page
 from secret_guard import SecretGuard, SecretLeakError
 
 from stack import ACTIVE_RUNS, LOCATION_RUNS, RESET_SCHEDULE, SCHEDULE_ID, STOP_SCHEDULE, StackError
@@ -39,6 +43,15 @@ STOP = "uc3 stop uc3-sftp-receiver"
 START = "uc3 start uc3-sftp-receiver"
 START_CAMEL = "uc3 start uc3-camel"
 SEGMENT = FilmSegment(path=Path("x.webm"), seconds=1, texts=("Tekst.",), check="gezien")
+META = RecordingMeta(environment="test", commit="abc1234", recorded_on=date(2027, 1, 14))
+PICTURE = Picture(png=b"png", boxes={"gold": (Box(x=1, y=1, width=2, height=2),)})
+CHANGED_EMPLOYEE = {
+    "primaryCode": {"code": "100042"},
+    "displayName": "Test Twee",
+    "ext": {"x-ceda-hr": {"fte": 1.0}},
+}
+DELIVERY = "employee_number,display_name,fte\n100042,Test Twee,1.0\n"
+REPLAYED = f"wrote {FILE} with 1 rows\nreported {FILE}\nuc3-replay: the replay ended with exit code 0.\n"
 
 
 class FakeClock:
@@ -219,29 +232,142 @@ def _logging_film(log: list[str]) -> FullFilm:
     def scene(key: str, result: object) -> object:
         return lambda *_args: log.append(key) or result
 
+    film.picture.side_effect = scene("picture", PICTURE)
+    film.diagram.side_effect = lambda key, _overview: log.append(key) or [SEGMENT]
     film.title.side_effect = scene("title", [SEGMENT])
     film.start_position.side_effect = scene("DP-1", [SEGMENT])
     film.mutation.side_effect = scene("DP-2", [SEGMENT])
     film.chain_run.side_effect = scene("DP-3", (run, [SEGMENT]))
+    film.cdc.side_effect = scene("SB-1", [SEGMENT])
     film.layers.side_effect = scene("DP-4", [SEGMENT])
     film.gateway.side_effect = scene("GW-3", [SEGMENT])
-    film.cdc.side_effect = scene("SB-1", [SEGMENT])
     film.dead_letter.side_effect = scene("SB-3", [SEGMENT])
     film.recovery.side_effect = scene("SB-4", [SEGMENT])
-    film.lineage.side_effect = scene("ML-1", [SEGMENT])
     film.monitoring.side_effect = scene("ML-2", [SEGMENT])
-    film.closing.side_effect = scene("closing", [SEGMENT])
     return film
 
 
 def test_scenes_are_filmed_in_order(log: list[str]) -> None:
-    """The receiver is off from DP-1 to SB-3, and Prometheus gets two minutes before the recovery."""
+    """The receiver is off until SB-3 is filmed, and Prometheus gets two minutes before the recovery."""
     segments = film_scenes(_logging_film(log), FakeJust(log), FakeClock(log))
 
     keys = [scene.key for scene in FULL_SCENES]
-    recovery = keys.index("SB-4")
-    assert log == [STOP, *keys[:recovery], "sleep 120", START, *keys[recovery:]]
+    recovery = keys.index("part-recovery")
+    assert log == ["picture", STOP, *keys[:recovery], "sleep 120", START, *keys[recovery:]]
     assert len(segments) == len(keys)
+
+
+def test_picture_is_made_first(log: list[str]) -> None:
+    """The picture of Marquez is taken once, while the receiver still runs."""
+    film_scenes(_logging_film(log), FakeJust(log), FakeClock(log))
+
+    assert log.index("picture") < log.index(STOP) < log.index("title")
+    assert log.count("picture") == 1
+
+
+def test_picture_is_in_the_parts(log: list[str]) -> None:
+    """The diagram has the picture of Marquez, except at the start, in the monitoring part and at the end."""
+    film = _logging_film(log)
+
+    film_scenes(film, FakeJust(log), FakeClock(log))
+
+    shown = dict(call.args for call in film.diagram.call_args_list)
+    plain = {key for key, overview in shown.items() if overview.picture is None}
+    assert plain == {"overview", "part-monitoring", "closing"}
+    assert all(overview.picture == PICTURE for key, overview in shown.items() if key not in plain)
+
+
+def _film(log: list[str], just: FakeJust | None = None) -> FullFilm:
+    """Make a film whose cameras write the queries and the rings to the log."""
+    camera = create_autospec(FilmScreen, instance=True)
+    camera.film.return_value = SEGMENT
+    camera.ring_number.side_effect = lambda scope, value: log.append(f"ring {value} in {scope}")
+
+    def show_terminal(command: str, output: str, ring: str = "") -> None:
+        terminal_page(command, output, ring)
+        log.append(f"terminal {ring}")
+
+    camera.show_terminal.side_effect = show_terminal
+    notebook = create_autospec(DuckDbScreen, instance=True)
+    notebook.run.side_effect = lambda query, _place: log.append(query)
+    page = create_autospec(Page, instance=True)
+    page.set_content.side_effect = lambda document, **_: log.append(document)
+    stage = Stage(page, camera)
+    stack = record_full.Stack(FakeJust([]), create_autospec(record_full.Chain), set(), FakeClock([]))
+    platform = Platform(stack, just or FakeJust([]), create_autospec(Gateway, instance=True), "example.test")
+    return FullFilm(Cameras(stage, stage, notebook), platform, META, SecretGuard({}))
+
+
+@pytest.mark.parametrize(
+    ("scene", "expected"),
+    [
+        ("start_position", [("Q1", 0.6)]),
+        ("layers", [("Q2", 0.6, 1.0), ("Q3", 0.6, 1.0), ("Q4", 1.0)]),
+        ("cdc", [("Q7", 1.0)]),
+    ],
+    ids=["start", "layers", "cdc"],
+)
+def test_fte_values_get_a_ring(
+    monkeypatch: pytest.MonkeyPatch, log: list[str], scene: str, expected: list[tuple[str, float]]
+) -> None:
+    """Each query is run first, and then its fte values get a ring in the newest grid."""
+    monkeypatch.setattr(record_full, "read_frame", lambda *_: None)
+    for check in ("check_start", "check_layers", "check_cdc"):
+        monkeypatch.setattr(record_full, check, lambda *_: "gezien")
+
+    getattr(_film(log), scene)()
+
+    grid = "[role=grid]:not([data-stale])"
+    assert log == [
+        line for query, *values in expected for line in (query, *(f"ring {value} in {grid}" for value in values))
+    ]
+
+
+def test_mutation_rings_the_new_fte(monkeypatch: pytest.MonkeyPatch, log: list[str]) -> None:
+    output = "INFO seed.source: Set fte 1.0 on contract 100042-1.\n"
+    monkeypatch.setattr(record_full, "seed_published", lambda *_: output)
+
+    _film(log).mutation()
+
+    assert log == ["terminal fte 1.0"]
+
+
+@pytest.mark.parametrize(("fte", "ring"), [(1.0, '"fte": 1.0'), (1, '"fte": 1')], ids=["decimal", "whole"])
+def test_gateway_rings_the_new_fte(monkeypatch: pytest.MonkeyPatch, log: list[str], fte: float, ring: str) -> None:
+    """The ring follows the way the API writes the number."""
+    items = [{**CHANGED_EMPLOYEE, "ext": {"x-ceda-hr": {"fte": fte}}}]
+    monkeypatch.setattr(record_full, "gateway_items", lambda _gateway: items)
+
+    _film(log).gateway()
+
+    assert log == [f"terminal {ring}"]
+
+
+def test_recovery_rings_the_delivered_fte(log: list[str]) -> None:
+    """Only the third page, with the row of the file, has a ring."""
+    answers = {"uc3-replay": REPLAYED, "uc3-files": f"{FILE}\n{FILE}.done\n", f"uc3-files {FILE}": DELIVERY}
+    just = FakeJust([], {recipe: answer.encode() for recipe, answer in answers.items()})
+
+    _film(log, just).recovery(ChainRun(run_id=RUN_ID, launched_at=0))
+
+    assert log == ["terminal ", "terminal ", "terminal ,1.0"]
+
+
+def test_picture_opens_the_lineage(monkeypatch: pytest.MonkeyPatch, log: list[str]) -> None:
+    """The picture is taken after the lineage page is ready."""
+    monkeypatch.setattr(record_full, "show", lambda _page, url, _ready: log.append(url))
+    monkeypatch.setattr(record_full, "marquez_picture", lambda *_: log.append("marquez_picture") or PICTURE)
+
+    assert _film(log).picture() == PICTURE
+    assert log == [f"https://marquez.example.test{record_full.LINEAGE_PATH}", "marquez_picture"]
+
+
+def test_diagram_shows_the_moment(log: list[str]) -> None:
+    _film(log).diagram("part-failure", FULL_OVERVIEW)
+
+    [document] = log
+    assert "<h1>Deel 5: afleveren, met een storing</h1>" in document
+    assert 'class="warning"' in document
 
 
 def test_failed_scene_starts_the_receiver(log: list[str]) -> None:
@@ -352,10 +478,9 @@ def test_failed_scene_restores_the_schedule(monkeypatch: pytest.MonkeyPatch, tmp
         http=Mock(),
         token=SecretStr("token"),
     )
-    meta = RecordingMeta(environment="test", commit="abc1234", recorded_on=date(2027, 1, 14))
 
     with pytest.raises(SecretLeakError):
-        film_chain(session, "example.test", tmp_path, meta)
+        film_chain(session, "example.test", tmp_path, META)
 
     assert running_while_filming == [False]
     assert schedule.running

@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
 import yaml
+from overview import Moment
 from pydantic import AwareDatetime, BaseModel, ConfigDict, ValidationError
 from recording_plan import RecordingMeta, employee_summary, local_page, title_page
 
@@ -32,10 +33,11 @@ class PlatformCheckError(AssertionError):
 
 
 class PlatformScene(BaseModel, frozen=True):
-    """One scene of a video with its subtitle texts."""
+    """One scene of a video with its subtitle texts. A scene that shows the diagram of the video has a moment."""
 
     key: str
     texts: tuple[str, ...]
+    moment: Moment | None = None
 
 
 PLATFORM_SCENES: tuple[PlatformScene, ...] = (
