@@ -50,7 +50,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
         key="uc3",
         texts=(
             "In de HR-bron krijgt een medewerker een andere achternaam.",
-            "Daarna staat er een nieuw CSV-bestand bij de ontvanger.",
+            "Daarna staat er een nieuw CSV-bestand op het doelsysteem.",
         ),
     ),
     PlatformScene(
@@ -62,7 +62,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
     ),
     PlatformScene(
         key="closing",
-        texts=("De keten werkt van de HR-bron tot het bestand bij de ontvanger.",),
+        texts=("De keten werkt van de HR-bron tot het bestand op het doelsysteem.",),
     ),
 )
 
@@ -135,7 +135,7 @@ class _Deployments(BaseModel):
 
 def closing_page() -> str:
     """Build the closing page."""
-    return local_page("<h1>Van een wijziging in de bron tot een bestand bij de ontvanger</h1>")
+    return local_page("<h1>Van een wijziging in de bron tot een bestand op het doelsysteem</h1>")
 
 
 def git_revision(kustomization_json: str) -> str:

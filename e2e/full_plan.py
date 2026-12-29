@@ -38,7 +38,7 @@ FULL_OVERVIEW = Overview(
                 Part(key="silver", title="Zilver", detail="opgeschoond"),
                 Part(key="gold", title="Goud", detail="klaar voor gebruik"),
                 Part(key="api", title="API", detail="voor programma's"),
-                Part(key="file", title="Bestand", detail="voor de ontvanger"),
+                Part(key="file", title="Bestand", detail="voor het doelsysteem"),
             )
         ),
     )
@@ -132,13 +132,13 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
         key="part-failure",
         texts=(
             "Nu volgt een storing die met opzet is gemaakt.",
-            "De ontvanger van het bestand staat uit. Wat doet het platform dan?",
+            "Het doelsysteem van het bestand staat uit. Wat doet het platform dan?",
         ),
         moment=Moment(
             heading="Deel 5: afleveren, met een storing",
             active=frozenset({"file"}),
             fault="file",
-            warning="Let op: hierna volgt een storing. De ontvanger staat met opzet uit.",
+            warning="Let op: hierna volgt een storing. Het doelsysteem staat met opzet uit.",
         ),
     ),
     PlatformScene(
@@ -150,14 +150,14 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
     ),
     PlatformScene(
         key="part-recovery",
-        texts=("De storing is voorbij: de ontvanger staat weer aan.",),
+        texts=("De storing is voorbij: het doelsysteem staat weer aan.",),
         moment=Moment(heading="Deel 6: herstellen", active=frozenset({"file"})),
     ),
     PlatformScene(
         key="SB-4",
         texts=(
             "De aparte levering is opnieuw verwerkt, en dat is gelukt.",
-            "Het bestand staat nu bij de ontvanger. Het tweede bestand meldt dat het klaar is.",
+            "Het bestand staat nu op het doelsysteem. Het tweede bestand meldt dat het klaar is.",
             "In het bestand heeft medewerker 100042 de nieuwe fte van 1,0.",
         ),
     ),
@@ -169,7 +169,7 @@ FULL_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
         key="ML-2",
         texts=(
-            "Grafana houdt de leveringen bij. De groene piek is de mislukte levering.",
+            "Grafana houdt de leveringen bij. De rode piek is de mislukte levering.",
             "Deze grafiek telt de berichten die apart staan. De teller ging van 0 naar 1.",
         ),
     ),
