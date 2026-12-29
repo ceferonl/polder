@@ -74,6 +74,9 @@ De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay 
 `just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
 Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
 De modus is `quick`, `deep` of `resume <run>`, waarbij `resume` een afgekapte scan voortzet in plaats van opnieuw te beginnen.
+Bij `quick` en `deep` haalt het recept de concept-advisories van de repository op, en geeft het die aan Strix mee voor een hertest na het vrije zoeken.
+De tekst van de advisories komt alleen in het instructiebestand buiten de repository.
+Het recept stopt als het ophalen mislukt, zodat een run zonder hertest niet onopgemerkt blijft.
 
 De demo-host heeft één stack, die alle worktrees delen.
 Een aparte eigenaar-clone draait de stack, en een lease in een bestand bepaalt welke worktree haar mag wijzigen.

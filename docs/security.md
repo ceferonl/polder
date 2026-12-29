@@ -212,6 +212,10 @@ On that date only a white-box scan of a clone at that commit ran.
 The first live run followed on 2026-12-27.
 The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
+Since issue #707 a `quick` or `deep` run also gets the draft security advisories of the repository.
+Strix first tests freely and then tests each known finding again.
+The recipe reads the advisories with `gh`, so the account that starts the run must be able to read them.
+The text of the advisories goes to the model provider of the run.
 
 The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
 The `gpt-5.6` family passes the guardrail, so the test used `gpt-5.6-luna`.
