@@ -1,3 +1,7 @@
 # Seeded by `lighthouse init`; this file belongs to the repo and is never overwritten again. See secret-scan.md in the lighthouse documentation.
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "Made-up form key in tests/e2e/test_film_screen_browser.py, a counting row of hex digits."
+regexes = ['''^k0123456789abcdef0123456789abcdef$''']
