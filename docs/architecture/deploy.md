@@ -285,6 +285,8 @@ Een map zonder manifest is geen bruikbare back-up.
 
 ## Bekende valkuilen
 
+- Bij een upgrade van Zitadel op Kubernetes kan niemand inloggen tot de Job `srdp-zitadel-setup` klaar is.
+  Zitadel past daarbij zijn database aan, dus teruggaan vraagt een back-up van Postgres van vóór de upgrade.
 - `docker compose down -v` [verwijdert alle data](../07-troubleshooting.md#zitadel-project-and-apps-missing-after-a-restart-docker-compose).
 - Een fout wachtwoord van een databaserol herstel je met [een nieuwe uitrol](../07-troubleshooting.md#dagster-or-zitadel-fails-with-password-authentication-failed), en nooit door het volume te verwijderen.
 - Compose en kind gebruiken allebei [poort 80 en 443](../07-troubleshooting.md#kind-create-cluster-fails-with-port-is-already-allocated).

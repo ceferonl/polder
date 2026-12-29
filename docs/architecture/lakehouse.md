@@ -286,6 +286,7 @@ Deze aanpakken vielen af in #382.
 - OpenMetadata werkt de kolommen van een bestaande tabel niet bij uit een event.
   Draai daarom na een wijziging in kolommen de setup opnieuw, met `just openmetadata-setup` in Compose of `just padc-openmetadata-setup <env>` op pad C.
 - dbt werkt alleen op DuckLake, en de dbt-plugin stopt op Iceberg met een foutmelding.
+  De plugin meldt de gekoppelde catalogus bij `dbt-duckdb` als DuckLake, want anders vervangt dbt een model met `DROP ... CASCADE`, en dat weigert DuckLake.
 - Op Iceberg kan DuckDB geen nieuwe of gewijzigde geneste kolom toevoegen aan een bestaande tabel, dus zo'n asset faalt.
 - De parameter `writer` van `LakeCatalog.connect` beperkt geen toegang, want de inloggegevens bepalen wat een verbinding mag.
 - De IO-managers van de bronsassets en van `gold_ods` kunnen niets laden.
