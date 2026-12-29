@@ -23,6 +23,7 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Changed
 
+- marimo starts with `--allow-origins` and its public address on both targets, because marimo 0.26.1 refuses a WebSocket from another origin.
 - Apps behind the login receive no cookies, so an app cannot use cookies of its own. OpenMetadata keeps them, because it stores its session in a cookie.
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
 - The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.

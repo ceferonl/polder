@@ -19,6 +19,7 @@ Op 29 december 2026 is SRDP-PR 215 (commit `ce7e323c`) gericht overgenomen (#672
 Traefik bleef op 3.8.3, want SRDP-PR 215 gaat naar 3.7.23 en dat is ouder.
 `orjson` blijft in `uv.lock`, omdat `dlt` het nodig heeft.
 Dezelfde dag volgde SRDP-PR 216 (commit `6498aa53`) met elf Python-pakketten, en Starlette 1.11.2 uit SRDP-PR 217.
+marimo 0.26.1 weigert een websocket van een adres dat het niet kent, dus deze kopie geeft het publieke adres mee met `--allow-origins`.
 SRDP-PR 217 (commit `5c1bccb9`) volgde daarna, met de eigenaar van een tabel in `LakeCatalog`, zodat de regel ook op Iceberg geldt.
 Zelfregistratie stond bij nieuwe installaties hier al uit.
 Schrijf in een issue, PR, comment of commitbericht "SRDP-issue 204" of "SRDP-PR 208", zonder link.
