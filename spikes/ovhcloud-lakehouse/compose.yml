@@ -20,6 +20,81 @@ x-polaris-jdbc: &polaris-jdbc
   QUARKUS_DATASOURCE_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_PG_PASSWORD:?run just spike-lakehouse-local}
   POLARIS_REALM_CONTEXT_REALMS: POLARIS
 
+# The lake of the target, without a key.
+x-lake: &lake
+  LH_RESULTS: /var/lib/parity/${LAKEHOUSE_SPIKE_TARGET:-local}
+  LAKE_FORMAT: iceberg
+  ICEBERG_CATALOG_URL: ${LAKEHOUSE_SPIKE_CATALOG_URL:-}
+  ICEBERG_WAREHOUSE: ${LAKEHOUSE_SPIKE_WAREHOUSE:-}
+  ICEBERG_OAUTH2_TOKEN_URL: ${LAKEHOUSE_SPIKE_TOKEN_URL:-}
+  ICEBERG_OAUTH2_SCOPE: PRINCIPAL_ROLE:ALL
+  ICEBERG_S3_BUCKET: ${LAKEHOUSE_SPIKE_S3_BUCKET:-}
+  ICEBERG_S3_ENDPOINT: ${LAKEHOUSE_SPIKE_S3_ENDPOINT:-}
+  ICEBERG_S3_REGION: ${LAKEHOUSE_SPIKE_S3_REGION:-}
+  ICEBERG_S3_USE_SSL: ${LAKEHOUSE_SPIKE_S3_USE_SSL:-true}
+  ICEBERG_S3_URL_STYLE: path
+  LAKEHOUSE_SPIKE_REALM: ${LAKEHOUSE_SPIKE_REALM:-}
+
+# The accounts that write the lake. Only the code location and the runner get them.
+x-writer-keys: &writer-keys
+  LAKEHOUSE_SPIKE_WRITER_CLIENT_ID: ${LAKEHOUSE_SPIKE_WRITER_CLIENT_ID:-}
+  LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET:-}
+  LAKEHOUSE_SPIKE_WRITER_S3_KEY_ID: ${LAKEHOUSE_SPIKE_WRITER_S3_KEY_ID:-}
+  LAKEHOUSE_SPIKE_WRITER_S3_SECRET: ${LAKEHOUSE_SPIKE_WRITER_S3_SECRET:-}
+  LAKEHOUSE_SPIKE_ADMIN_CLIENT_ID: ${LAKEHOUSE_SPIKE_ADMIN_CLIENT_ID:-}
+  LAKEHOUSE_SPIKE_ADMIN_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_ADMIN_CLIENT_SECRET:-}
+  LAKEHOUSE_SPIKE_ADMIN_S3_KEY_ID: ${LAKEHOUSE_SPIKE_ADMIN_S3_KEY_ID:-}
+  LAKEHOUSE_SPIKE_ADMIN_S3_SECRET: ${LAKEHOUSE_SPIKE_ADMIN_S3_SECRET:-}
+
+# The account that reads the lake.
+x-reader-keys: &reader-keys
+  LAKEHOUSE_SPIKE_READER_CLIENT_ID: ${LAKEHOUSE_SPIKE_READER_CLIENT_ID:-}
+  LAKEHOUSE_SPIKE_READER_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_READER_CLIENT_SECRET:-}
+  LAKEHOUSE_SPIKE_READER_S3_KEY_ID: ${LAKEHOUSE_SPIKE_READER_S3_KEY_ID:-}
+  LAKEHOUSE_SPIKE_READER_S3_SECRET: ${LAKEHOUSE_SPIKE_READER_S3_SECRET:-}
+
+# The ODS of the stack.
+x-ods: &ods
+  ODS_PG_HOST: stack-db
+  ODS_PG_DB: ods
+  ODS_PG_USER: postgres
+  ODS_PG_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_STACK_PG_PASSWORD:?run just spike-lakehouse-local}
+
+# The storage of Dagster.
+x-dagster-db: &dagster-db
+  DAGSTER_PG_HOST: stack-db
+  DAGSTER_PG_DB: dagster
+  DAGSTER_PG_USER: postgres
+  DAGSTER_PG_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_STACK_PG_PASSWORD:?run just spike-lakehouse-local}
+
+# A reader of the stack: the code of the spike and the findings, which it only reads.
+x-reader: &reader
+  security_opt: ["no-new-privileges:true"]
+  profiles: ["stack"]
+  networks: [spike]
+  volumes:
+    - .:/spike:ro,z
+    - results:/var/lib/parity:ro
+  # Podman refuses the tmpfs options uid and gid, and mode 1777 lets the nonroot user of the images write.
+  tmpfs:
+    - /tmp:mode=1777
+    - /home/nonroot:mode=1777
+
+x-dagster: &dagster
+  security_opt: ["no-new-privileges:true"]
+  profiles: ["stack"]
+  image: srdp-ovhcloud-lakehouse/dagster:spike
+  environment:
+    <<: [*checksums, *dagster-db]
+    DAGSTER_HOME: /app/config/dagster
+  networks: [spike]
+  volumes:
+    - ./stack/workspace.yaml:/app/config/dagster/workspace.yaml:ro,z
+    - compute-logs:/app/compute_logs
+  tmpfs:
+    - /tmp:mode=1777
+    - /home/nonroot:mode=1777
+
 services:
   # The HR source, for both targets.
   source:
@@ -122,44 +197,160 @@ services:
     tmpfs:
       - /tmp:mode=1777
     environment:
-      <<: *checksums
+      <<: [*checksums, *lake, *writer-keys, *reader-keys, *ods]
       PYTHONPATH: /spike:/app:/app/projects/hr/src
-      LH_RESULTS: /var/lib/parity/${LAKEHOUSE_SPIKE_TARGET:-local}
       HR_SOURCE_DSN: postgresql://hr:${LAKEHOUSE_SPIKE_LOCAL_SOURCE_PASSWORD:?run just spike-lakehouse-local}@source:5432/hr
-      LAKE_FORMAT: iceberg
-      ICEBERG_CATALOG_URL: ${LAKEHOUSE_SPIKE_CATALOG_URL:-}
-      ICEBERG_WAREHOUSE: ${LAKEHOUSE_SPIKE_WAREHOUSE:-}
-      ICEBERG_OAUTH2_TOKEN_URL: ${LAKEHOUSE_SPIKE_TOKEN_URL:-}
-      ICEBERG_OAUTH2_SCOPE: PRINCIPAL_ROLE:ALL
-      ICEBERG_S3_BUCKET: ${LAKEHOUSE_SPIKE_S3_BUCKET:-}
-      ICEBERG_S3_ENDPOINT: ${LAKEHOUSE_SPIKE_S3_ENDPOINT:-}
-      ICEBERG_S3_REGION: ${LAKEHOUSE_SPIKE_S3_REGION:-}
-      ICEBERG_S3_USE_SSL: ${LAKEHOUSE_SPIKE_S3_USE_SSL:-true}
-      ICEBERG_S3_URL_STYLE: path
       LAKEHOUSE_SPIKE_TARGET: ${LAKEHOUSE_SPIKE_TARGET:-local}
-      LAKEHOUSE_SPIKE_REALM: ${LAKEHOUSE_SPIKE_REALM:-}
       LAKEHOUSE_SPIKE_SQL_URL: ${LAKEHOUSE_SPIKE_SQL_URL:-}
       LAKEHOUSE_SPIKE_SQL_CATALOG: ${LAKEHOUSE_SPIKE_SQL_CATALOG:-}
-      LAKEHOUSE_SPIKE_WRITER_CLIENT_ID: ${LAKEHOUSE_SPIKE_WRITER_CLIENT_ID:-}
-      LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET:-}
-      LAKEHOUSE_SPIKE_WRITER_S3_KEY_ID: ${LAKEHOUSE_SPIKE_WRITER_S3_KEY_ID:-}
-      LAKEHOUSE_SPIKE_WRITER_S3_SECRET: ${LAKEHOUSE_SPIKE_WRITER_S3_SECRET:-}
-      LAKEHOUSE_SPIKE_READER_CLIENT_ID: ${LAKEHOUSE_SPIKE_READER_CLIENT_ID:-}
-      LAKEHOUSE_SPIKE_READER_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_READER_CLIENT_SECRET:-}
-      LAKEHOUSE_SPIKE_READER_S3_KEY_ID: ${LAKEHOUSE_SPIKE_READER_S3_KEY_ID:-}
-      LAKEHOUSE_SPIKE_READER_S3_SECRET: ${LAKEHOUSE_SPIKE_READER_S3_SECRET:-}
-      LAKEHOUSE_SPIKE_ADMIN_CLIENT_ID: ${LAKEHOUSE_SPIKE_ADMIN_CLIENT_ID:-}
-      LAKEHOUSE_SPIKE_ADMIN_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_ADMIN_CLIENT_SECRET:-}
-      LAKEHOUSE_SPIKE_ADMIN_S3_KEY_ID: ${LAKEHOUSE_SPIKE_ADMIN_S3_KEY_ID:-}
-      LAKEHOUSE_SPIKE_ADMIN_S3_SECRET: ${LAKEHOUSE_SPIKE_ADMIN_S3_SECRET:-}
+      LAKEHOUSE_SPIKE_API_TOKEN: ${LAKEHOUSE_SPIKE_LOCAL_API_TOKEN:-}
       # Only lh_local.py reads these: the root account and the key of the local Polaris and store.
       LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID: ${LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID:-}
       LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET: ${LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET:-}
       LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID: ${LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID:-}
       LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY: ${LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY:-}
 
+  # The stack of `spike-lakehouse-stack`: Dagster on the lake and the readers of the platform.
+  stack-db:
+    <<: *hardened
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    profiles: ["stack"]
+    environment:
+      <<: *checksums
+      POSTGRES_PASSWORD: ${LAKEHOUSE_SPIKE_LOCAL_STACK_PG_PASSWORD:?run just spike-lakehouse-local}
+    volumes:
+      - ./stack/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,z
+    networks: [spike]
+    healthcheck:
+      # TCP, because the server of the first start listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ods"]
+      interval: 2s
+      retries: 30
+
+  # The hr code location. Its runs write the lake.
+  code-hr:
+    <<: *hardened
+    image: srdp-ovhcloud-lakehouse/hr:spike
+    build:
+      context: ../..
+      dockerfile: projects/hr/Dockerfile
+    profiles: ["stack"]
+    command: ["dagster", "code-server", "start", "-h", "0.0.0.0", "-p", "3031", "-m", "lh_definitions"]
+    environment:
+      <<: [*checksums, *lake, *writer-keys, *ods, *dagster-db]
+      PYTHONPATH: /spike:/app/projects/hr/src
+      HR_SOURCE_DSN: postgresql://hr:${LAKEHOUSE_SPIKE_LOCAL_SOURCE_PASSWORD:?run just spike-lakehouse-local}@source:5432/hr
+      DAGSTER_CURRENT_IMAGE: srdp-ovhcloud-lakehouse/hr:spike
+      DLT_DATA_DIR: /var/lib/dlt
+      # The stack has no Marquez, and lh_definitions drops the sensor that would call it.
+      MARQUEZ_URL: http://marquez.invalid:5000
+    networks: [spike]
+    volumes:
+      - .:/spike:ro,z
+      - results:/var/lib/parity:ro
+      - compute-logs:/app/compute_logs
+      - dlt-state:/var/lib/dlt
+    tmpfs:
+      - /tmp:mode=1777
+      - /home/nonroot:mode=1777
+    healthcheck:
+      test: ["CMD", "dagster", "api", "grpc-health-check", "-p", "3031"]
+      interval: 5s
+      timeout: 10s
+      start_period: 60s
+      retries: 10
+    depends_on:
+      stack-db:
+        condition: service_healthy
+      source:
+        condition: service_healthy
+
+  webserver:
+    <<: *dagster
+    build:
+      context: ../..
+      dockerfile: deploy/docker/dagster-webserver.Dockerfile
+    command: ["dagster-webserver", "-h", "0.0.0.0", "-p", "3000", "-w", "/app/config/dagster/workspace.yaml"]
+    ports:
+      - "127.0.0.1:23630:3000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/server_info')"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+    depends_on:
+      code-hr:
+        condition: service_healthy
+
+  daemon:
+    <<: *dagster
+    command: ["dagster-daemon", "run", "-w", "/app/config/dagster/workspace.yaml"]
+    depends_on:
+      code-hr:
+        condition: service_healthy
+
+  api:
+    <<: *reader
+    image: srdp-ovhcloud-lakehouse/api:spike
+    build:
+      context: ../..
+      dockerfile: projects/cbs-example/api/Dockerfile
+    entrypoint: ["python", "/spike/lh_start.py", "api"]
+    command: []
+    environment:
+      <<: [*checksums, *lake, *reader-keys]
+      PYTHONPATH: /spike
+      LAKEHOUSE_SPIKE_API_TOKEN: ${LAKEHOUSE_SPIKE_LOCAL_API_TOKEN:?run just spike-lakehouse-local}
+    ports:
+      - "127.0.0.1:23631:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  console:
+    <<: *reader
+    image: srdp-ovhcloud-lakehouse/console:spike
+    build:
+      context: ../..
+      dockerfile: services/duckdb-ui/Dockerfile
+    entrypoint: ["python", "/spike/lh_start.py", "console"]
+    environment:
+      <<: [*checksums, *lake, *reader-keys]
+      PYTHONPATH: /spike
+    ports:
+      - "127.0.0.1:23632:8080"
+    healthcheck:
+      # A request, because the proxy logs a warning for a connection that sends none.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/info')"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  dashboard:
+    <<: *reader
+    image: srdp-ovhcloud-lakehouse/dashboard:spike
+    build:
+      context: ../..
+      dockerfile: projects/hr/report/Dockerfile
+    entrypoint: ["python", "/spike/lh_start.py", "dashboard"]
+    command: []
+    environment:
+      <<: [*checksums, *lake, *reader-keys]
+      PYTHONPATH: /spike:/app
+    ports:
+      - "127.0.0.1:23633:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/_stcore/health')"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
 networks:
   spike:
 
 volumes:
   results:
+  compute-logs:
+  dlt-state:

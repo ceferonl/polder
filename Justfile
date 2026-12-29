@@ -3022,6 +3022,8 @@ _spike-lakehouse-secret:
 	add LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET "$(openssl rand -hex 24)"
 	add LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID spike
 	add LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_STACK_PG_PASSWORD "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_API_TOKEN "$(openssl rand -hex 24)"
 
 # Run docker compose for the lakehouse spike with the env files of a target (local or ovh).
 [positional-arguments]
@@ -3068,7 +3070,7 @@ spike-lakehouse-local step='all':
 	fi
 	secrets={{quote(spike_lakehouse_local_secrets)}}
 	{{_secrets_edit}}
-	compose() { just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run "$@"; }
+	compose() { just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack "$@"; }
 	step_start() {
 	  compose down -v --remove-orphans
 	  # A slow build exits 75 and keeps its cached layers, so run the step again.
@@ -3178,6 +3180,82 @@ spike-lakehouse-run target part:
 	    read -ra names <<< "$line"
 	    [ "${#names[@]}" -gt 0 ] || { echo "the runner named no schema" >&2; exit 1; }
 	    LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py schemas "${names[@]}"
+	    ;;
+	esac
+
+# Spike #631: run Dagster and the readers of the platform on the lakehouse of a target (local or ovh).
+# up builds and starts the stack, check holds it against the lake, down removes it. It needs the findings of the probes.
+# check exits 75 while it waits for the scheduled run, which starts every ten minutes; run it again.
+# The ports of the webserver, API, console and dashboard are 127.0.0.1:23630 to 23633.
+spike-lakehouse-stack target action:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	target={{quote(target)}}
+	action={{quote(action)}}
+	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
+	case "$action" in up|check|down) ;; *) echo "action must be up, check or down" >&2; exit 2 ;; esac
+	if [ "$target" = ovh ]; then
+	{{_spike_access_prelude}}
+	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	fi
+	log=""
+	finish() {
+	  local code=$?
+	  if [ -n "$log" ]; then rm -f "$log"; fi
+	  if [ "$target" = ovh ]; then
+	    case "$code" in 0|2|75) ;; *) echo "the lakehouse still runs and costs money, remove it with: just spike-lakehouse-destroy" >&2 ;; esac
+	  fi
+	}
+	trap finish EXIT
+	stack=(stack-db code-hr webserver daemon api console dashboard)
+	workspace=(-w /app/config/dagster/workspace.yaml -l hr)
+	# Removing needs no setting of the target, so down also works without the cloud secrets file.
+	env_target="$target"
+	if [ "$action" = down ]; then env_target=local; fi
+	# limited <seconds> <compose args>: a compose command that stops with 75 after that time.
+	limited() { local seconds="$1"; shift; {{_spike_lakehouse_limit}} "$seconds" just _spike-lakehouse-compose "$env_target" --profile stack --profile run "$@"; }
+	# The seconds until that moment of this recipe, and at least one.
+	left() { local seconds=$(($1 - SECONDS)); echo "$((seconds > 1 ? seconds : 1))"; }
+	runner() { limited "$(left 530)" run --rm -T runner "$@"; }
+	case "$action" in
+	  up)
+	    # A slow build exits 75 and keeps its cached layers, so run the action again.
+	    limited 330 build code-hr webserver api console dashboard
+	    # Before the daemon starts, so the first run of its schedule counts.
+	    runner /spike/lh_stack_checks.py mark
+	    # Recreated, because a service reads the findings when it starts.
+	    limited "$(left 500)" up -d --wait --wait-timeout 150 --force-recreate "${stack[@]}"
+	    # The check stops the schedule, and a stored stop outlasts a restart.
+	    limited "$(left 530)" exec -T daemon dagster schedule start chain_schedule "${workspace[@]}"
+	    ;;
+	  check)
+	    code=0
+	    found=$(runner /spike/lh_stack_checks.py find --seconds "$(left 420)") || code=$?
+	    case "$code" in
+	      0) ;;
+	      4) exit 0 ;; # the code location does not load, and every step is recorded
+	      *) exit "$code" ;;
+	    esac
+	    # A build of the image writes to stdout first, so only the last line counts.
+	    run=${found##*$'\n'}
+	    # One run is enough, and the run that goes on does not stop.
+	    limited "$(left 450)" exec -T daemon dagster schedule stop chain_schedule "${workspace[@]}"
+	    runner /spike/lh_stack_checks.py finish "$run" --seconds "$(left 420)"
+	    log=$(mktemp)
+	    # A report that failed gives no CSV, also when it printed a part.
+	    if ! report=$(limited "$(left 480)" exec -T dashboard python /spike/lh_start.py report 2> "$log"); then
+	      report=""
+	      runner /spike/lh_report.py mask < "$log" >&2 || echo "the log of the report is not shown" >&2
+	    fi
+	    runner /spike/lh_stack_checks.py readers <<< "$report"
+	    ;;
+	  down)
+	    # Only the services of the profile stack and their volumes, so the source, the lake and the results stay.
+	    limited 120 rm --stop --force --volumes "${stack[@]}"
+	    {{_spike_cube_docker}}
+	    docker volume rm --force srdp-ovhcloud-lakehouse_compute-logs srdp-ovhcloud-lakehouse_dlt-state > /dev/null
 	    ;;
 	esac
 
@@ -3292,7 +3370,7 @@ spike-lakehouse-destroy:
 	if [ "$code" -ne 0 ]; then exit "$code"; fi
 	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
 	# The ovh target also runs down without the cloud secrets file.
-	{{_spike_lakehouse_limit}} 60 just _spike-lakehouse-compose ovh --profile local --profile bootstrap --profile run down -v --remove-orphans
+	{{_spike_lakehouse_limit}} 60 just _spike-lakehouse-compose ovh --profile local --profile bootstrap --profile run --profile stack down -v --remove-orphans
 	local_file={{quote(spike_lakehouse_local_secrets)}}
 	rm -f "$secrets" "$secrets.bak" "$local_file" "$local_file.bak"
 	rm -rf {{quote(spike_lakehouse_dumps)}}

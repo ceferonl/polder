@@ -2,6 +2,7 @@
 """Tests for the local environment of the OVHcloud Lakehouse spike (#631)."""
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -83,7 +84,8 @@ def test_compose_project_is_isolated() -> None:
     for section in ("networks", "volumes"):
         assert not [name for name, spec in config[section].items() if spec and "external" in spec]
     assert not [name for name, spec in config["services"].items() if "container_name" in spec]
-    assert "deploy/docker" not in COMPOSE.read_text()
+    # Webserver and daemon build from the Dockerfile of the platform, which names no file of the demo stack.
+    assert "deploy/docker" not in COMPOSE.read_text().replace("deploy/docker/dagster-webserver.Dockerfile", "")
 
 
 def test_ports_listen_on_loopback() -> None:
@@ -190,10 +192,10 @@ def test_secret_recipe_keeps_existing_lines(tmp_path: Path) -> None:
     values = dict(line.split("=", 1) for line in written.splitlines())
     assert values["LAKEHOUSE_SPIKE_REALM"] == "kept"
     assert values["LAKEHOUSE_SPIKE_LOCAL_PG_PASSWORD"] == "existing"  # noqa: S105 - a test value
-    assert len(values) == 7
+    assert len(values) == 9
     assert stat.S_IMODE(secrets.stat().st_mode) == 0o600
     generated = [value for value in values.values() if len(value) >= 32]
-    assert len(generated) == 3
+    assert len(generated) == 5
     assert not [value for value in generated if value in first.stdout + first.stderr]
     assert run_just("_spike-lakehouse-secret", env=env).returncode == 0
     assert secrets.read_text() == written
@@ -820,3 +822,133 @@ def test_failed_local_run_names_nothing(cloud: Cloud) -> None:
     result = run_just("spike-lakehouse-run", "local", "catalog", env=cloud.env)
     assert result.returncode == 1, result.stderr
     assert "spike-lakehouse-destroy" not in result.stderr
+
+
+STACK_READERS = ("api", "console", "dashboard")
+LAKE_PREFIXES = ("ICEBERG_", "LAKEHOUSE_SPIKE_WRITER", "LAKEHOUSE_SPIKE_ADMIN", "LAKEHOUSE_SPIKE_READER")
+
+
+def stack_services() -> list[str]:
+    """Return the services of the profile stack."""
+    return [name for name, spec in services().items() if "stack" in spec.get("profiles", [])]
+
+
+def variables(name: str) -> list[str]:
+    """Return every variable name of a service and every variable that one of its values reads."""
+    environment = services()[name]["environment"]
+    return [*environment, *re.findall(r"\$\{(\w+)", " ".join(map(str, environment.values())))]
+
+
+@pytest.mark.parametrize("name", STACK_READERS)
+def test_readers_get_no_writer_key(name: str) -> None:
+    """A reader gets the key of the reader only, and nothing of the root account of the local lake."""
+    assert not [key for key in variables(name) if "WRITER" in key or "ADMIN" in key or "_LOCAL_ROOT_" in key]
+    assert not [key for key in variables(name) if key.startswith("LAKEHOUSE_SPIKE_LOCAL_S3")]
+    assert "LAKEHOUSE_SPIKE_READER_S3_SECRET" in variables(name)
+
+
+def test_only_the_code_location_writes() -> None:
+    """Only the code location gets the keys that write, and webserver and daemon get no key of the lake."""
+    assert set(stack_services()) == {"stack-db", "code-hr", "webserver", "daemon", *STACK_READERS}
+    writers = [name for name in stack_services() if "LAKEHOUSE_SPIKE_WRITER_S3_SECRET" in variables(name)]
+    assert writers == ["code-hr"]
+    for name in ("webserver", "daemon", "stack-db"):
+        assert not [key for key in variables(name) if key.startswith(LAKE_PREFIXES)], name
+
+
+def test_tmpfs_has_no_owner_option() -> None:
+    """Podman refuses the tmpfs options uid and gid."""
+    mounts = [mount for spec in services().values() for mount in spec.get("tmpfs", [])]
+    assert mounts
+    assert not [mount for mount in mounts if "uid=" in mount or "gid=" in mount]
+
+
+def test_stack_ports() -> None:
+    """Webserver, API, console and dashboard are on the four ports of the stack."""
+    ports = {name: services()[name].get("ports", []) for name in stack_services()}
+    assert {name: port.split(":")[1] for name, published in ports.items() for port in published} == {
+        "webserver": "23630",
+        "api": "23631",
+        "console": "23632",
+        "dashboard": "23633",
+    }
+
+
+@pytest.mark.parametrize(("target", "action"), [("prod", "up"), ("local", "start"), ("ovh", "nonsense")])
+def test_stack_refuses_unknown_arguments(tmp_path: Path, target: str, action: str) -> None:
+    """An unknown target or action exits 2 before any call of docker."""
+    env, log = stub_env(tmp_path)
+    result = run_just("spike-lakehouse-stack", target, action, env=env)
+    assert result.returncode == 2, result.stderr
+    assert not log.exists()
+
+
+def test_stack_down_removes_the_stack_only(cloud: Cloud) -> None:
+    """`down` removes every service of the stack and its volumes, and nothing else."""
+    result = run_just("spike-lakehouse-stack", "local", "down", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    [remove] = [call for call in cloud.calls() if " rm " in f" {call} " and call.startswith("docker compose")]
+    assert remove.split(" rm --stop --force --volumes ")[1].split() == stack_services()
+    [volumes] = [call for call in cloud.calls() if call.startswith("docker volume")]
+    assert volumes == f"docker volume rm --force {PROJECT}_compute-logs {PROJECT}_dlt-state"
+    assert not [call for call in cloud.calls() if " down " in call]
+
+
+@pytest.mark.parametrize(("code", "said"), [(1, True), (2, False), (75, False)])
+def test_failed_stack_names_destroy(cloud: Cloud, code: int, *, said: bool) -> None:
+    """A failed action on ovh says that the lakehouse still runs."""
+    write_cloud_file(cloud.home, cloud_values())
+    cloud.stub("docker", f"exit {code}")
+    result = run_just("spike-lakehouse-stack", "ovh", "up", env=cloud.env)
+    assert result.returncode == code, result.stderr
+    assert ("still runs" in result.stderr) is said
+
+
+def check_stub(cloud: Cloud, find: int, finish: int = 0, report: int = 0) -> None:
+    """Let the stub docker answer the calls of `check` with these exit codes."""
+    cloud.stub(
+        "docker",
+        'case "$*" in\n'
+        f'*"lh_stack_checks.py find"*) echo run-1; exit {find} ;;\n'
+        f'*"lh_stack_checks.py finish"*) exit {finish} ;;\n'
+        f'*"lh_start.py report"*) echo CSV; exit {report} ;;\n'
+        f'*"lh_stack_checks.py readers"*) cat > "{cloud.home / "report.csv"}" ;;\n'
+        "esac",
+    )
+
+
+def test_stack_check_order(cloud: Cloud) -> None:
+    """The schedule stops once the run exists, then the check waits for the run and reads the report."""
+    check_stub(cloud, find=0)
+    result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    calls = "\n".join(cloud.calls())
+    order = ["checks.py find", "schedule stop chain_schedule", "checks.py finish run-1", "lh_start.py report"]
+    assert [calls.index(text) for text in order] == sorted(calls.index(text) for text in order)
+    assert (cloud.home / "report.csv").read_text() == "CSV\n"
+
+
+@pytest.mark.parametrize(("find", "finish", "code", "stops"), [(75, 0, 75, 0), (4, 0, 0, 0), (0, 75, 75, 1)])
+def test_stack_check_waits_or_ends(cloud: Cloud, find: int, finish: int, *, code: int, stops: int) -> None:
+    """A wait exits 75, and a broken code location ends the check with its steps recorded."""
+    check_stub(cloud, find=find, finish=finish)
+    result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
+    assert result.returncode == code, result.stderr
+    assert len([call for call in cloud.calls() if "schedule stop" in call]) == stops
+    assert not [call for call in cloud.calls() if "checks.py readers" in call]
+
+
+def test_failed_report_gives_no_csv(cloud: Cloud) -> None:
+    """A report that failed gives the check nothing, also when it printed something."""
+    check_stub(cloud, find=0, report=1)
+    result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert (cloud.home / "report.csv").read_text() == "\n"
+
+
+@pytest.mark.parametrize("recipe", [("spike-lakehouse-local", "start"), ("spike-lakehouse-destroy",)])
+def test_whole_environment_includes_the_stack(cloud: Cloud, recipe: tuple[str, ...]) -> None:
+    """A recipe that empties the environment also removes the services of the stack."""
+    run_just(*recipe, env=cloud.env)
+    [down] = [call for call in cloud.calls() if " down -v " in call]
+    assert "--profile stack" in down

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 import duckdb
+from lh_report import Noted
 from pydantic import BaseModel, Field
 
 from srdp.io import lake
@@ -20,6 +21,8 @@ FINDINGS_FILE = "findings.json"
 REALM_VARIABLE = "LAKEHOUSE_SPIKE_REALM"
 REALM_HEADER = "Polaris-Realm"
 _ACCOUNT_FIELDS = ("CLIENT_ID", "CLIENT_SECRET", "S3_KEY_ID", "S3_SECRET")
+# The findings that change the platform code. `s3_prefix` is a platform setting, and `dlt_fits` changes nothing.
+WORKAROUNDS = ("technical_schema", "schemas_through", "writer_account", "realm_header")
 
 
 class Findings(BaseModel):
@@ -49,6 +52,19 @@ def write_findings(path: Path, findings: Findings) -> None:
     """Write ``findings`` to ``path``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(findings.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+
+def judge_passed(findings: Findings, detail: str) -> Noted:
+    """Return the outcome of a step that passed, which names the workarounds that it needed."""
+    if findings.s3_prefix:
+        detail = f"{detail}; setting s3_prefix {findings.s3_prefix!r}"
+    if not findings.dlt_fits:
+        detail = f"{detail}; dlt_fits is false"
+    defaults = Findings()
+    workarounds = [name for name in WORKAROUNDS if getattr(findings, name) != getattr(defaults, name)]
+    if workarounds:
+        return Noted("works-with-workaround", f"{detail}; workarounds: {', '.join(workarounds)}")
+    return Noted("works", detail)
 
 
 def all_schemas(findings: Findings) -> tuple[str, ...]:
