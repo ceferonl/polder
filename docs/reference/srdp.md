@@ -17,7 +17,7 @@ De forks liepen alleen voor op CI, images, documentatie en een portaalpagina.
 Vijf open punten bij SRDP raakten de demo: SRDP-issues 55, 80, 203 en 204, en SRDP-PR 208.
 Op 29 december 2026 is SRDP-PR 215 (commit `ce7e323c`) gericht overgenomen (#672), met Zitadel 4.23.2, oauth2-proxy 7.15.6 en Dagster 1.13.35.
 Traefik bleef op 3.8.3, want SRDP-PR 215 gaat naar 3.7.23 en dat is ouder.
-`orjson` blijft in `uv.lock`, omdat `dlt` het nodig heeft.
+`orjson` bleef toen in `uv.lock`, omdat `dlt` 1.33.0 het nodig had, en verdween met `dlt` 1.34.0 (#682).
 Dezelfde dag volgde SRDP-PR 216 (commit `6498aa53`) met elf Python-pakketten, en Starlette 1.11.2 uit SRDP-PR 217.
 marimo 0.26.1 weigert een websocket van een adres dat het niet kent, dus deze kopie geeft het publieke adres mee met `--allow-origins`.
 SRDP-PR 217 (commit `5c1bccb9`) volgde daarna, met de eigenaar van een tabel in `LakeCatalog`, zodat de regel ook op Iceberg geldt.

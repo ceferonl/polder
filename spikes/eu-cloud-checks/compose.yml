@@ -115,7 +115,7 @@ services:
 
   zitadel-db:
     <<: *hardened
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     # The entrypoint starts as root, takes over its data directory and then becomes postgres.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
@@ -244,7 +244,7 @@ services:
   # The catalog for step lakekeeper. Its database is gone after the step, and every run makes its own warehouse.
   lakekeeper-db:
     <<: *hardened
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     profiles: ["catalog"]
     # The entrypoint starts as root, takes over its data directory and then becomes postgres.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]

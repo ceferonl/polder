@@ -244,7 +244,7 @@ The maintainer assessed both on 2026-12-27, and neither is a real vulnerability 
 | Suspicion | Reason |
 |---|---|
 | `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. The notebook calls the route inside the network without a token. Add a role check, or remove the route, before a deployment holds real data. |
-| Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). |
+| Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). dlt 1.34.0 replaced `orjson` with `meteorjson`, so `uv.lock` no longer has it (#682). |
 
 **Trial run on the demo-host (step 1b).**
 On 2026-12-27 `just demo-host-pentest quick` ran against the live stack at commit `344621c5`.

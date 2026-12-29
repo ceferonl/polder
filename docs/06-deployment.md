@@ -3547,6 +3547,27 @@ These steps matter because a new run-status sensor starts at the latest event, a
 9. Set each renamed sensor to the status that you wrote down.
    Dagster gives every renamed schedule and sensor its default status.
 
+### Upgrade to PostgreSQL 18.7
+
+Follow these steps once, when an installation with Iceberg gets PostgreSQL 18.7.
+Older versions could write faulty trigram indexes, and the [release notes](https://www.postgresql.org/docs/release/18.7/) ask for a rebuild of them.
+On this platform, only the database `lakekeeper` has such indexes.
+
+1. Make a backup of all databases.
+2. Upgrade the installation.
+3. Rebuild the four indexes in the database `lakekeeper`, as the database administrator.
+
+   ```sql
+   REINDEX INDEX CONCURRENTLY public.tabular_name_namespace_name_gist_index;
+   REINDEX INDEX CONCURRENTLY public.role_project_name_gist_idx;
+   REINDEX INDEX CONCURRENTLY public.users_name_email_coalesce_gist_idx;
+   REINDEX INDEX CONCURRENTLY public.users_name_gist_idx;
+   ```
+
+   On Compose, open the database with `docker exec -it srdp-postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d lakekeeper'`.
+
+A database that was created on 18.7 does not need step 3.
+
 ### Roll back to the old Dagster names
 
 Follow these steps when a cluster goes back from the job `chain_job` to an older release.

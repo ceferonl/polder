@@ -38,7 +38,7 @@ The image is Compose's postgres image, tests/deploy checks every copy.
 */}}
 {{- define "srdp.waitForDbLogin" -}}
 - name: wait-for-{{ .db }}-db
-  image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+  image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
   command:
     - sh
     - -c

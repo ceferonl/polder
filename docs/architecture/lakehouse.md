@@ -291,6 +291,7 @@ Deze aanpakken vielen af in #382.
 - De parameter `writer` van `LakeCatalog.connect` beperkt geen toegang, want de inloggegevens bepalen wat een verbinding mag.
 - De IO-managers van de bronsassets en van `gold_ods` kunnen niets laden.
   Een asset die brons leest, zet daarom zelf `input_manager_key`, zoals `src/srdp/cdc.py` doet.
+- Bij een upgrade naar PostgreSQL 18.7 vragen vier indexen van Lakekeeper een `REINDEX`, zoals [Upgrade to PostgreSQL 18.7](../06-deployment.md#upgrade-to-postgresql-187) beschrijft.
 - Een nieuwe installatie op Iceberg start eerst op DuckLake, zoals [Troubleshooting](../07-troubleshooting.md#a-fresh-install-on-iceberg) beschrijft.
 - Op DuckLake leest de rol `ducklake_reader` elke laag, want `src/srdp/setup/catalog.py` geeft die rol `GRANT SELECT ON ALL TABLES` op de catalogus.
   De catalogus bevat per kolom ook de laagste en hoogste waarde.
