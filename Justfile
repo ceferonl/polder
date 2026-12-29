@@ -3219,18 +3219,42 @@ spike-lakehouse-stack target action:
 	# The seconds until that moment of this recipe, and at least one.
 	left() { local seconds=$(($1 - SECONDS)); echo "$((seconds > 1 ? seconds : 1))"; }
 	runner() { limited "$(left 530)" run --rm -T runner "$@"; }
+	# Remove the services of the profile stack, their volumes and the marks. The source, the lake and the results stay.
+	remove_stack() {
+	  limited "$(left 450)" rm --stop --force --volumes "${stack[@]}"
+	  {{_spike_cube_docker}}
+	  docker volume rm --force srdp-ovhcloud-lakehouse_compute-logs srdp-ovhcloud-lakehouse_dlt-state > /dev/null
+	  runner /spike/lh_stack_checks.py unmark
+	}
+	# Both targets use the same services, so a stack of the other target would read the other lake.
+	require_target() {
+	  local service found code
+	  for service in code-hr api console dashboard; do
+	    code=0
+	    found=$(limited "$(left 300)" exec -T "$service" python -c 'import os; print(os.environ["LH_RESULTS"])') || code=$?
+	    if [ "$code" -eq 75 ]; then exit 75; fi
+	    if [ "$code" -ne 0 ] || [ "$found" != "/var/lib/parity/$target" ]; then
+	      echo "$service does not run for $target, start the stack with: just spike-lakehouse-stack $target up" >&2
+	      exit 1
+	    fi
+	  done
+	}
 	case "$action" in
 	  up)
 	    # A slow build exits 75 and keeps its cached layers, so run the action again.
 	    limited 330 build code-hr webserver api console dashboard
+	    # An earlier stack, maybe of the other target, would pass on its runs, its ODS rows and its dlt cursor.
+	    remove_stack
 	    # Before the daemon starts, so the first run of its schedule counts.
 	    runner /spike/lh_stack_checks.py mark
-	    # Recreated, because a service reads the findings when it starts.
-	    limited "$(left 500)" up -d --wait --wait-timeout 150 --force-recreate "${stack[@]}"
+	    limited "$(left 500)" up -d --wait --wait-timeout 150 "${stack[@]}"
 	    # The check stops the schedule, and a stored stop outlasts a restart.
 	    limited "$(left 530)" exec -T daemon dagster schedule start chain_schedule "${workspace[@]}"
 	    ;;
 	  check)
+	    # First, so a check that stops here leaves no outcome of an earlier one.
+	    runner /spike/lh_stack_checks.py forget
+	    require_target
 	    code=0
 	    found=$(runner /spike/lh_stack_checks.py find --seconds "$(left 420)") || code=$?
 	    case "$code" in
@@ -3252,10 +3276,7 @@ spike-lakehouse-stack target action:
 	    runner /spike/lh_stack_checks.py readers <<< "$report"
 	    ;;
 	  down)
-	    # Only the services of the profile stack and their volumes, so the source, the lake and the results stay.
-	    limited 120 rm --stop --force --volumes "${stack[@]}"
-	    {{_spike_cube_docker}}
-	    docker volume rm --force srdp-ovhcloud-lakehouse_compute-logs srdp-ovhcloud-lakehouse_dlt-state > /dev/null
+	    remove_stack
 	    ;;
 	esac
 

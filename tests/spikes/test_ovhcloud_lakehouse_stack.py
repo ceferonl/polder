@@ -251,6 +251,26 @@ def test_mark_forgets_old_outcomes(stack: Stack, tmp_path: Path) -> None:
     assert json.loads((tmp_path / lh_stack_checks.MARK_FILE).read_text())["started"] > UP
 
 
+def test_forget_takes_outcomes_away(stack: Stack, tmp_path: Path) -> None:
+    """Outcomes of an earlier check go, also when there is no mark."""
+    record_run(tmp_path)
+    (tmp_path / lh_stack_checks.MARK_FILE).unlink()
+    assert exit_code("forget") == 0
+    assert outcomes(tmp_path) == dict.fromkeys(lh_stack_checks.STEPS, ("fails", "did not finish"))
+
+
+def test_unmark_removes_both_marks(stack: Stack, tmp_path: Path, monkeypatch) -> None:
+    """The marks of both targets go, whatever target the runner has."""
+    marks = [tmp_path / target / lh_stack_checks.MARK_FILE for target in ("local", "ovh")]
+    for mark in marks:
+        mark.parent.mkdir()
+        mark.write_text("{}")
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path / "local"))
+    assert exit_code("unmark") == 0
+    assert not [mark for mark in marks if mark.exists()]
+    assert exit_code("unmark") == 0
+
+
 def test_unfinished_run_keeps_waiting(stack: Stack) -> None:
     """A run that still runs gives 75."""
     stack.runs = [dagster_run("STARTED")]

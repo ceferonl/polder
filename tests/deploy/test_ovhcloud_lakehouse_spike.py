@@ -904,11 +904,26 @@ def test_failed_stack_names_destroy(cloud: Cloud, code: int, *, said: bool) -> N
     assert ("still runs" in result.stderr) is said
 
 
+LAKE_SERVICES = ("code-hr", "api", "console", "dashboard")
+
+
+def target_answers(targets: dict[str, str]) -> str:
+    """Return the cases of a stub docker in which each service of the stack names the target in ``targets``.
+
+    A service that is not in ``targets`` does not run, so the call fails.
+    """
+    return "".join(
+        f'*"exec -T {name} python -c"*) '
+        + (f"echo /var/lib/parity/{targets[name]} ;;\n" if name in targets else "exit 1 ;;\n")
+        for name in LAKE_SERVICES
+    )
+
+
 def check_stub(cloud: Cloud, find: int, finish: int = 0, report: int = 0) -> None:
-    """Let the stub docker answer the calls of `check` with these exit codes."""
+    """Let the stub docker answer the calls of `check` of a local stack with these exit codes."""
     cloud.stub(
         "docker",
-        'case "$*" in\n'
+        'case "$*" in\n' + target_answers(dict.fromkeys(LAKE_SERVICES, "local")) + ""
         f'*"lh_stack_checks.py find"*) echo run-1; exit {find} ;;\n'
         f'*"lh_stack_checks.py finish"*) exit {finish} ;;\n'
         f'*"lh_start.py report"*) echo CSV; exit {report} ;;\n'
@@ -944,6 +959,46 @@ def test_failed_report_gives_no_csv(cloud: Cloud) -> None:
     result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
     assert result.returncode == 0, result.stderr
     assert (cloud.home / "report.csv").read_text() == "\n"
+
+
+@pytest.mark.parametrize(
+    ("asked", "targets"),
+    [
+        ("ovh", dict.fromkeys(LAKE_SERVICES, "local")),
+        ("local", dict.fromkeys(LAKE_SERVICES, "ovh")),
+        ("local", dict.fromkeys(LAKE_SERVICES, "local") | {"console": "ovh"}),
+        ("local", dict.fromkeys(("code-hr", "api", "console"), "local")),
+    ],
+    ids=["local stack as ovh", "ovh stack as local", "one reader of ovh", "dashboard does not run"],
+)
+def test_check_refuses_another_stack(cloud: Cloud, asked: str, targets: dict[str, str]) -> None:
+    """A stack that is not wholly of the asked target is not checked, and its old outcomes go first."""
+    write_cloud_file(cloud.home, cloud_values())
+    cloud.stub("docker", 'case "$*" in\n' + target_answers(targets) + "esac")
+    result = run_just("spike-lakehouse-stack", asked, "check", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert f"just spike-lakehouse-stack {asked} up" in result.stderr
+    calls = cloud.calls()
+    checks = [call.split("lh_stack_checks.py ")[1] for call in calls if "lh_stack_checks.py" in call]
+    assert checks == ["forget"]
+    assert not [call for call in calls if "schedule" in call or "lh_start.py" in call]
+
+
+def test_stack_up_starts_from_nothing(cloud: Cloud) -> None:
+    """`up` removes the earlier stack with its volumes and marks after the build, and before its own mark."""
+    result = run_just("spike-lakehouse-stack", "local", "up", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    calls = cloud.calls()
+    order = [" build ", " rm --stop --force --volumes ", "docker volume rm", "checks.py unmark", "checks.py mark"]
+    positions = [position(calls, text) for text in [*order, " up -d "]]
+    assert positions == sorted(positions)
+
+
+def test_stack_down_removes_the_marks(cloud: Cloud) -> None:
+    """After `down` no mark of an earlier stack is left."""
+    result = run_just("spike-lakehouse-stack", "local", "down", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert position(cloud.calls(), "checks.py unmark") > position(cloud.calls(), " rm --stop ")
 
 
 @pytest.mark.parametrize("recipe", [("spike-lakehouse-local", "start"), ("spike-lakehouse-destroy",)])

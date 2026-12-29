@@ -4,6 +4,7 @@
 It runs in the runner image, which has no ``httpx``, and records each step ``stack-*`` in ``$LH_RESULTS``.
 ``mark`` starts a new stack, ``find`` prints the ID of its first scheduled run, ``finish`` judges that run,
 and ``readers`` holds the API, the console and the CSV report on standard input against the lake.
+``forget`` takes the outcomes of an earlier check away, and ``unmark`` the marks of both targets.
 """
 
 import argparse
@@ -36,6 +37,7 @@ LOG = logging.getLogger("lh_stack_checks")
 
 STEPS = ("stack-run", "stack-ods", "stack-api", "stack-console", "stack-dashboard")
 MARK_FILE = "stack-up.json"
+TARGETS = ("local", "ovh")  # each has its results in a directory of that name, next to the other one
 WAITING = 75  # exit code: run the check again
 BROKEN = 4  # exit code: the code location does not load, and every step is recorded
 LOCATION = "hr"
@@ -256,6 +258,12 @@ def _mark(results: Path, recorder: Recorder) -> None:
     (results / MARK_FILE).write_text(_Mark(started=time.time()).model_dump_json(), encoding="utf-8")
 
 
+def _unmark(results: Path) -> None:
+    """Remove the mark of each target, because the stack that it belongs to is gone."""
+    for target in TARGETS:
+        (results.parent / target / MARK_FILE).unlink(missing_ok=True)
+
+
 def _raise_stack_error(message: str) -> str:
     raise StackError(message)
 
@@ -441,6 +449,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("mark", help="start a new stack")
+    commands.add_parser("forget", help="take the outcomes of an earlier check away")
+    commands.add_parser("unmark", help="remove the marks of both targets")
     for name, argument in (("find", None), ("finish", "run_id"), ("readers", None)):
         command = commands.add_parser(name)
         if argument:
@@ -455,6 +465,10 @@ def main(argv: list[str] | None = None) -> None:
     recorder = Recorder(results / STEPS_FILE)
     if args.command == "mark":
         _mark(results, recorder)
+    elif args.command == "forget":
+        _forget(recorder)
+    elif args.command == "unmark":
+        _unmark(results)
     elif args.command == "find":
         _find(results, recorder, args.seconds)
     elif args.command == "finish":
