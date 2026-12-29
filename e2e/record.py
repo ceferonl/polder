@@ -142,7 +142,10 @@ SCAN_SCRIPT = """() => {
   const inputs = [];
   const shown = (node) => node.nodeType === Node.TEXT_NODE ? node.textContent : node.innerText ?? node.textContent;
   const visit = (root) => {
-    for (const field of root.querySelectorAll("input, textarea")) inputs.push(field.value || field.placeholder);
+    for (const field of root.querySelectorAll("input, textarea")) {
+      if (field.type === "hidden" && field.name === "$ACTION_KEY") continue;
+      inputs.push(field.value || field.placeholder);
+    }
     for (const element of root.querySelectorAll("*")) {
       const shadow = element.shadowRoot;
       if (!shadow) continue;
@@ -222,6 +225,7 @@ class SceneResult(BaseModel):
 class ScreenText(BaseModel):
     """What `SCAN_SCRIPT` returns for one frame: the visible text and the value of each field.
 
+    It leaves out the hidden field `$ACTION_KEY`, the form key on the login page of Zitadel.
     A validation error holds no input, because the page text can hold a secret.
     """
 

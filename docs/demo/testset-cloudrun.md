@@ -79,6 +79,11 @@ De chart zet `CHECK_GRAPHQL_URL` voor `hr` op de Dagster-webserver in de eigen n
 Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/srdp/ovhcloud/traefik-private/networkpolicy.yaml`).
 Die NetworkPolicy laat alleen de privé-Traefik bij de webserver.
 Onder die NetworkPolicy bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
+Op 29 december 2026 draaide het profiel `lakehouse` op OVHcloud dev met chart `0.1.0-rc.18` ([#672](https://github.com/ceferonl/polder/issues/672)).
+Een lokaal hulpscript voerde de GraphQL-aanroepen toen uit in de pod van de webserver, en de NetworkPolicy bleef ongewijzigd.
+Van de 14 tests slaagden er 13.
+`test_lineage_in_marquez` faalde, omdat Marquez op dev 85 seconden nodig had voor de lijst met jobs en de check 30 seconden wacht ([#697](https://github.com/ceferonl/polder/issues/697)).
+Met een wachttijd van 170 seconden vond dezelfde check alle 17 jobs en alle 17 datasets.
 Op Azure draait `just azure-testset` het profiel `lakehouse`.
 De eerste live run was op 24 december 2026 (#401), en daar was de hele set groen.
 Het [draaiboek voor Azure](testrun-azure.md) beschrijft de hele run, ook met het profiel `integratie`.
