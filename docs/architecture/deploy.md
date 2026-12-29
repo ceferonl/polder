@@ -110,6 +110,7 @@ OpenTofu maakt de infrastructuur, met een eigen map per cloud onder `deploy/open
 | Scaleway | Stack voor testruns, met een live run op 24 en 27 december 2026. De testset gaf 14 van 14 groen voor het lakehouse, en met de integratielaag 20 groen en 3 overgeslagen. [ADR-0019](../adr/0019-scaleway-reference-deployment.md) koos Scaleway eerder als referentie en is vervangen door ADR-0020. | PR [#456](https://github.com/ceferonl/polder/pull/456) en [#652](https://github.com/ceferonl/polder/pull/652), [draaiboek](../demo/testrun-scaleway.md) |
 | Azure | Stack voor testruns zonder eigen ADR, met een live run op 24 en 27 december 2026. De testset gaf 14 van 14 groen voor het lakehouse, en met de integratielaag 20 groen en 3 overgeslagen. | PR [#452](https://github.com/ceferonl/polder/pull/452) en [#657](https://github.com/ceferonl/polder/pull/657), [draaiboek](../demo/testrun-azure.md) |
 | Developer platform | Alleen een vergelijking op papier. | [notitie van #343](../research/2026-12-24-vergelijking-developer-platform.md) |
+| Exoscale, IONOS Cloud, Open Telekom Cloud en Vancis | Alleen een verkenning op papier, zonder testrun. | Verkenning van [Exoscale](../research/2026-12-24-verkenning-exoscale.md), [IONOS Cloud](../research/2026-12-24-verkenning-ionos-cloud.md), [Open Telekom Cloud](../research/2026-12-24-verkenning-open-telekom-cloud.md) en [Vancis](../research/2026-12-24-verkenning-vancis.md) |
 
 [De vergelijking van de clouds](../research/2026-12-29-vergelijking-clouds.md) zet elke afwijking in de kern, in een deployment per provider of bij de instelling.
 In pad C past Atlantis de omgeving toe vanuit een pull request, en een operator past de hub lokaal toe.
@@ -130,7 +131,6 @@ Pad B en zijn testruns liepen in Gravelines (`GRA11`), met één zone.
 De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors), en de uitval van een zone of datacenter is niet getest.
 Parijs (`EU-WEST-PAR`) heeft drie zones, en in [een proef daar](../reference/eu-cloud-checks.md#zones-van-de-nodes) stonden de twee nodes van managed PostgreSQL met het plan Production in twee verschillende zones.
 OpenTofu kan die spreiding met provider `ovh/ovh` 2.27.0 niet afdwingen.
-
 Op pad C komt het domein uit `padc_zone` in de `Justfile`, en een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
 De zone in `padc_zone` staat bij OVHcloud, en bij Antagonist, de partij van het domein erboven, wijzen twee NS-records haar toe aan `dns17.ovh.net` en `ns17.ovh.net`.
 Die delegatie werkt sinds 25 december 2026 ([#171](https://github.com/ceferonl/polder/issues/171)): `dig NS` op de zone geeft beide nameservers.
