@@ -96,7 +96,6 @@ Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat 
 Bij Compose is bekend dat [een hogere poort de login breekt](#bekende-valkuilen).
 [Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening en de meting van het aantal sleutelringen.
 De integratielaag heeft eigen charts, en [Integratie](integration.md) beschrijft wat die doen.
-
 In pad C draait de integratielaag op een eigen cluster per omgeving, uit [ADR-0022](../adr/0022-integratiecluster-per-omgeving.md).
 Daar is een lijst met toegestaan uitgaand verkeer de netwerkgrens, en in Postgres is de databaserol de grens.
 
@@ -113,11 +112,9 @@ OpenTofu maakt de infrastructuur, met een eigen map per cloud onder `deploy/open
 | Developer platform | Alleen een vergelijking op papier. | [notitie van #343](../research/2026-12-24-vergelijking-developer-platform.md) |
 
 [De vergelijking van de clouds](../research/2026-12-29-vergelijking-clouds.md) zet elke afwijking in de kern, in een deployment per provider of bij de instelling.
-
 In pad C past Atlantis de omgeving toe vanuit een pull request, en een operator past de hub lokaal toe.
 [Lakehouse op OVHcloud](../reference/ovhcloud-lakehouse.md) geeft de redenen achter het netwerk, de secrets, Atlantis en de ingang, met de metingen op dev.
 De [netwerkproeven](../reference/ovhcloud-netwerkproeven.md) leggen uit waarom dev en demo één subnet delen.
-
 [ADR-0018](../adr/0018-deployment-target-support.md) is een voorstel over de doelen zelf.
 Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één vertrouwde host, en Kubernetes is de aanbeveling voor productie.
 
