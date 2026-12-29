@@ -128,9 +128,9 @@ De stappen staan in [Kafka on dev](../06-deployment.md#kafka-on-dev).
 
 Op Azure en Scaleway draait Kafka met Strimzi in hetzelfde cluster als het lakehouse, met Kafka Connect, UC3, Camel en Gravitee.
 De reden is dat één cluster genoeg is voor een testrun van een dag, en dat Strimzi werkt zonder dienst van één cloud.
-Buiten OVHcloud is Strimzi de standaard, en beheerde Kafka is een keuze van de instelling na een aparte proef, zoals [de vergelijking van de clouds](../research/2026-12-29-vergelijking-clouds.md) uitlegt.
 Deze opzet draaide op 27 december 2026 live als verse installatie, met een groene testset, op [Azure](../demo/testrun-azure.md#uitkomst-van-de-testrun-van-27-december-2026) ([#523](https://github.com/ceferonl/polder/issues/523)) en op [Scaleway](../demo/testrun-scaleway.md#uitkomst-van-de-testrun-van-27-december-2026) ([#541](https://github.com/ceferonl/polder/issues/541)).
 De draaiboeken voor [Azure](../demo/testrun-azure.md) en [Scaleway](../demo/testrun-scaleway.md) beschrijven de run en de koppelingen.
+Buiten OVHcloud is Strimzi de standaard, en beheerde Kafka is een keuze van de instelling na een aparte proef, zoals [de vergelijking van de clouds](../research/2026-12-29-vergelijking-clouds.md) uitlegt.
 
 ## Hoofdstromen
 

@@ -13,6 +13,50 @@ DEVIATION_HEADER = ["Afwijking", "Gezien op", "Plek", "Reden", "Issue"]
 RUN_VERDICTS = ("Werkte", "Omweg", "Faalde", "Niet getest")
 PLACES = {"kern", "deployment per provider", "instelling"}
 RUN_PULL_REQUESTS = ("452", "456", "652", "657")
+COMPONENTS = [
+    "Kubernetes en nodes",
+    "Netwerk en toegang tot de Kubernetes-API",
+    "Ingang en load balancer",
+    "DNS en certificaten",
+    "PostgreSQL",
+    "Objectopslag",
+    "Secrets",
+    "Uitrol",
+    "OpenTofu en state",
+    "Images",
+    "Login",
+    "Dagster, dlt, Marquez, API en dashboard",
+    "Kafka",
+    "Kafka Connect met Debezium",
+    "Camel en Gravitee",
+    "Gold-ODS",
+    "Monitoring",
+]
+LINKS = [
+    "Internet naar de ingang",
+    "Internet naar de gateway en de portal",
+    "Nodes naar internet",
+    "Beheerder naar de Kubernetes-API",
+    "External Secrets naar de kluis",
+    "Setup, Dagster, Marquez en Zitadel naar PostgreSQL",
+    "Dagster naar de objectopslag (schrijven)",
+    "Apps naar de objectopslag (lezen)",
+    "Apps naar de catalogus",
+    "oauth2-proxy naar Zitadel",
+    "Zitadel naar Entra ID",
+    "Dagster naar Marquez",
+    "Debezium naar de HR-bron",
+    "Kafka Connect naar Kafka",
+    "Dagster naar Kafka",
+    "Camel en UC3 naar Kafka",
+    "Toegangscontrole van Kafka",
+    "UC3 naar de gateway",
+    "UC3 naar PostgreSQL",
+    "Gateway naar de OEAPI",
+    "Gold naar de ODS",
+    "Gravitee naar PostgreSQL",
+    "Metrieken naar Prometheus",
+]
 
 
 def section(path: Path, heading: str) -> str:
@@ -40,13 +84,19 @@ def table(text: str) -> list[list[str]]:
     return [rows[0], *rows[2:]]
 
 
-def assert_judged(heading: str, header: list[str]) -> None:
-    """Every row under the heading fills each column and judges each environment."""
+def assert_filled(row: list[str], header: list[str]) -> None:
+    """The row has a filled cell for each column."""
+    assert len(row) == len(header), row
+    assert all(row), row
+
+
+def assert_judged(heading: str, header: list[str], names: list[str]) -> None:
+    """The table holds the named rows, and each row judges each environment."""
     rows = table(section(NOTE, heading))
     assert rows[0] == header
+    assert [row[0] for row in rows[1:]] == names
     for row in rows[1:]:
-        assert len(row) == len(header), row
-        assert all(row), row
+        assert_filled(row, header)
         cells = dict(zip(header, row, strict=True))
         for environment in ENVIRONMENTS:
             expected = "Op papier" if environment == "Developer platform (op papier)" else RUN_VERDICTS
@@ -55,12 +105,12 @@ def assert_judged(heading: str, header: list[str]) -> None:
 
 def test_components_are_judged() -> None:
     """Every component has a verdict per environment and an advice."""
-    assert_judged("## Onderdelen", COMPONENT_HEADER)
+    assert_judged("## Onderdelen", COMPONENT_HEADER, COMPONENTS)
 
 
 def test_links_are_judged() -> None:
     """Every link has a verdict per environment."""
-    assert_judged("## Koppelingen", LINK_HEADER)
+    assert_judged("## Koppelingen", LINK_HEADER, LINKS)
 
 
 def test_deviations_have_a_place() -> None:
@@ -68,6 +118,7 @@ def test_deviations_have_a_place() -> None:
     rows = table(section(NOTE, "## Afwijkingen en hun plek"))
     assert rows[0] == DEVIATION_HEADER
     for row in rows[1:]:
+        assert_filled(row, DEVIATION_HEADER)
         assert row[DEVIATION_HEADER.index("Plek")] in PLACES, row
 
 
