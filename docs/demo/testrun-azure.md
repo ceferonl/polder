@@ -27,7 +27,8 @@ Zorg dat deze programma's op de machine staan.
 Het profiel `integratie` vraagt in `azure_platform_version` een release met #516.
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
 De chart vraagt sinds #643 `0.1.0-rc.15` of nieuwer, omdat Traefik de rolcontrole van de API gebruikt.
-De huidige waarde `0.1.0-rc.15` voldoet aan beide.
+Sinds #672 vraagt de chart een release na `0.1.0-rc.17`, omdat pad C de images `dagster-webserver`, `marimo` en `cbs-example` uit de platformrelease haalt.
+De huidige waarde `0.1.0-rc.15` heeft die images niet, dus zet eerst een nieuwere release.
 De live run van 27 december 2026 gebruikte `0.1.0-rc.14`, met een chart van vóór #643.
 `0.1.0-rc.15` is nog niet live op Azure getest.
 

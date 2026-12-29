@@ -3305,6 +3305,7 @@ Each image is scanned for critical vulnerabilities before it gets a version tag,
 Each image gets its exact version as a tag, which never moves, and `latest` points at the newest stable release.
 Use `latest` for trying SRDP out, and pin the exact version (or the digest) in a deployment, so it only changes when you change it.
 The Helm chart pulls `dagster-webserver`, `duckdb-ui` and the example project images from `ghcr.io/srdp-hub` at its `appVersion`, which is the release version.
+On pad C, the chart pulls `dagster-webserver`, `marimo` and `cbs-example` from the project registry instead, as [Choosing the project images](#choosing-the-project-images) describes.
 The Dagster webserver and daemon run the same `dagster-webserver` image.
 The chart does not take `hub` and `srdp-setup` from there.
 It pulls `platform-hub` and `srdp-platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
@@ -3328,7 +3329,7 @@ gh attestation verify oci://ghcr.io/srdp-hub/srdp-setup:<version> --repo srdp-hu
 ## Releasing the platform
 
 The platform has its own releases, apart from the SRDP releases.
-A release publishes eleven project images and two Helm charts to `ghcr.io/ceferonl`.
+A release publishes fourteen project images and two Helm charts to `ghcr.io/ceferonl`.
 The registry comes from `[deploy] project_registry` in `srdp.toml`.
 
 ### Tags and versions
@@ -3381,6 +3382,9 @@ It publishes these artifacts:
 | SOAP stub image | `ghcr.io/ceferonl/soap-stub:<version>` |
 | Demo SFTP receiver image | `ghcr.io/ceferonl/uc3-sftp-receiver:<version>` |
 | Gravitee setup image | `ghcr.io/ceferonl/gravitee-setup:<version>` |
+| Dagster webserver and daemon image | `ghcr.io/ceferonl/dagster-webserver:<version>` |
+| Marimo image | `ghcr.io/ceferonl/marimo:<version>` |
+| Example code location image | `ghcr.io/ceferonl/cbs-example:<version>` |
 | Helm chart of SRDP | `oci://ghcr.io/ceferonl/charts/srdp-chart`, version `<version>` |
 | Helm chart of the integration layer | `oci://ghcr.io/ceferonl/charts/integration-chart`, version `<version>` |
 
@@ -3394,7 +3398,7 @@ The workflow runs these jobs in order:
 5. `verify` pulls every image and both charts without a login, runs `cosign verify` and runs `helm show chart`.
 
 A new package on ghcr.io is private, so `verify` fails on the first release that has it.
-This applies to `platform-hub`.
+This applies to `dagster-webserver`, `marimo` and `cbs-example`.
 Set the visibility of the package to public once, then run the job again.
 
 The Dockerfiles build on `dhi.io`.
@@ -3432,6 +3436,9 @@ The overlay repeats the `cbs-example` item of `values-prod.example.yaml`, becaus
 A custom `cbs-example` item in `values-prod.yaml` therefore has no effect.
 Keep `cbs-example` as the first item.
 Pad C adds its own layer, `values-padc.yaml`, for its environments.
+This layer takes the images of the Dagster webservers, the Dagster daemon, `marimo` and `cbs-example` from the platform release.
+All Dagster parts then have the same Dagster version as `hr`.
+The other layers take these images from the SRDP release.
 The files are part of the chart package.
 Pull the chart of the release to get the files that match it, then add them with `-f`.
 Apply the CRDs before the upgrade, because Helm never updates a CRD that exists:
@@ -3454,8 +3461,9 @@ The API reads `OEAPI_PROJECT_ID` from this key.
 Without the ConfigMap, the API pod does not start.
 
 The release pins the tag of `hr` in the chart with `scripts/platform_release.py pin-chart`.
+In `values-padc.yaml` it also pins the tags of the Dagster webservers, the Dagster daemon and `cbs-example`.
 It pins `global.tag` of `integration-chart` in the same way.
-Both tags then follow the platform version.
+These tags then follow the platform version.
 
 ### Run the platform layer on path B
 
@@ -3600,6 +3608,7 @@ Two chains can then load the same rows.
    Do this for `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard` and `charts/srdp-chart`.
    The first release with the integration layer adds seven new packages.
    They are `kafka-connect`, `uc3`, `camel`, `soap-stub`, `uc3-sftp-receiver`, `gravitee-setup` and `charts/integration-chart`.
+   The first release after `0.1.0-rc.17` adds `dagster-webserver`, `marimo` and `cbs-example`.
    Write the `/` in a chart name as `%2F` in the URL.
 5. Run `gh run rerun <run-id> --failed`.
    The `verify` job fails on the anonymous pull until every new package is public.
@@ -3631,8 +3640,9 @@ helm show chart oci://ghcr.io/ceferonl/charts/srdp-chart --version <version>
 helm show chart oci://ghcr.io/ceferonl/charts/integration-chart --version <version>
 ```
 
-A release `platform-v*` has the eleven images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
+A release `platform-v*` has the fourteen images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
 The image `platform-hub` exists from the first release after `0.1.0-rc.10`.
+The images `dagster-webserver`, `marimo` and `cbs-example` exist from the first release after `0.1.0-rc.17`.
 The release `platform-v0.1.0-rc.7` has only `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard`, `srdp-platform-setup` and `charts/srdp-chart`.
 A release `<old-tag>` has only the images that its `<old-workflow>` lists.
 Use the same `cosign verify` call for `charts/srdp-chart` and `charts/integration-chart`.
