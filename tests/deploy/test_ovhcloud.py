@@ -508,6 +508,7 @@ SCALEWAY_ALLOWED_FILES = {
     "tests/deploy/test_kafka_profile_clouds.py",
     "tests/deploy/test_ovhcloud.py",
     "tests/deploy/test_scaleway.py",
+    "tests/docs/test_cloud_comparison.py",
     "tests/docs/test_testrun_scaleway.py",
     "tests/e2e/test_record_scaleway.py",
     "tests/e2e/test_scaleway_plan.py",
