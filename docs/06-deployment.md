@@ -3397,9 +3397,9 @@ The workflow runs these jobs in order:
    It checks that both versions are free before the first push.
 5. `verify` pulls every image and both charts without a login, runs `cosign verify` and runs `helm show chart`.
 
-A new package on ghcr.io is private, so `verify` fails on the first release that has it.
-This applies to `dagster-webserver`, `marimo` and `cbs-example`.
-Set the visibility of the package to public once, then run the job again.
+The `verify` job fails when a new package on ghcr.io is private.
+In that case, set the visibility of the package to public once, then run the job again.
+In release `0.1.0-rc.18`, the new packages `dagster-webserver`, `marimo` and `cbs-example` were public at once, and `verify` passed.
 
 The Dockerfiles build on `dhi.io`.
 The workflow logs in with the repository secrets `DHI_USERNAME` and `DHI_TOKEN`.
@@ -3602,15 +3602,11 @@ Two chains can then load the same rows.
    ```
 
 3. Follow the run with `gh run watch <run-id> --exit-status`.
-4. After the first release, set each new package to public.
+4. If `verify` fails on a new package, set that package to public.
    GitHub has no API for this step.
    Open `https://github.com/orgs/ceferonl/packages/container/<package>/settings` and choose **Change visibility**.
-   Do this for `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard` and `charts/srdp-chart`.
-   The first release with the integration layer adds seven new packages.
-   They are `kafka-connect`, `uc3`, `camel`, `soap-stub`, `uc3-sftp-receiver`, `gravitee-setup` and `charts/integration-chart`.
-   The first release after `0.1.0-rc.17` adds `dagster-webserver`, `marimo` and `cbs-example`.
    Write the `/` in a chart name as `%2F` in the URL.
-5. Run `gh run rerun <run-id> --failed`.
+5. After a change of visibility, run `gh run rerun <run-id> --failed`.
    The `verify` job fails on the anonymous pull until every new package is public.
    The rerun needs the digest artifacts of that run, which stay for 30 days.
 
