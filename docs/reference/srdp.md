@@ -15,6 +15,10 @@ Op 19 december 2026 is `5512ad0` vergeleken met alle branches van upstream en va
 Geen branch of fork had toen iets voor HR, OEAPI, quarantaine of Entra.
 De forks liepen alleen voor op CI, images, documentatie en een portaalpagina.
 Vijf open punten bij SRDP raakten de demo: SRDP-issues 55, 80, 203 en 204, en SRDP-PR 208.
+Op 29 december 2026 is SRDP-PR 215 (commit `ce7e323c`) gericht overgenomen (#672), met Zitadel 4.23.2, oauth2-proxy 7.15.6 en Dagster 1.13.35.
+Traefik bleef op 3.8.3, want SRDP-PR 215 gaat naar 3.7.23 en dat is ouder.
+`orjson` blijft in `uv.lock`, omdat `dlt` het nodig heeft.
+Zelfregistratie stond bij nieuwe installaties hier al uit.
 Schrijf in een issue, PR, comment of commitbericht "SRDP-issue 204" of "SRDP-PR 208", zonder link.
 Een link of `srdp-hub/srdp#<n>` zet daar een melding in de tijdlijn bij SRDP.
 Een kaal `#204` verwijst naar een issue van deze repository.

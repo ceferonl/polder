@@ -2,7 +2,7 @@
 # Routing for the platform: docker-compose.platform.yml mounts this file next to
 # srdp.yml.
 #
-# Zitadel Login V2 (zitadel-login v4.11.1) builds the success and failure URL
+# Zitadel Login V2 (zitadel-login v4.23.2) builds the success and failure URL
 # of an IdP intent as "http://" when the public host contains "localhost", and
 # "https://" otherwise. X-Forwarded-Proto does not count. The public host comes
 # first from X-Zitadel-Public-Host, so this router sets that header to the auth

@@ -13,8 +13,8 @@ SCHEMA_FILE = "values.schema.json"
 SCHEMA_COPIES_DIR = Path(__file__).parent / "schemas"
 # The README next to each copy names its commit, its sha256 and its license.
 SCHEMA_COPIES = {
-    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.19.0/_definitions.json": (
-        SCHEMA_COPIES_DIR / "kubernetes-json-schema" / "source" / "v1.19.0" / "_definitions.json"
+    "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.30.0/_definitions.json": (
+        SCHEMA_COPIES_DIR / "kubernetes-json-schema" / "source" / "v1.30.0" / "_definitions.json"
     ),
 }
 # Nothing listens on the discard port, so every request through this proxy fails at once.

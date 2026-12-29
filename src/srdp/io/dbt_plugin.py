@@ -24,7 +24,7 @@ dbt runs on DuckLake only.
 import duckdb
 from dbt.adapters.duckdb.plugins import BasePlugin
 
-from srdp.io.lake import LakeSettings, get_lake_catalog
+from srdp.io.lake import LAKE_ALIAS, LakeSettings, get_lake_catalog
 
 
 class Plugin(BasePlugin):
@@ -47,3 +47,7 @@ class Plugin(BasePlugin):
             )
             raise NotImplementedError(msg)
         get_lake_catalog(settings).attach(conn, writer=True)
+        if self.creds is not None:
+            # Without this mark, dbt replaces a model with DROP ... CASCADE, which DuckLake refuses.
+            # dbt-duckdb has no public setting for a catalog that a plugin attaches.
+            self.creds._ducklake_dbs.add(LAKE_ALIAS)  # noqa: SLF001

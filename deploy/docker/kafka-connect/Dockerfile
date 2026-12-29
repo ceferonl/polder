@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Kafka Connect on the hardened Kafka image, with the Debezium Postgres connector.
 # The plugin tarball comes from Maven Central and runs on the same Kafka 4.4.0 libraries.
-FROM dhi.io/python:3.13-dev@sha256:5e3256de9b2752db25f3432b7be761cef508fe97e70fed6184bc528100ace7ea AS debezium
+FROM dhi.io/python:3.13-dev@sha256:9dc7b0ec94ae2c1ff7565ba3a483ed50db32e5b7f8b98e3dc6c7b87d2382361d AS debezium
 
 # renovate: datasource=maven depName=io.debezium:debezium-connector-postgres
 ARG DEBEZIUM_VERSION=3.8.0.Final
