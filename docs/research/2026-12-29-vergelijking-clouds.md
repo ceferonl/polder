@@ -6,11 +6,13 @@ Een gedeeld developer platform staat erbij als vergelijking op papier, uit [de n
 ## Kern
 
 - Het lakehouse en de integratielaag draaiden op 27 december 2026 met een groene testset op Azure en Scaleway.
-- Azure heeft geen S3-API. De testrun gebruikte daar Garage in het cluster, en productie vraagt een backend op Blob ([#690](https://github.com/ceferonl/polder/issues/690)).
+- Azure heeft geen S3-API.
+  De testrun gebruikte daar Garage in het cluster, en productie vraagt een backend op Blob ([#690](https://github.com/ceferonl/polder/issues/690)).
 - Een beheerde PostgreSQL zonder superuser vroeg op elke cloud een aanpassing, en daarna werkte zij.
   Op OVHcloud raakte die aanpassing alleen de monitoring.
 - Na een herstart van een codeserver kent de webserver van Dagster de nieuwe assets niet ([#692](https://github.com/ceferonl/polder/issues/692)).
-- Zitadel blijft de login en Strimzi is de standaard voor Kafka. Entra ID is op Azure en Scaleway niet getest.
+- Zitadel blijft de login en Strimzi is de standaard voor Kafka.
+  Entra ID is op Azure en Scaleway niet getest.
 - Een developer platform is alleen op papier beoordeeld.
 
 ## Wat er gedraaid heeft
@@ -59,7 +61,7 @@ De oordelen in de tabellen betekenen dit.
 | Netwerk en toegang tot de Kubernetes-API | Werkte. Publieke API met een IP-restrictie, en een operatorroute via de mesh. | Werkte. Publieke API met een lijst van IP-reeksen. | Op papier. Het platform levert het netwerk en de inlog. | Werkte. Een ACL op de API, en een Public Gateway voor uitgaand verkeer. | Per provider. Een lijst met adressen is genoeg voor een test, een mesh voor productie. |
 | Ingang en load balancer | Werkte. Publieke Traefik achter een load balancer. | Werkte. Een vast IP-adres via twee annotaties op Traefik. | Op papier. De gedeelde ingang vraagt de klasse als waarde in de chart. | Werkte. De cloud controller maakt de load balancer. | Traefik uit de chart op een eigen cluster. Op een gedeeld cluster de ingang van het platform ([#691](https://github.com/ceferonl/polder/issues/691)). |
 | DNS en certificaten | Werkte. Een eigen zone met external-dns en Let's Encrypt. Dev kreeg de certificaten na een herstart van Traefik. | Werkte. Een zone bij OVHcloud en Let's Encrypt. | Op papier. Het platform regelt beide. | Werkte. Let's Encrypt op een `sslip.io`-domein, zonder external-dns. | Let's Encrypt via Traefik, en een zone die de instelling kiest. |
-| PostgreSQL | Werkte. De beheerder van de beheerde PostgreSQL maakt rollen en databases. Alleen de monitoring vroeg een aanpassing. | Omweg. Zonder superuser waren `setup.pgOptions` en `setup.templateSql` nodig. | Op papier. Een operator zoals CloudNativePG, met een superuser. | Omweg. Zonder superuser zet een `postRenderer` `createrole_self_grant`. | De beheerde PostgreSQL van de provider, met `setup.pgOptions` en waar nodig `setup.templateSql`. |
+| PostgreSQL | Werkte. De beheerder van de beheerde PostgreSQL maakt rollen en databases. De aanpassing voor de monitoring staat bij Monitoring. | Omweg. Zonder superuser waren `setup.pgOptions` en `setup.templateSql` nodig. | Op papier. Een operator zoals CloudNativePG, met een superuser. | Omweg. Zonder superuser zet een `postRenderer` `createrole_self_grant`. | De beheerde PostgreSQL van de provider, met `setup.pgOptions` en waar nodig `setup.templateSql`. |
 | Objectopslag | Werkte. Object Storage met de S3-API. | Omweg. Garage in het cluster, want Azure heeft geen S3-API. | Op papier. De S3-API in het cluster, met `url_style` op `path`. | Werkte. Een bucket met de S3-API. | De S3-dienst van de provider. Op Azure een backend op Blob ([#690](https://github.com/ceferonl/polder/issues/690)), want Garage met één replica past niet bij productie. |
 | Secrets | Werkte. OKMS Secret Manager met External Secrets. | Werkte. Key Vault met workload identity. | Op papier. Versleuteld in Git of in een secret manager. | Werkte. Secret Manager met een IAM-applicatie. | De kluis van de provider met External Secrets, en workload identity waar die er is. |
 | Uitrol | Werkte. Flux uit git. | Omweg. Helm vanaf de machine van de beheerder, zonder GitOps-leaf. | Op papier. Een gedeelde Flux of Argo CD. | Werkte. Flux uit git. | Flux, met een map per cloud. Helm vanaf een machine alleen voor een test. |
@@ -110,7 +112,7 @@ De adressen, de logins en de certificaten staan in [Koppelingen per omgeving](..
 | Azure heeft geen S3-API. | Azure | kern | De opslag van het lake kent alleen lokaal en S3. | [#690](https://github.com/ceferonl/polder/issues/690) |
 | De webserver van Dagster kent nieuwe assets niet. | Azure, Scaleway en dev bij OVHcloud | kern | Het gedrag hangt niet van de cloud af. | [#692](https://github.com/ceferonl/polder/issues/692) |
 | De klasse van de ingang en de route naar Zitadel staan vast op Traefik. | Developer platform (op papier) | kern | Een gedeeld cluster heeft een eigen ingang. | [#691](https://github.com/ceferonl/polder/issues/691) |
-| De beheerder van PostgreSQL is geen superuser. | OVHcloud, Azure en Scaleway | kern | Opgelost met `setup.pgOptions` en `setup.templateSql`, en op OVHcloud met `monitoring.postgresExporter.pgMonitor` uit. Daarom staat er geen apart issue open. | [#401](https://github.com/ceferonl/polder/issues/401) |
+| De beheerder van PostgreSQL is geen superuser. | OVHcloud, Azure en Scaleway | kern | Opgelost met `setup.pgOptions` en `setup.templateSql`, dus er staat geen apart issue open. Op OVHcloud staat `monitoring.postgresExporter.pgMonitor` uit, waardoor enkele metrieken ontbreken. | [#401](https://github.com/ceferonl/polder/issues/401) |
 | Niet elke container had een limiet voor CPU en geheugen. | Developer platform (op papier) | kern | Een quotum weigert pods zonder limiet. Het issue is gesloten. | [#410](https://github.com/ceferonl/polder/issues/410) |
 | Niet elk Kafka-topic had een `cleanup.policy`. | Developer platform (op papier) | kern | Een gedeeld cluster kan `compact` als standaard hebben. Het issue is gesloten. | [#409](https://github.com/ceferonl/polder/issues/409) |
 | De leaf van Scaleway zet `createrole_self_grant` nog via een `postRenderer`. | Scaleway | deployment per provider | De leaf kan `setup.pgOptions` gebruiken. | geen |
@@ -121,6 +123,7 @@ De adressen, de logins en de certificaten staan in [Koppelingen per omgeving](..
 | De monitoring van de integratielaag staat uit buiten OVHcloud. | Azure en Scaleway | deployment per provider | De uitrol van de monitoring bestaat alleen voor OVHcloud. | geen |
 | De gateway en de portal hebben buiten OVHcloud geen publieke route. | Azure en Scaleway | deployment per provider | [#444](https://github.com/ceferonl/polder/issues/444) maakte de route alleen voor dev bij OVHcloud. | geen |
 | Azure heeft geen Flux-leaf, en de state van OpenTofu is een lokaal bestand. | Azure | deployment per provider | De stack is gebouwd voor testruns. | geen |
+| De chart kwam uit de branch in plaats van uit `ghcr.io`. | Azure | deployment per provider | Het recept `azure-up` verpakt de chart zelf, en de gepubliceerde chart is op Azure niet getest. | geen |
 | De beheerde Kafka kent geen rechten op consumer groups of heeft één login per cluster. | OVHcloud (gemeten) en Scaleway (op papier) | instelling | De keuze voor beheerde Kafka bepaalt welke rechten er zijn. | geen |
 | Regio, type node, quotum en budget. | Azure en Scaleway | instelling | Ze hangen af van het contract van de instelling. | geen |
 | Entra ID of een andere upstream-IdP. | OVHcloud | instelling | Zitadel blijft de uitgever van de tokens. | geen |
