@@ -104,12 +104,15 @@ Daar is een lijst met toegestaan uitgaand verkeer de netwerkgrens, en in Postgre
 
 OpenTofu maakt de infrastructuur, met een eigen map per cloud onder `deploy/opentofu`.
 
-| Cloud | Stand |
-|---|---|
-| OVHcloud, pad B | Demo-omgeving op één beheerd cluster, uit [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md). |
-| OVHcloud, pad C | Productieopzet met een project per omgeving, uit [ADR-0021](../adr/0021-ovhcloud-production-deployment.md). |
-| Scaleway | Stack voor testruns; [ADR-0019](../adr/0019-scaleway-reference-deployment.md) koos Scaleway eerder als referentie en is vervangen door ADR-0020. |
-| Azure | Stack voor testruns, zonder eigen ADR. Het lakehouse draaide live op 24 december 2026, en met de integratielaag erbij op 27 december 2026, zie het [draaiboek](../demo/testrun-azure.md#uitkomst-van-de-testrun-van-27-december-2026). |
+| Cloud | Stand | Bewijs |
+|---|---|---|
+| OVHcloud, pad B | Demo-omgeving op één beheerd cluster. | [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md) |
+| OVHcloud, pad C | Productieopzet met een project per omgeving. | [ADR-0021](../adr/0021-ovhcloud-production-deployment.md) |
+| Scaleway | Stack voor testruns, met een live run op 24 en 27 december 2026. De testset gaf 14 van 14 groen voor het lakehouse, en met de integratielaag 20 groen en 3 overgeslagen. [ADR-0019](../adr/0019-scaleway-reference-deployment.md) koos Scaleway eerder als referentie en is vervangen door ADR-0020. | PR [#456](https://github.com/ceferonl/polder/pull/456) en [#652](https://github.com/ceferonl/polder/pull/652), [draaiboek](../demo/testrun-scaleway.md) |
+| Azure | Stack voor testruns zonder eigen ADR, met een live run op 24 en 27 december 2026. De testset gaf 14 van 14 groen voor het lakehouse, en met de integratielaag 20 groen en 3 overgeslagen. | PR [#452](https://github.com/ceferonl/polder/pull/452) en [#657](https://github.com/ceferonl/polder/pull/657), [draaiboek](../demo/testrun-azure.md) |
+| Developer platform | Alleen een vergelijking op papier. | [notitie van #343](../research/2026-12-24-vergelijking-developer-platform.md) |
+
+[De vergelijking van de clouds](../research/2026-12-29-vergelijking-clouds.md) zet elke afwijking in de kern, in een deployment per provider of bij de instelling.
 
 In pad C past Atlantis de omgeving toe vanuit een pull request, en een operator past de hub lokaal toe.
 [Lakehouse op OVHcloud](../reference/ovhcloud-lakehouse.md) geeft de redenen achter het netwerk, de secrets, Atlantis en de ingang, met de metingen op dev.

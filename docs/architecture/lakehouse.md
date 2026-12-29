@@ -68,6 +68,7 @@ Het lake heeft een instelbaar tabelformaat, met DuckLake als standaard en Iceber
 `get_lake_catalog(LakeSettings())` geeft de catalogus van het gekozen formaat.
 Beide formaten voeren dezelfde basisklasse `LakeCatalog` uit, en DuckDB koppelt de catalogus altijd onder de naam `ducklake`.
 [Lake catalog and table format](../04-architecture.md#lake-catalog-and-table-format) beschrijft de modules en de grenzen van Iceberg.
+De kern heeft nog geen eigen objectopslag op Azure Blob, en dat werk staat in [#690](https://github.com/ceferonl/polder/issues/690).
 
 Met `LAKE_FORMAT=iceberg` is Lakekeeper met OpenFGA de catalogus.
 De keuze per deploy is klaar in [#382](https://github.com/ceferonl/polder/issues/382).

@@ -58,6 +58,7 @@ Met de Entra-koppeling kan elk account van de Entra-tenant zo'n gebruiker worden
 
 Entra ID is een optionele bron van identiteiten.
 Zitadel blijft dan de uitgever van de tokens, zodat de diensten niets van Entra hoeven te weten.
+Zitadel blijft op elke cloud de login, met Entra ID als upstream-IdP.
 Het setupscript maakt de koppeling `Microsoft` lokaal alleen als de Entra-gegevens zijn ingevuld, en wijzigt de instellingen van een bestaande koppeling niet.
 Op pad C maakt `just padc-oidc` dezelfde koppeling.
 Het leest de gegevens uit `srdp/srdp-entra` in Secret Manager en stopt als ze daar ontbreken.
