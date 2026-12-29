@@ -188,7 +188,7 @@ def test_uv_args_runs_clients_py() -> None:
     args = cases.uv_args(row)
     assert args[:4] == ["uv", "run", "--isolated", "--no-project"]
     assert args[-3:] == ["python", "clients.py", row.client]
-    assert "--with=duckdb==2.0.0" in args
+    assert "--with=duckdb==2.0.1" in args
 
 
 def test_clip_hides_key_in_output() -> None:

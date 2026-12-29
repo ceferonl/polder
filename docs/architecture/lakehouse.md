@@ -251,7 +251,7 @@ Deze aanpakken vielen af in #382.
 
 - Valt op DuckLake het antwoord op een `COMMIT` weg, dan wist DuckLake de databestanden van die transactie en is de tabel onleesbaar.
   Bij een load van dlt naar brons kan de run in Dagster dan toch slagen.
-  De fout ([duckdb/ducklake#1985](https://github.com/duckdb/ducklake/issues/1985)) treft DuckDB 2.0.0 uit `uv.lock` en ook 2.0.1, en [#449](https://github.com/ceferonl/polder/issues/449) staat er nog voor open.
+  De fout ([duckdb/ducklake#1985](https://github.com/duckdb/ducklake/issues/1985)) treft DuckDB 2.0.0 en ook 2.0.1 uit `uv.lock`, en [#449](https://github.com/ceferonl/polder/issues/449) staat er nog voor open.
   `tests/io/test_commit_reply_lost.py` speelt de fout na en staat op `xfail`.
   [Databestanden weg na een verloren antwoord op `COMMIT`](../reference/srdp.md#databestanden-weg-na-een-verloren-antwoord-op-commit) beschrijft hoe je de schade herkent.
 - Twee schrijvers op dezelfde tabel kunnen botsen, en DuckLake weigert dan een van de commits, zoals [Twee schrijvers](../reference/lake-op-objectopslag.md#twee-schrijvers) laat zien.
@@ -287,7 +287,6 @@ Deze aanpakken vielen af in #382.
   Draai daarom na een wijziging in kolommen de setup opnieuw, met `just openmetadata-setup` in Compose of `just padc-openmetadata-setup <env>` op pad C.
 - dbt werkt alleen op DuckLake, en de dbt-plugin stopt op Iceberg met een foutmelding.
   De plugin meldt de gekoppelde catalogus bij `dbt-duckdb` als DuckLake, want anders vervangt dbt een model met `DROP ... CASCADE`, en dat weigert DuckLake.
-- Op Iceberg kan DuckDB geen nieuwe of gewijzigde geneste kolom toevoegen aan een bestaande tabel, dus zo'n asset faalt.
 - De parameter `writer` van `LakeCatalog.connect` beperkt geen toegang, want de inloggegevens bepalen wat een verbinding mag.
 - De IO-managers van de bronsassets en van `gold_ods` kunnen niets laden.
   Een asset die brons leest, zet daarom zelf `input_manager_key`, zoals `src/srdp/cdc.py` doet.
