@@ -257,7 +257,7 @@ class _SchemaConnection:
         self._error = error
 
     def execute(self, query: str) -> None:
-        assert query == "CREATE SCHEMA IF NOT EXISTS ducklake.silver"
+        assert query == 'CREATE SCHEMA IF NOT EXISTS ducklake."silver"'
         raise self._error
 
 

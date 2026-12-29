@@ -23,6 +23,7 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Changed
 
+- Apps behind the login receive no cookies, so an app cannot use cookies of its own. OpenMetadata keeps them, because it stores its session in a cookie.
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
 - The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
 - `just audit` checks `uv.lock` for known vulnerabilities, and the development dependency `uv-secure` is gone.
@@ -236,6 +237,10 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 - A dbt model can be built more than once. Before, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
 - The marimo example shows the age breakdown and the CBS income data again.
+- A partitioned asset that uses the lake IO manager now fails with a clear error. Before, every write replaced the whole table, so only the last partition was kept.
+  Check the tables of partitioned assets that ran on an earlier release.
+- An asset cannot replace the table of another asset any more, such as `raw/eu/orders` and `raw/eu_orders`.
+- A run that lost its worker no longer blocks the queue. Dagster stops every run after 6 hours, and a job that needs more time sets the tag `dagster/max_runtime`, in seconds.
 - A writer connects to DuckLake again when `DUCKLAKE_TARGET_FILE_SIZE` is set (#433).
   The value is a whole number of bytes. The settings refuse any other value and name it in the error.
 - `/ingest/income` works on Kubernetes, because the API and the chart use the same code location name (#103).

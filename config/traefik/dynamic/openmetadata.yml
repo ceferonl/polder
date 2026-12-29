@@ -6,6 +6,8 @@
 # just docker-oidc registers the callback of every router named oauth2-proxy-*.
 # zitadel-errors turns every 401 and 403 into the login page, so the API paths
 # skip it: the UI must see the 401 of OpenMetadata for an expired token.
+# These routers have no no-cookies, because OpenMetadata keeps its own session
+# in the cookie OM_SESSION. It therefore also receives the login cookie.
 # Traefik ranks by rule length, so the PathPrefix routers win without priority.
 http:
   routers:

@@ -463,6 +463,24 @@ Do not change `LAKEKEEPER_ENCRYPTION_KEY`.
 Lakekeeper then cannot read the S3 key that it stored.
 Keep the key in one backup with the databases `lakekeeper` and `openfga`.
 
+### An asset fails with `is partitioned, and LakeIOManager replaces whole tables`
+
+- Cause: The lake IO manager replaces the whole table on every write, so a partitioned asset would keep only its last partition.
+- Fix: Remove `partitions_def` from the asset, or give the asset its own `io_manager_key` with an IO manager that writes partitions.
+- Check the data of partitioned assets that ran before this check existed. Their tables hold only the partition that ran last.
+
+### An asset fails with `belongs to asset ... Rename one of them`
+
+- Cause: Two asset keys give the same table name. For example, `raw/eu/orders` and `raw/eu_orders` both write to `raw.eu_orders`.
+- Fix: Rename one of the two assets.
+- After a rename that you want, drop the old table first. The table keeps the name of the old asset as its owner.
+
+### A run stops after 6 hours
+
+- Cause: Dagster stops every run after 6 hours, so a run that lost its worker does not block the queue.
+- Fix: Set the tag `dagster/max_runtime` on a job that needs more time. The value is a number of seconds, for example `"43200"` for 12 hours.
+- A lost run keeps its place in the queue until this limit.
+
 ### Updated container image not picked up after rebuild
 
 - Cause: The default `imagePullPolicy` is `IfNotPresent`. If you rebuild an image with the same tag, Kubernetes keeps using the cached version.

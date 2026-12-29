@@ -206,6 +206,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - In de chart krijgen `api`, `duckdb-ui`, `marimo` en `streamlit` geen schrijfsecret van de catalogus en geen superuser van Postgres: `tests/deploy/test_chart.py:test_no_app_gets_writer_or_superuser`.
 - Met Iceberg krijgen deze vier apps in Compose geen schrijfsecret van Iceberg: `tests/deploy/test_compose_iceberg.py:test_apps_get_no_iceberg_writer_secret`.
 - Alleen de API krijgt het toegangstoken van de gebruiker door: `tests/deploy/test_chart.py:test_only_the_api_gets_the_token`.
+- Geen app achter de login krijgt cookies, behalve OpenMetadata, dat zijn eigen sessie in een cookie bewaart: `tests/deploy/test_chart.py:test_no_app_receives_the_login_cookie`.
 - Dagster en de SQL-console vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role` en `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`.
 - Compose en de chart vragen dezelfde rollen: `tests/deploy/test_chart.py:test_role_gates_match_compose`.
 - Zelfregistratie staat uit in een nieuwe Zitadel uit de chart: `tests/deploy/test_chart.py:test_self_registration_is_off`.
@@ -289,8 +290,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
   Haal een ExternalSecret daarom pas weg als de chart van elke omgeving zijn Secret niet meer leest, want anders start een pod zonder sleutel.
 - Een nieuwe eigenaar vervangt de hele bucket.
   Bij een lek van [de sleutel van de eigenaar](../12-leaked-s3-key.md#replace-the-owner-key) bouw je daarom de omgeving opnieuw op.
-- Een apply met `-target` werkt een output niet bij die ook van een andere module afhangt, bleek in een lokale proef met OpenTofu 1.13.13.
-  Daarom staat `lake_service_secrets` los van `okms_secrets`.
+- Een apply met `-target` werkt een output niet bij die ook van een andere module afhangt, bleek in een lokale proef met OpenTofu 1.13.13, dus staat `lake_service_secrets` los van `okms_secrets`.
 - Na een apply in `lakehouse/envs/<env>` die een waarde wijzigt, staat de oude waarde in Secret Manager tot `just padc-secrets` klaar is.
 - Een nieuw client secret van Entra komt niet vanzelf in een bestaande koppeling, dus [vervang het ook in Zitadel](../reference/zitadel-entra.md#het-client-secret-vervangen).
 - Een account uitschakelen in Entra blokkeert alleen een nieuwe login via Entra, en een lopende sessie van Zitadel [gaf in de spike nog nieuwe tokens](../reference/zitadel-entra.md#hoe-lang-toegang-blijft).

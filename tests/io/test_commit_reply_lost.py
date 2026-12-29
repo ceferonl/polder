@@ -82,7 +82,7 @@ def _write_towns(version: int) -> None:
     catalog = ducklake_catalog_from_env()
     with contextlib.closing(catalog.connect(writer=True)) as conn:
         conn.register("source", pl.DataFrame({"id": range(ROWS), "version": [version] * ROWS}))
-        catalog.replace_table(conn, TABLE, "source")
+        catalog.replace_table(conn, TABLE, "source", "silver/orders")
 
 
 def _read_version() -> list[tuple[int, int]]:
