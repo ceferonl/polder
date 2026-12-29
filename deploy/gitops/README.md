@@ -11,7 +11,6 @@ deploy/gitops/
   lakehouse/
     base/                    # HelmRepository platform, HelmChart srdp and HelmRelease srdp
     ovhcloud/                # ExternalSecrets and external-dns for OVHcloud
-    scaleway/                # ExternalSecrets for Scaleway
   openmetadata/
     base/                    # Component with OpenMetadata and its search index, only in the leaf dev
   integration/
