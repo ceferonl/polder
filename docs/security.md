@@ -294,7 +294,8 @@ The run finished in about 39 minutes and cost 4.83 dollars.
 All 12 agents finished, and the run reviewed 88 surfaces without a recorded gap.
 It covered the four goals of the table above again.
 It filed eight findings, one high, six medium and one informational.
-These severities come from Strix, and the maintainer still has to assess each finding.
+These severities come from Strix.
+The maintainer assessed each finding on the same day, and the assessment is in the advisory.
 The findings, and the state of the findings of step 2, are in a private security advisory as `SECURITY.md` describes.
 
 The run has these limits:
