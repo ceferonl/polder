@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
 from tests.deploy.test_cloud_names import tracked_lines
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -41,3 +42,34 @@ def test_no_old_gitops_folder() -> None:
     assert not (REPO_ROOT / "deploy/gitops/srdp").exists()
     assert (REPO_ROOT / "deploy/gitops/lakehouse/base/helmchart.yaml").is_file()
     assert old_name_hits(OLD_GITOPS_FOLDER) == []
+
+
+@pytest.mark.parametrize(
+    "convention",
+    [
+        "`src/srdp`",
+        "`srdp.toml`",
+        "`SRDP_`",
+        "`*.srdp.localhost`",
+        "`srdp-chart`",
+        "`srdp-traefik`",
+        "`integration/srdp-*`",
+        "`srdp-lake-compare`",
+        "`srdp-dagster-code-hr`",
+        "Volumes `srdp-*`",
+        "`srdp.asset`",
+        "`.srdp`",
+    ],
+)
+def test_reference_lists_convention(convention: str) -> None:
+    """docs/reference/srdp.md names each convention that keeps srdp."""
+    text = (REPO_ROOT / "docs/reference/srdp.md").read_text()
+    section = text.split("## Waar `srdp` in een naam blijft", 1)[1].split("\n## ", 1)[0]
+    assert convention in section
+
+
+def test_instructions_hold_the_rule() -> None:
+    """The naming rules point to the list of conventions."""
+    text = (REPO_ROOT / ".github/instructions/names.instructions.md").read_text()
+    assert "docs/reference/srdp.md" in text
+    assert "`5512ad0`" in text

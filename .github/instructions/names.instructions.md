@@ -42,6 +42,12 @@ Name the variable in the text of the runbook.
 
 ### Names in code and files
 
+Use these rules in this order for a name with `srdp`.
+
+1. Keep a name that existed in SRDP at `5512ad0`.
+2. Follow a fixed SRDP convention for a new part that falls under it. `docs/reference/srdp.md` lists the conventions.
+3. Give each other name of our own a name that tells what the thing does, without `srdp`.
+
 - Split a file or directory that would hold generic and HR content when a second domain arrives.
 - Apply that split rule before every other rule in this list.
 - Do not put the name of the institution in a name.
