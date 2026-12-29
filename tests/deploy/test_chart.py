@@ -1538,7 +1538,6 @@ def chart_app_version() -> str:
         "values-hr.yaml",
         "values-ovhcloud-hr.yaml",
         "values-external-postgres.example.yaml",
-        "values-padc.yaml",
         "values-iceberg.yaml",
     ],
 )
@@ -3668,6 +3667,55 @@ def test_s3_key_secret_of_one_app(local_s3: list[Manifest]) -> None:
     assert {ref["name"] for ref in s3_key_refs(spec["containers"][0]["env"])} == {"x"}
     before = dict(pod_specs(local_s3))
     assert [name for name, other in pod_specs(changed) if other != before[name]] == ["api"]
+
+
+PADC_RELEASE = "9.9.9-rc.1"
+PADC_PROJECT_WORKLOADS = {
+    "srdp-dagster-webserver": "dagster-webserver",
+    "srdp-dagster-webserver-read-only": "dagster-webserver",
+    "srdp-dagster-daemon": "dagster-webserver",
+    "marimo": "marimo",
+    CODE_LOCATION: "cbs-example",
+    HR_LOCATION: "hr",
+}
+
+
+@pytest.fixture(scope="module")
+def padc_release(tmp_path_factory: pytest.TempPathFactory) -> list[Manifest]:
+    """Render pad C from a chart copy that is pinned and versioned like platform-release.yml does."""
+    chart = tmp_path_factory.mktemp("release") / "srdp-chart"
+    shutil.copytree(CHART_DIR, chart)
+    metadata = yaml.safe_load((chart / "Chart.yaml").read_text())
+    (chart / "Chart.yaml").write_text(yaml.safe_dump({**metadata, "version": PADC_RELEASE}))
+    script = REPO_ROOT / "scripts" / "platform_release.py"
+    for values_file in ("values-hr.yaml", "values-padc.yaml"):
+        # Fixed argv, no shell: every argument comes from this test module.
+        subprocess.run(  # noqa: S603
+            [sys.executable, str(script), "pin-chart", str(chart / values_file), PADC_RELEASE], check=True
+        )
+    return render(*PADC_FILES, set_values=PADC_SCALARS, chart=chart)
+
+
+@pytest.mark.parametrize(("name", "image"), PADC_PROJECT_WORKLOADS.items())
+def test_padc_runs_images_of_the_release(padc_release: list[Manifest], name: str, image: str) -> None:
+    """Every Dagster part and marimo run the image of the same platform release."""
+    spec = find(padc_release, "Deployment", name)["spec"]["template"]["spec"]
+    assert spec["containers"][0]["image"] == f"ghcr.io/ceferonl/{image}:9.9.9-rc.1"
+
+
+def test_padc_takes_only_the_sql_console_from_srdp(padc_release: list[Manifest]) -> None:
+    """The SQL console, which dev turns off, is the only image of an SRDP release on pad C."""
+    images = manifest_images(padc_release)
+    assert {image_name(i) for i in images if i.startswith(f"{PLATFORM_REGISTRY}/")} == {"duckdb-ui"}
+
+
+def test_padc_project_images_are_published(padc_release: list[Manifest]) -> None:
+    """A platform release publishes every project image that pad C pulls."""
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "platform-release.yml").read_text())
+    published = {entry["name"] for entry in workflow["jobs"]["build"]["strategy"]["matrix"]["include"]}
+    pulled = {image_name(i) for i in manifest_images(padc_release) if i.startswith(f"{PROJECT_REGISTRY}/")}
+    assert pulled
+    assert pulled <= published, pulled - published
 
 
 @pytest.mark.parametrize("app", ["api", "duckdbUi", "marimo", "streamlit"])

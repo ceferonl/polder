@@ -1267,7 +1267,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.17`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.18`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2450,7 +2450,7 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
-Dev pins chart `0.1.0-rc.17`, which has the role check of `platform-admin`.
+Dev pins chart `0.1.0-rc.18`, which has the role check of `platform-admin`.
 A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
 
 | Step of that section | On a new dev |
@@ -2707,7 +2707,7 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.17`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.18`, which has the monitoring and the alerts.
 
 This state was measured on 2026-12-25, when dev pinned an older chart.
 
@@ -2894,7 +2894,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.17`, which reads this value.
+Dev pins chart `0.1.0-rc.18`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3146,7 +3146,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.17`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.18`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -3305,6 +3305,7 @@ Each image is scanned for critical vulnerabilities before it gets a version tag,
 Each image gets its exact version as a tag, which never moves, and `latest` points at the newest stable release.
 Use `latest` for trying SRDP out, and pin the exact version (or the digest) in a deployment, so it only changes when you change it.
 The Helm chart pulls `dagster-webserver`, `duckdb-ui` and the example project images from `ghcr.io/srdp-hub` at its `appVersion`, which is the release version.
+On pad C, the chart pulls `dagster-webserver`, `marimo` and `cbs-example` from the project registry instead, as [Choosing the project images](#choosing-the-project-images) describes.
 The Dagster webserver and daemon run the same `dagster-webserver` image.
 The chart does not take `hub` and `srdp-setup` from there.
 It pulls `platform-hub` and `srdp-platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
@@ -3328,7 +3329,7 @@ gh attestation verify oci://ghcr.io/srdp-hub/srdp-setup:<version> --repo srdp-hu
 ## Releasing the platform
 
 The platform has its own releases, apart from the SRDP releases.
-A release publishes eleven project images and two Helm charts to `ghcr.io/ceferonl`.
+A release publishes fourteen project images and two Helm charts to `ghcr.io/ceferonl`.
 The registry comes from `[deploy] project_registry` in `srdp.toml`.
 
 ### Tags and versions
@@ -3381,6 +3382,9 @@ It publishes these artifacts:
 | SOAP stub image | `ghcr.io/ceferonl/soap-stub:<version>` |
 | Demo SFTP receiver image | `ghcr.io/ceferonl/uc3-sftp-receiver:<version>` |
 | Gravitee setup image | `ghcr.io/ceferonl/gravitee-setup:<version>` |
+| Dagster webserver and daemon image | `ghcr.io/ceferonl/dagster-webserver:<version>` |
+| Marimo image | `ghcr.io/ceferonl/marimo:<version>` |
+| Example code location image | `ghcr.io/ceferonl/cbs-example:<version>` |
 | Helm chart of SRDP | `oci://ghcr.io/ceferonl/charts/srdp-chart`, version `<version>` |
 | Helm chart of the integration layer | `oci://ghcr.io/ceferonl/charts/integration-chart`, version `<version>` |
 
@@ -3394,7 +3398,7 @@ The workflow runs these jobs in order:
 5. `verify` pulls every image and both charts without a login, runs `cosign verify` and runs `helm show chart`.
 
 A new package on ghcr.io is private, so `verify` fails on the first release that has it.
-This applies to `platform-hub`.
+This applies to `dagster-webserver`, `marimo` and `cbs-example`.
 Set the visibility of the package to public once, then run the job again.
 
 The Dockerfiles build on `dhi.io`.
@@ -3432,6 +3436,9 @@ The overlay repeats the `cbs-example` item of `values-prod.example.yaml`, becaus
 A custom `cbs-example` item in `values-prod.yaml` therefore has no effect.
 Keep `cbs-example` as the first item.
 Pad C adds its own layer, `values-padc.yaml`, for its environments.
+This layer takes the images of the Dagster webservers, the Dagster daemon, `marimo` and `cbs-example` from the platform release.
+All Dagster parts then have the same Dagster version as `hr`.
+The other layers take these images from the SRDP release.
 The files are part of the chart package.
 Pull the chart of the release to get the files that match it, then add them with `-f`.
 Apply the CRDs before the upgrade, because Helm never updates a CRD that exists:
@@ -3454,8 +3461,9 @@ The API reads `OEAPI_PROJECT_ID` from this key.
 Without the ConfigMap, the API pod does not start.
 
 The release pins the tag of `hr` in the chart with `scripts/platform_release.py pin-chart`.
+In `values-padc.yaml` it also pins the tags of the Dagster webservers, the Dagster daemon and `cbs-example`.
 It pins `global.tag` of `integration-chart` in the same way.
-Both tags then follow the platform version.
+These tags then follow the platform version.
 
 ### Run the platform layer on path B
 
@@ -3547,6 +3555,27 @@ These steps matter because a new run-status sensor starts at the latest event, a
 9. Set each renamed sensor to the status that you wrote down.
    Dagster gives every renamed schedule and sensor its default status.
 
+### Upgrade to PostgreSQL 18.7
+
+Follow these steps once, when an installation with Iceberg gets PostgreSQL 18.7.
+Older versions could write faulty trigram indexes, and the [release notes](https://www.postgresql.org/docs/release/18.7/) ask for a rebuild of them.
+On this platform, only the database `lakekeeper` has such indexes.
+
+1. Make a backup of all databases.
+2. Upgrade the installation.
+3. Rebuild the four indexes in the database `lakekeeper`, as the database administrator.
+
+   ```sql
+   REINDEX INDEX CONCURRENTLY public.tabular_name_namespace_name_gist_index;
+   REINDEX INDEX CONCURRENTLY public.role_project_name_gist_idx;
+   REINDEX INDEX CONCURRENTLY public.users_name_email_coalesce_gist_idx;
+   REINDEX INDEX CONCURRENTLY public.users_name_gist_idx;
+   ```
+
+   On Compose, open the database with `docker exec -it srdp-postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d lakekeeper'`.
+
+A database that was created on 18.7 does not need step 3.
+
 ### Roll back to the old Dagster names
 
 Follow these steps when a cluster goes back from the job `chain_job` to an older release.
@@ -3579,6 +3608,7 @@ Two chains can then load the same rows.
    Do this for `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard` and `charts/srdp-chart`.
    The first release with the integration layer adds seven new packages.
    They are `kafka-connect`, `uc3`, `camel`, `soap-stub`, `uc3-sftp-receiver`, `gravitee-setup` and `charts/integration-chart`.
+   The first release after `0.1.0-rc.17` adds `dagster-webserver`, `marimo` and `cbs-example`.
    Write the `/` in a chart name as `%2F` in the URL.
 5. Run `gh run rerun <run-id> --failed`.
    The `verify` job fails on the anonymous pull until every new package is public.
@@ -3610,8 +3640,9 @@ helm show chart oci://ghcr.io/ceferonl/charts/srdp-chart --version <version>
 helm show chart oci://ghcr.io/ceferonl/charts/integration-chart --version <version>
 ```
 
-A release `platform-v*` has the eleven images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
+A release `platform-v*` has the fourteen images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
 The image `platform-hub` exists from the first release after `0.1.0-rc.10`.
+The images `dagster-webserver`, `marimo` and `cbs-example` exist from the first release after `0.1.0-rc.17`.
 The release `platform-v0.1.0-rc.7` has only `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard`, `srdp-platform-setup` and `charts/srdp-chart`.
 A release `<old-tag>` has only the images that its `<old-workflow>` lists.
 Use the same `cosign verify` call for `charts/srdp-chart` and `charts/integration-chart`.

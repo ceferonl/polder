@@ -109,7 +109,7 @@ services:
   # ---------------------------------------------
   postgres:
     restart: always
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: srdp-postgres
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
@@ -866,7 +866,7 @@ services:
   grafana:
     profiles: [monitoring]
     <<: *hardened
-    image: dhi.io/grafana:13.4.0@sha256:ff2ab6c569f08e33901de8ecb0976b27889db7705d8f86279f0d940a649ed83c
+    image: dhi.io/grafana:13.4.1@sha256:7c80e1318ff28c08e59ccfba2330cf0881c1e9f3930b02bc4b93832d0606b8d5
     container_name: srdp-grafana
     # Grafana 13 uses about 250 MiB when idle. GOMEMLIMIT makes the Go runtime
     # collect garbage before the cgroup limit, so the kernel does not swap it.

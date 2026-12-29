@@ -372,7 +372,8 @@ def test_azure_up_installs_chart_with_azure_layers(stubs: Stubs) -> None:
     assert values_after(argv, "--namespace") == ["srdp"]
     strings = values_after(argv, "--set-string")
     assert f"global.srdpRegistry={REGISTRY}" in strings
-    assert f"dagster.dagster-user-deployments.deployments[0].image.repository={REGISTRY}/cbs-example" in strings
+    # The layer values-padc.yaml names the repository of cbs-example, and the release tag exists only there.
+    assert not [value for value in strings if ".image.repository=" in value]
     assert values_after(argv, "--timeout") == ["15m"]
 
 

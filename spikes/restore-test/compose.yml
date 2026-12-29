@@ -10,7 +10,7 @@ x-hardened: &hardened
 
 # The image of zitadel-db.image in deploy/kubernetes/srdp-chart/values.yaml.
 x-postgres: &postgres
-  image: docker.io/bitnami/postgresql@sha256:ea7edc281ba9f65e6af5cabbd1ade6e1a32ff473aa79395c2ffd8d6aff8b2036
+  image: docker.io/bitnami/postgresql@sha256:ba3a722cc92ac9117df59b3253734667e805fab90b01f4df50368f7964d44567
   environment:
     POSTGRESQL_PASSWORD: ${REHEARSAL_SUPERUSER_PASSWORD:?}
     POSTGRESQL_REPLICATION_MODE: master
