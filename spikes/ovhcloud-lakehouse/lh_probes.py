@@ -14,7 +14,7 @@ import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, NamedTuple, Protocol
 from urllib.parse import SplitResult, urlsplit
 
 import dlt
@@ -41,7 +41,19 @@ WRITE_CHECK = "write_check"
 SQL_TABLE = "gold.hr_employee"
 REQUEST_SECONDS = 60
 SQL_SECONDS = 300
+# The address filter takes effect within about a minute, a role within a few seconds.
+SIGN_IN_SECONDS = 180
+ROLE_SECONDS = 60
+RETRY_SECONDS = 10
 
+_ADDRESS_REFUSAL = "source address not allowed"
+# DuckDB starts the error of the token endpoint with this.
+_LOGIN_FAILED = "could not get token"
+_NETWORK = re.compile(
+    r"could not (?:connect|resolve|establish)|failed to connect|connection (?:refused|reset|timed out)"
+    r"|timeout was reached|timed out|ssl connect",
+    re.IGNORECASE,
+)
 _CLIENT_ERRORS = range(400, 500)
 _STATUS = re.compile(r"(?:[A-Za-z]+_|HTTP )([45]\d\d)\b")
 # A time-out or a rate limit says nothing about what the account may do.
@@ -52,6 +64,25 @@ _NO_SCHEMA_REFUSAL = (404, 409)
 
 class ProbeError(RuntimeError):
     """A probe does not show what it has to show."""
+
+
+class OptionsFailedError(ProbeError):
+    """Every option of a step failed."""
+
+    def __init__(self, errors: Sequence[str], last: str) -> None:
+        """Name the error of each option, and keep the text of the last one in ``last``."""
+        super().__init__("; ".join(f"option {number}: {error}" for number, error in enumerate(errors, start=1)))
+        self.last = last
+
+
+class Clock(NamedTuple):
+    """The time that a probe waits by."""
+
+    now: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+
+
+CLOCK = Clock()
 
 
 # ---------------------------------------------------------------------------
@@ -66,14 +97,21 @@ def _status(message: str) -> int | None:
     return status if status in _CLIENT_ERRORS and status not in _TRANSIENT else None
 
 
+def is_unreachable(message: str) -> bool:
+    """Tell whether the address filter or the network kept the request away."""
+    return _ADDRESS_REFUSAL in message.lower() or _NETWORK.search(message) is not None
+
+
 def is_sign_in_refusal(message: str) -> bool:
     """Tell whether a server refused the login or the attach. A missing realm can give 404."""
-    return _status(message) is not None
+    return not is_unreachable(message) and _status(message) is not None
 
 
 def is_schema_refusal(message: str) -> bool:
-    """Tell whether the catalog refused to create or drop a schema."""
-    return "s3://" not in message and _status(message) not in (None, *_NO_SCHEMA_REFUSAL)
+    """Tell whether the catalog refused to create or drop a schema. A refused login says nothing about that."""
+    if is_unreachable(message) or _LOGIN_FAILED in message.lower() or "s3://" in message:
+        return False
+    return _status(message) not in (None, 401, *_NO_SCHEMA_REFUSAL)
 
 
 def is_catalog_denial(message: str, catalog_url: str) -> bool:
@@ -104,16 +142,20 @@ def try_in_order(
         The findings that work, and the outcome with the remark and the first error.
 
     Raises:
-        Exception: What ``attempt`` raised for the last option, or for a failure that is no refusal.
+        OptionsFailedError: If more than one option failed, with the error of each.
+        Exception: What ``attempt`` raised, when the first option is the only one that was tried.
     """
     errors: list[str] = []
     for findings in options:
         try:
             note = attempt(findings)
         except Exception as err:
-            if findings == options[-1] or not refused(str(err)):
-                raise
             errors.append(f"{type(err).__name__}: {err}")
+            if findings != options[-1] and refused(str(err)):
+                continue
+            if len(errors) == 1:
+                raise
+            raise OptionsFailedError(errors, str(err)) from None
         else:
             break
     notes = [note] if note else []
@@ -127,41 +169,89 @@ def try_in_order(
 # ---------------------------------------------------------------------------
 
 
-def sign_in(findings: Findings, attempt: Callable[[Findings], str | None], realm: str) -> tuple[Findings, Noted]:
-    """Sign in, and after a refusal once more with the header of ``realm``."""
+def patiently(
+    attempt: Callable[[Findings], str | None], passing: Callable[[str], bool], seconds: float, clock: Clock
+) -> Callable[[Findings], str | None]:
+    """Return ``attempt``, repeated while ``passing`` holds for its error.
+
+    All calls of the result share the ``seconds``, which start now. Then the last error stands.
+    """
+    deadline = clock.now() + seconds
+
+    def repeated(findings: Findings) -> str | None:
+        while True:
+            try:
+                return attempt(findings)
+            except Exception as err:
+                if not passing(str(err)) or clock.now() + RETRY_SECONDS > deadline:
+                    raise
+            clock.sleep(RETRY_SECONDS)
+
+    return repeated
+
+
+def sign_in(
+    findings: Findings, attempt: Callable[[Findings], str | None], realm: str, clock: Clock = CLOCK
+) -> tuple[Findings, Noted]:
+    """Sign in, and after a refusal once more with the header of ``realm``.
+
+    It waits while the address filter or the network keeps the request away.
+    The header counts only when the login without it still fails after the login with it worked.
+    """
+    waiting = patiently(attempt, is_unreachable, SIGN_IN_SECONDS, clock)
     options = [findings]
     if realm:
         options.append(findings.model_copy(update={"realm_header": True}))
-    return try_in_order(attempt, options, is_sign_in_refusal)
+    found, noted = try_in_order(waiting, options, is_sign_in_refusal)
+    if found == findings:
+        return found, noted
+    try:
+        waiting(findings)
+    except Exception as err:
+        if not is_sign_in_refusal(str(err)):
+            raise
+        return found, noted
+    return findings, Noted("works", f"the realm header is not needed; {noted.detail}")
 
 
-def schema_step(path: Path, attempt: Callable[[Findings], str | None]) -> Noted:
+def _role_wait(
+    attempt: Callable[[Findings], str | None], first: Findings, clock: Clock
+) -> Callable[[Findings], str | None]:
+    """Repeat a refused ``first`` option for a while, because its role may not be active yet."""
+    waiting = patiently(attempt, is_schema_refusal, ROLE_SECONDS, clock)
+    return lambda findings: (waiting if findings == first else attempt)(findings)
+
+
+def schema_step(path: Path, attempt: Callable[[Findings], str | None], clock: Clock | None = None) -> Noted:
     """Do a schema change as writer and after a refusal as admin, and keep in ``path`` what works.
 
+    With a ``clock``, a refusal of the first account counts only when it stays.
     When the catalog refuses both, the findings say that the schemas go through the API, and the step fails.
     """
     findings = read_findings(path)
     options = [findings]
     if findings.writer_account == "writer":
         options.append(findings.model_copy(update={"writer_account": "admin"}))
+    if clock:
+        attempt = _role_wait(attempt, findings, clock)
     try:
         found, noted = try_in_order(attempt, options, is_schema_refusal)
     except Exception as err:
-        if is_schema_refusal(str(err)):
+        if is_schema_refusal(err.last if isinstance(err, OptionsFailedError) else str(err)):
             write_findings(path, findings.model_copy(update={"schemas_through": "api"}))
         raise
     write_findings(path, found)
     return noted
 
 
-def technical_schema_step(path: Path, attempt: Callable[[Findings], str | None]) -> Noted:
-    """Create the technical schema, and after a refusal the one with a plain name."""
+def technical_schema_step(path: Path, attempt: Callable[[Findings], str | None], clock: Clock = CLOCK) -> Noted:
+    """Create the technical schema, and after a refusal that stays the one with a plain name."""
     findings = read_findings(path)
     fallback = findings.model_copy(update={"technical_schema": TECHNICAL_FALLBACK})
     if findings.schemas_through == "api":
         write_findings(path, fallback)
         return Noted("not-applicable", f"schemas go through the API, which creates {TECHNICAL_FALLBACK}")
-    found, noted = try_in_order(attempt, [findings, fallback], is_schema_refusal)
+    found, noted = try_in_order(_role_wait(attempt, findings, clock), [findings, fallback], is_schema_refusal)
     write_findings(path, found)
     return noted
 
@@ -181,6 +271,10 @@ def _schemas(conn: duckdb.DuckDBPyConnection) -> list[str]:
 def _show_catalog(findings: Findings) -> None:
     with _connect(findings) as conn:
         _schemas(conn)
+        query = "SELECT database_name FROM duckdb_databases() WHERE database_name = ?"
+        if not conn.execute(query, [LAKE_ALIAS]).fetchall():
+            msg = f"DuckDB does not list the database {LAKE_ALIAS} after the attach"
+            raise ProbeError(msg)
 
 
 def _create_schema(schema: str, findings: Findings) -> None:
@@ -223,7 +317,7 @@ def catalog_part(recorder: Recorder, path: Path) -> None:
         return noted
 
     def schema_created() -> Noted:
-        noted = schema_step(path, functools.partial(_create_schema, schema))
+        noted = schema_step(path, functools.partial(_create_schema, schema), CLOCK)
         return Noted(noted.outcome, "; ".join(filter(None, [schema, noted.detail])))
 
     recorder.run("sign-in", signed_in)
@@ -556,7 +650,12 @@ def tables_part(recorder: Recorder, path: Path) -> None:
         nonlocal before
         findings = read_findings(path)
         with _connect(findings) as conn:
-            locations = _locations(path, _probe_tables(conn))
+            tables = _probe_tables(conn)
+            # Without both tables of DuckDB, the reset would prove less than it says.
+            if missing := [f"{schema}.{TABLE}" for schema in PROBE_SCHEMAS if (schema, TABLE) not in tables]:
+                msg = f"the listing before the reset lacks {', '.join(missing)}"
+                raise ProbeError(msg)
+            locations = _locations(path, tables)
         base = _without_scheme(S3StorageBackend(IcebergS3Settings()).get_base_path())
         dlt_table = (PROBE_SCHEMAS[0], DLT_TABLE)
         listed["dlt"] = [f"{base}/{PROBE_SCHEMAS[0]}"]
@@ -675,7 +774,11 @@ def _sql_endpoint(path: Path) -> Noted | str:
     with requests.Session() as session:
         rows = sql_rows(session, url, statement, auth)
     with _connect(read_findings(path), "reader") as conn:
-        _expect(f"rows of {SQL_TABLE}", rows, [[_count(conn, f"{LAKE_ALIAS}.{SQL_TABLE}")]])
+        count = _count(conn, f"{LAKE_ALIAS}.{SQL_TABLE}")
+    _expect(f"rows of {SQL_TABLE}", rows, [[count]])
+    if not count:
+        msg = f"{SQL_TABLE} has no rows, so the two engines agree on nothing"
+        raise ProbeError(msg)
     return f"{rows[0][0]} rows of {SQL_TABLE}, the same as DuckDB"
 
 

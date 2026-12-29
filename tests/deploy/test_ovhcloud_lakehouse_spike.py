@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tests for the local environment of the OVHcloud Lakehouse spike (#631)."""
 
+import json
 import os
 import re
 import shutil
@@ -129,15 +130,50 @@ def test_unknown_target_is_refused(tmp_path: Path) -> None:
     assert not log.exists()
 
 
-@pytest.mark.parametrize(("target", "files"), [("local", [LOCAL_SECRETS]), ("ovh", [LOCAL_SECRETS, CLOUD_SECRETS])])
-def test_target_chooses_env_files(tmp_path: Path, target: str, files: list[str]) -> None:
-    """The local file always loads, and for ovh the cloud file loads after it."""
+@pytest.mark.parametrize(("target", "value"), [("local", ""), ("ovh", "cloud-value")])
+def test_target_chooses_the_secrets(tmp_path: Path, target: str, value: str) -> None:
+    """The local file is the only env file, and for ovh the cloud values are variables, which win over it."""
     env, log = stub_env(tmp_path)
+    (tmp_path / "stub-bin" / "docker").write_text(
+        f'#!/bin/sh\necho "$*" >> "{log}"\necho "seen=$LAKEHOUSE_SPIKE_REALM" >> "{log}"\n'
+    )
     write_cloud_file(tmp_path, cloud_values())
     result = run_just("_spike-lakehouse-compose", target, "config", env=env)
     assert result.returncode == 0, result.stderr
-    words = log.read_text().split()
-    assert [Path(words[i + 1]).name for i, word in enumerate(words) if word == "--env-file"] == files
+    call, seen = log.read_text().splitlines()
+    words = call.split()
+    assert [Path(words[i + 1]).name for i, word in enumerate(words) if word == "--env-file"] == [LOCAL_SECRETS]
+    assert seen == f"seen={value}"
+
+
+AWKWARD = """a$b ${c} $$d #e f "g" 'h' i\\j \\$k"""
+
+
+@pytest.mark.host_tools("docker")
+def test_cloud_values_reach_containers_unchanged(tmp_path: Path) -> None:
+    """Compose interpolates an env file, so a secret with a `$` must not pass through one. It starts nothing."""
+    if shutil.which("docker") is None:
+        pytest.skip("needs docker")
+    home = tmp_path / "home"
+    write_cloud_file(
+        home,
+        cloud_values()
+        | {"LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET": AWKWARD, "LAKEHOUSE_SPIKE_READER_S3_SECRET": f" {AWKWARD} "},
+    )
+    env = {**os.environ, "HOME": str(home), "DOCKER_HOST": "unix:///nonexistent"}
+    profiles = ("--profile", "run", "--profile", "stack")
+    result = run_just("_spike-lakehouse-compose", "ovh", *profiles, "config", "--format", "json", env=env)
+    assert result.returncode == 0, result.stderr
+    # `config` writes each `$` of a value as `$$`.
+    environments = {
+        name: {key: str(value).replace("$$", "$") for key, value in spec["environment"].items()}
+        for name, spec in json.loads(result.stdout)["services"].items()
+        if "environment" in spec
+    }
+    for name in ("runner", "code-hr"):
+        assert environments[name]["LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET"] == AWKWARD, name
+    for name in ("runner", "api", "console", "dashboard"):
+        assert environments[name]["LAKEHOUSE_SPIKE_READER_S3_SECRET"] == f" {AWKWARD} ", name
 
 
 @pytest.mark.parametrize(("command", "code", "called"), [("up", 2, False), ("down", 0, True)])
@@ -287,8 +323,39 @@ def test_ovh_schemas_go_through_the_api_only_when_found(tmp_path: Path, through:
     result = run_just("spike-lakehouse-run", "ovh", "schemas", env=env)
     assert result.returncode == 0, result.stderr
     calls = log.read_text() if log.exists() else ""
-    assert calls.endswith("lh_api.py schemas bronze silver\n") is called
+    assert calls.endswith(" schemas bronze silver\n") is called
     assert calls.startswith("lake-1 ") is called
+
+
+def schema_stubs(home: Path, code: int) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run the part `schemas` on ovh with an API script that ends with ``code``."""
+    write_cloud_file(home, cloud_values())
+    cfg = home / ".config" / "platform"
+    (cfg / "ovhcloud-dev.secrets").write_text(
+        "TF_VAR_service_name=dev\nOVH_APPLY_CLIENT_ID=i\nOVH_APPLY_CLIENT_SECRET=s\n"
+    )
+    (cfg / "ovhcloud.secrets").write_text("TF_VAR_service_name=demo\n")
+    env, log = stub_env(home)
+    (home / "stub-bin" / "docker").write_text(
+        f'#!/bin/sh\necho "$*" >> "{log}"\n'
+        'case "$*" in\n*"show schemas_through") echo api ;;\n*"lh_workaround.py schemas") echo "bronze silver" ;;\nesac\n'
+    )
+    uv = home / "stub-bin" / "uv"
+    uv.write_text(f'#!/bin/sh\ncase "$*" in *lh_api*) echo "uv $*" >> "{log}"; exit {code} ;; esac\n')
+    uv.chmod(0o755)
+    result = run_just("spike-lakehouse-run", "ovh", "schemas", env=env)
+    return result, log.read_text().splitlines()
+
+
+@pytest.mark.parametrize(("code", "outcome"), [(0, "works-with-workaround"), (1, "fails"), (75, None)])
+def test_ovh_schemas_record_the_step(tmp_path: Path, code: int, outcome: str | None) -> None:
+    """The step says whether the API made the schemas, and a wait records nothing."""
+    result, calls = schema_stubs(tmp_path, code)
+    assert result.returncode == code, result.stderr
+    records = [call.split("lh_report.py record ")[1] for call in calls if "lh_report.py record " in call]
+    assert [record.split()[:2] for record in records] == ([["schemas-api", outcome]] if outcome else [])
+    [api] = [call for call in calls if "lh_api.py" in call]
+    assert int(api.split("--timeout ")[1].split()[0]) <= 420
 
 
 @pytest.mark.parametrize("answer", ['echo "bronze silver"; exit 1', 'echo ""'])
@@ -959,6 +1026,28 @@ def test_failed_report_gives_no_csv(cloud: Cloud) -> None:
     result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
     assert result.returncode == 0, result.stderr
     assert (cloud.home / "report.csv").read_text() == "\n"
+
+
+def test_failed_report_gives_its_last_log_line(cloud: Cloud) -> None:
+    """The last masked line of the log takes the place of the report, without the line of just."""
+    check_stub(cloud, find=0, report=1)
+    body = (cloud.home / "stub-bin" / "docker").read_text()
+    body = body.replace(
+        "echo CSV; exit 1",
+        "echo CSV; printf 'first\\nlogin refused\\n\\nerror: Recipe `x` failed with exit code 1\\n' >&2; exit 1",
+    ).replace('case "$*" in\n', 'case "$*" in\n*"lh_report.py mask"*) sed s/refused/MASKED/ ;;\n', 1)
+    (cloud.home / "stub-bin" / "docker").write_text(body)
+    result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert (cloud.home / "report.csv").read_text() == "login MASKED\n"
+
+
+def test_report_over_its_time_waits(cloud: Cloud) -> None:
+    """A report that ran out of time is no failed report: run the check again."""
+    check_stub(cloud, find=0, report=75)
+    result = run_just("spike-lakehouse-stack", "local", "check", env=cloud.env)
+    assert result.returncode == 75, result.stderr
+    assert not [call for call in cloud.calls() if "checks.py readers" in call]
 
 
 @pytest.mark.parametrize(

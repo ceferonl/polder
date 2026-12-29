@@ -3050,7 +3050,12 @@ _spike-lakehouse-compose target *args:
 	      exit 2
 	    fi
 	  fi
-	  if [ -f "$cloud" ]; then files+=(--env-file "$cloud"); fi
+	  # As variables, which win over the env file: Compose interpolates a `$` in an env file, not in a variable.
+	  if [ -f "$cloud" ]; then
+	    while IFS= read -r line || [ -n "$line" ]; do
+	      if [[ "$line" =~ ^LAKEHOUSE_SPIKE_[[:alnum:]_]+= ]]; then export "$line"; fi
+	    done < "$cloud"
+	  fi
 	fi
 	{{_spike_cube_docker}}
 	export DOCKER_BUILDKIT=0 COMPOSE_BAKE=false LAKEHOUSE_SPIKE_TARGET="$target"
@@ -3123,7 +3128,7 @@ spike-lakehouse-run target part:
 	trap 'exit 130' INT
 	trap 'exit 143' TERM HUP
 	fi
-	runner() { {{_spike_lakehouse_limit}} 500 just _spike-lakehouse-compose "$target" --profile run run --rm -T runner "$@"; }
+	runner() { {{_spike_lakehouse_limit}} "${limit:-500}" just _spike-lakehouse-compose "$target" --profile run run --rm -T runner "$@"; }
 	case "$part" in
 	  catalog|tables|sql) runner /spike/lh_probes.py "$part" ;;
 	  report) runner /spike/lh_report.py ;;
@@ -3173,13 +3178,29 @@ spike-lakehouse-run target part:
 	    ;;
 	  schemas)
 	    # A build of the image writes to stdout first, so only the last line counts.
-	    through=$(runner /spike/lh_workaround.py show schemas_through | tail -n 1)
+	    # The limits of the three runner calls and of the API keep the part within 540 seconds.
+	    through=$(limit=150 runner /spike/lh_workaround.py show schemas_through | tail -n 1)
 	    if [ "$through" != api ]; then echo "schemas go through the $through, nothing to do"; exit 0; fi
 	    # Assigned first: a failure inside a here-string would pass, and the API deletes schemas by name.
-	    line=$(runner /spike/lh_workaround.py schemas | tail -n 1)
-	    read -ra names <<< "$line"
-	    [ "${#names[@]}" -gt 0 ] || { echo "the runner named no schema" >&2; exit 1; }
-	    LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py schemas "${names[@]}"
+	    code=0
+	    names=()
+	    line=$(limit=60 runner /spike/lh_workaround.py schemas | tail -n 1) || code=$?
+	    if [ "$code" -eq 0 ]; then
+	      read -ra names <<< "$line"
+	      [ "${#names[@]}" -gt 0 ] || { echo "the runner named no schema" >&2; code=1; }
+	    fi
+	    if [ "$code" -eq 0 ]; then
+	      left=$((420 - SECONDS))
+	      LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" schemas "${names[@]}" || code=$?
+	    fi
+	    case "$code" in
+	      75) exit 75 ;; # not done yet, so there is nothing to record
+	      0) outcome=works-with-workaround; detail="API v2 made the schemas ${names[*]}" ;;
+	      *) outcome=fails; detail="API v2 did not make the schemas, exit code $code" ;;
+	    esac
+	    left=$((530 - SECONDS))
+	    limit=$((left > 1 ? left : 1)) runner /spike/lh_report.py record schemas-api "$outcome" "$detail"
+	    exit "$code"
 	    ;;
 	esac
 
@@ -3269,9 +3290,18 @@ spike-lakehouse-stack target action:
 	    runner /spike/lh_stack_checks.py finish "$run" --seconds "$(left 420)"
 	    log=$(mktemp)
 	    # A report that failed gives no CSV, also when it printed a part.
-	    if ! report=$(limited "$(left 480)" exec -T dashboard python /spike/lh_start.py report 2> "$log"); then
+	    code=0
+	    report=$(limited "$(left 480)" exec -T dashboard python /spike/lh_start.py report 2> "$log") || code=$?
+	    if [ "$code" -eq 75 ]; then exit 75; fi
+	    if [ "$code" -ne 0 ]; then
 	      report=""
-	      runner /spike/lh_report.py mask < "$log" >&2 || echo "the log of the report is not shown" >&2
+	      # The last line of the masked log goes to the check as the reason. The line of just about the recipe says nothing.
+	      if masked=$(runner /spike/lh_report.py mask < "$log"); then
+	        printf '%s\n' "$masked" >&2
+	        report=$(printf '%s\n' "$masked" | grep -iv -e '^[[:space:]]*$' -e '^error: recipe ' | tail -n 1) || report=""
+	      else
+	        echo "the log of the report is not shown" >&2
+	      fi
 	    fi
 	    runner /spike/lh_stack_checks.py readers <<< "$report"
 	    ;;

@@ -167,6 +167,56 @@ def test_mask_filters_standard_input(monkeypatch, capsys):
     assert capsys.readouterr().out == "token ***\nhttps://***/v1/*** \ufffd\n"
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "X_SPIKE_PASSWORD",
+        "X_SPIKE_TOKEN",
+        "X_SPIKE_SECRET_ACCESS_KEY",
+        "X_SPIKE_S3_KEY_ID",
+        "X_SPIKE_ACCESS_KEY_ID",
+    ],
+)
+def test_mask_hides_each_kind_of_secret(monkeypatch, name: str) -> None:
+    monkeypatch.setenv(name, "plain-value-1")
+    assert lh_report.mask("got plain-value-1.") == "got ***."
+
+
+@pytest.mark.parametrize(
+    "dsn",
+    [
+        "postgresql://hr:plain-value-1@source:5432/hr",
+        "host=source user=hr password=plain-value-1 dbname=hr",
+        "host=source password='plain-value-1'",
+    ],
+)
+def test_mask_hides_the_password_of_a_dsn(monkeypatch, dsn: str) -> None:
+    monkeypatch.setenv("HR_SOURCE_DSN", dsn)
+    assert lh_report.mask("got plain-value-1 from source") == "got *** from source"
+
+
+def test_mask_hides_a_quoted_dsn_password_both_ways(monkeypatch) -> None:
+    monkeypatch.setenv("X_SPIKE_DSN", "postgresql://hr:plain%40value@source/hr")
+    assert lh_report.mask("plain%40value plain@value") == "*** ***"
+
+
+def test_mask_leaves_short_values(monkeypatch) -> None:
+    """A value of a few characters would mangle every text that holds it."""
+    monkeypatch.setenv("X_SPIKE_KEY_ID", "spike")
+    monkeypatch.setenv("X_SPIKE_PASSWORD", "")
+    monkeypatch.setenv("X_SPIKE_DSN", "postgresql://hr:pw@source/hr")
+    assert lh_report.mask("spike pw") == "spike pw"
+
+
+def test_record_adds_a_step(tmp_path, monkeypatch) -> None:
+    """A recipe records the outcome of a part that runs on the host."""
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    lh_report.main(["record", "schemas-api", "works-with-workaround", "API v2 made the schemas bronze"])
+    [result] = lh_report.read_results(tmp_path / "steps.jsonl")
+    assert (result.step, result.outcome) == ("schemas-api", "works-with-workaround")
+    assert result.detail == "API v2 made the schemas bronze"
+
+
 def test_raw_prints_a_result_file(tmp_path, monkeypatch, capsys):
     """The file comes out as it is, so it can be copied out of the volume."""
     monkeypatch.setenv("LH_RESULTS", str(tmp_path))

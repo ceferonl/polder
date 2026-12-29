@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: MPL-2.0
 """Tests for the stack with Dagster and the readers of the OVHcloud Lakehouse spike (#631)."""
 
+import contextlib
 import io
 import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import duckdb
+import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 from report.data import REPORT_COLUMNS
 from tests.spikes.lakehouse_modules import SPIKE, load
 
+from etl.gold_ods import ODS_TABLES
 from srdp.api import main as api_main
 from srdp.io.lake import LAKE_ALIAS
 
@@ -23,6 +27,7 @@ lh_stack_checks = load("lh_stack_checks")
 lh_workaround = load("lh_workaround")
 
 REPO = Path(__file__).resolve().parents[2]
+ods_step = lh_stack_checks._ods_step  # the `stack` fixture replaces it
 UP = 1000.0
 RUN_ID = "11111111-2222-3333-4444-555555555555"
 TOKEN = "synthetic-test-token"  # noqa: S105 - a test value
@@ -346,6 +351,95 @@ def test_missing_report_fails(stack: Stack, tmp_path: Path, monkeypatch) -> None
     monkeypatch.setattr(sys, "stdin", io.StringIO("\n"))
     assert exit_code("readers") == 0
     assert outcomes(tmp_path)["stack-dashboard"][0] == "fails"
+
+
+def test_report_reason_is_recorded(stack: Stack, tmp_path: Path, monkeypatch) -> None:
+    """What the recipe gives in place of a report says why there is none."""
+    record_run(tmp_path)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("the dashboard raised: 401 Unauthorized\n"))
+    assert exit_code("readers") == 0
+    outcome, detail = outcomes(tmp_path)["stack-dashboard"]
+    assert outcome == "fails"
+    assert "gave no CSV: the dashboard raised: 401 Unauthorized" in detail
+
+
+def test_runs_error_is_named(stack: Stack, monkeypatch) -> None:
+    """Dagster answers a broken query with an error in place of the runs."""
+    graphql = stack.graphql
+    monkeypatch.setattr(
+        stack,
+        "graphql",
+        lambda query: {"runsOrError": {"message": "storage is down"}} if "runsOrError" in query else graphql(query),
+    )
+    with pytest.raises(lh_stack_checks.StackError, match="storage is down"):
+        lh_stack_checks.main(["find", "--seconds", "0"])
+    assert "PythonError { message }" in lh_stack_checks.RUNS_QUERY
+
+
+class Gold:
+    """A lake and an ODS with one row per table, which a test can make differ."""
+
+    def __init__(self, *, current: bool = True, ods_value: str = "a") -> None:
+        """Store whether gold has a current row, and what the ODS holds."""
+        self.current, self.ods_value = current, ods_value
+
+    def frame(self, entity: str, value: str) -> pl.DataFrame:
+        """Return one row of ``entity``."""
+        return pl.DataFrame({column: [value] for column in ODS_TABLES[entity].columns})
+
+    def connect(self):
+        """Open the lake, or the ODS: both are only a context with a cursor."""
+        return contextlib.nullcontext(self)
+
+    def sql(self, query: str):
+        """Return the gold table of ``query``."""
+        entity = query.rsplit("hr_", 1)[1].strip('"')
+        frame = self.frame(entity, "a").with_columns(is_current=pl.lit(self.current))
+        return types.SimpleNamespace(pl=lambda: frame)
+
+    def cursor(self):
+        """Return a cursor of the ODS."""
+        return contextlib.nullcontext(self)
+
+    def close(self) -> None:
+        """Close the ODS."""
+
+    def read_table(self, _cur: object, table, _schema) -> pl.DataFrame:
+        """Return the rows of an ODS table."""
+        return self.frame(table.name.removeprefix("hr_"), self.ods_value)
+
+
+def run_ods_step(monkeypatch, gold: Gold):
+    """Run the real comparison of gold and ODS on ``gold``."""
+    monkeypatch.setenv("ODS_PG_USER", "u")
+    monkeypatch.setenv("ODS_PG_PASSWORD", "p")
+    monkeypatch.setattr(lh_stack_checks, "apply", lambda *_args: None)
+    monkeypatch.setattr(lh_stack_checks, "LakeSettings", lambda: None)
+    monkeypatch.setattr(lh_stack_checks, "get_lake_catalog", lambda _settings: gold)
+    monkeypatch.setattr(lh_stack_checks, "connect", lambda _settings: gold)
+    monkeypatch.setattr(lh_stack_checks, "read_table", gold.read_table)
+    return ods_step(lh_workaround.Findings())
+
+
+def test_equal_ods_works(monkeypatch) -> None:
+    assert run_ods_step(monkeypatch, Gold()).outcome == "works"
+
+
+def test_ods_mismatch_fails(monkeypatch) -> None:
+    with pytest.raises(lh_stack_checks.StackError, match=r"differs from gold in .*organisation"):
+        run_ods_step(monkeypatch, Gold(ods_value="b"))
+
+
+def test_empty_gold_fails_the_ods(monkeypatch) -> None:
+    with pytest.raises(lh_stack_checks.StackError, match="no current row"):
+        run_ods_step(monkeypatch, Gold(current=False))
+
+
+def test_readers_norm_uses_the_reader(stack: Stack, monkeypatch) -> None:
+    accounts = []
+    monkeypatch.setattr(lh_stack_checks, "apply", lambda _findings, account: accounts.append(account))
+    lh_stack_checks._norm(lh_workaround.Findings())
+    assert accounts == ["reader"]
 
 
 def test_workaround_is_named(stack: Stack, tmp_path: Path, monkeypatch) -> None:

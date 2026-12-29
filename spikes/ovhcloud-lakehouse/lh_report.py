@@ -9,7 +9,8 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
+from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ValidationError
 
@@ -20,6 +21,10 @@ PASSED: tuple[Outcome, ...] = ("works", "works-with-workaround")
 
 STEPS_FILE = "steps.jsonl"
 HIDDEN = "***"
+_SECRET_NAMES = ("_SECRET", "_PASSWORD", "_TOKEN", "_SECRET_ACCESS_KEY", "_KEY_ID")
+# A shorter value would also mangle ordinary words.
+_SHORTEST_SECRET = 6
+_DSN_PASSWORD = re.compile(r"\bpassword\s*=\s*(?:'([^']*)'|(\S+))")
 _PATTERNS = (
     re.compile(r"(?<=Bearer )[^\s'\",;]+"),
     re.compile(r"eyJ[\w-]+\.[\w-]+\.[\w-]+"),
@@ -119,14 +124,36 @@ def _describe(err: Exception) -> str:
 
 
 def mask(text: str) -> str:
-    """Replace tokens, signatures, IPv4 addresses, 32-digit hex ids and ``*_SECRET`` values in ``text`` by ``***``."""
-    secrets = [value for name, value in os.environ.items() if name.endswith("_SECRET") and value]
+    """Replace secrets, tokens, signatures, IPv4 addresses and 32-digit hex ids in ``text`` by ``***``.
+
+    The secrets are the values of the variables that end in one of ``_SECRET_NAMES``,
+    and the passwords in the ``*_DSN`` variables.
+    """
     # The longest first, so a secret that contains another one disappears whole.
-    for secret in sorted(secrets, key=len, reverse=True):
+    for secret in sorted(_secret_values(), key=len, reverse=True):
         text = text.replace(secret, HIDDEN)
     for pattern in _PATTERNS:
         text = pattern.sub(HIDDEN, text)
     return text
+
+
+def _secret_values() -> set[str]:
+    """Return the secrets of the environment that are long enough to hide."""
+    values: set[str] = set()
+    for name, value in os.environ.items():
+        if name.endswith(_SECRET_NAMES):
+            values.add(value)
+        elif name.endswith("_DSN"):
+            values |= _dsn_passwords(value)
+    return {value for value in values if len(value) >= _SHORTEST_SECRET}
+
+
+def _dsn_passwords(dsn: str) -> set[str]:
+    """Return the password of a connection URL or of a ``key=value`` string, also percent-decoded."""
+    if "://" not in dsn:
+        return {quoted or plain for quoted, plain in _DSN_PASSWORD.findall(dsn)}
+    password = urlsplit(dsn).password
+    return {password, unquote(password)} if password else set()
 
 
 def render(results: Sequence[StepResult]) -> str:
@@ -147,6 +174,7 @@ def main(argv: Sequence[str] = ()) -> None:
     """Print the last result of each step in ``$LH_RESULTS/steps.jsonl`` as a Markdown table.
 
     ``unfinished <step>`` records that the step did not finish, which its next result replaces.
+    ``record <step> <outcome> <detail>`` records a step that ran on the host.
     ``mask`` copies standard input to standard output through ``mask``.
     ``raw <name>`` copies the file ``$LH_RESULTS/<name>`` to standard output.
 
@@ -156,6 +184,10 @@ def main(argv: Sequence[str] = ()) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("unfinished", help="record a step that did not finish").add_argument("step")
+    record = commands.add_parser("record", help="record the outcome of a step of the host")
+    record.add_argument("step")
+    record.add_argument("outcome", choices=get_args(Outcome))
+    record.add_argument("detail")
     commands.add_parser("mask", help="mask standard input")
     commands.add_parser("raw", help="print a file of the results").add_argument("name")
     args = parser.parse_args(argv)
@@ -173,6 +205,9 @@ def main(argv: Sequence[str] = ()) -> None:
     path = Path(os.environ["LH_RESULTS"]) / STEPS_FILE
     if args.command == "unfinished":
         Recorder(path).add(StepResult(step=args.step, outcome="fails", seconds=0, detail="did not finish"))
+        return
+    if args.command == "record":
+        Recorder(path).add(StepResult(step=args.step, outcome=args.outcome, seconds=0, detail=args.detail))
         return
     latest = {result.step: result for result in read_results(path)}
     sys.stdout.write(render(list(latest.values())))

@@ -61,6 +61,7 @@ RUNS_QUERY = """
 query Runs($filter: RunsFilter!) {
   runsOrError(filter: $filter, limit: 20) {
     ... on Runs { results { runId status creationTime tags { key value } } }
+    ... on PythonError { message }
   }
 }
 """
@@ -177,9 +178,16 @@ def _graphql(query: str, variables: dict[str, object] | None = None) -> dict:
 
 
 def _chain_runs(**criteria: object) -> list[Run]:
-    """Return the runs of the chain job that match, the newest first."""
-    data = _graphql(RUNS_QUERY, {"filter": {"pipelineName": CHAIN_JOB_NAME, **criteria}})
-    return [Run.model_validate(run) for run in data["runsOrError"]["results"]]
+    """Return the runs of the chain job that match, the newest first.
+
+    Raises:
+        StackError: If Dagster gives an error in place of the runs.
+    """
+    found = _graphql(RUNS_QUERY, {"filter": {"pipelineName": CHAIN_JOB_NAME, **criteria}})["runsOrError"]
+    if "results" not in found:
+        msg = f"Dagster gave no runs: {found.get('message', 'no message')}"
+        raise StackError(msg)
+    return [Run.model_validate(run) for run in found["results"]]
 
 
 def _scheduled_run(runs: list[Run], since: float) -> Run | None:
@@ -417,7 +425,9 @@ def _dashboard_step(findings: Findings, report: str) -> Noted:
     wanted = _norm(findings)[name]
     rows = list(csv.reader(report.strip().splitlines()))
     if not rows or tuple(rows[0]) != REPORT_COLUMNS:
-        msg = "dashboard: the report gave no CSV"
+        # Without a report, the recipe gives the last line of its log.
+        reason = report.strip().splitlines()[-1:]
+        msg = ": ".join(["dashboard: the report gave no CSV", *reason])
         raise StackError(msg)
     _expect("dashboard", name, len(rows) - 1, wanted)
     _http(f"{DASHBOARD_URL}/_stcore/health")

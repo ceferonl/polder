@@ -9,6 +9,7 @@ from pyarrow import fs
 from tests.spikes.lakehouse_modules import load
 
 lh_probes = load("lh_probes")
+lh_report = load("lh_report")
 Findings = lh_probes.Findings
 
 CATALOG = "https://catalog.example.com/api/catalog"
@@ -75,8 +76,8 @@ def test_sign_in_needs_a_realm_to_retry() -> None:
 def test_sign_in_takes_no_workaround_on_network(message: str) -> None:
     catalog = Catalog(lambda findings: not findings.realm_header, message)
     with pytest.raises(RuntimeError):
-        lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS")
-    assert len(catalog.tried) == 1
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS", clock=Time().clock)
+    assert not [findings for findings in catalog.tried if findings.realm_header]
 
 
 def test_schema_retries_with_admin(tmp_path) -> None:
@@ -101,6 +102,198 @@ def test_schema_falls_back_to_api(tmp_path) -> None:
     assert (found.writer_account, found.schemas_through) == ("writer", "api")
 
 
+ADDRESS_REFUSAL = f"Request to '{CATALOG}/v1/config' returned a non-200 status code (Forbidden_403), with reason: Source address not allowed"
+BAD_LOGIN = (
+    f'Could not get token from {CATALOG}/v1/oauth/tokens: HTTP Unauthorized_401 - {{"error":"unauthorized_client"}}'
+)
+TOKEN_ERROR = f'Could not get token from {CATALOG}/v1/oauth/tokens: HTTP BadRequest_400 - {{"error":"invalid_client"}}'
+UNAUTHORIZED = f"Request to '{CATALOG}/v1/w/namespaces' returned a non-200 status code (Unauthorized_401)"
+NO_ACCESS_DUCKDB = f"IO Error: Could not resolve hostname error for HTTP POST to '{CATALOG}/v1/w/namespaces'"
+NOT_A_REFUSAL = [ADDRESS_REFUSAL, BAD_LOGIN, TOKEN_ERROR, UNAUTHORIZED, TIMEOUT, NO_ACCESS_DUCKDB]
+
+
+class Time:
+    """A clock that moves only when the code under test sleeps."""
+
+    def __init__(self) -> None:
+        """Start at zero."""
+        self.now, self.slept = 0.0, []
+
+    def sleep(self, seconds: float) -> None:
+        """Move the clock."""
+        self.slept.append(seconds)
+        self.now += seconds
+
+    @property
+    def clock(self):
+        """The clock as the probes take it."""
+        return lh_probes.Clock(lambda: self.now, self.sleep)
+
+
+class Until:
+    """An attempt that raises a message until a moment on the clock."""
+
+    def __init__(self, time: Time, seconds: float, message: str) -> None:
+        """Fail with ``message`` before ``seconds``."""
+        self.time, self.seconds, self.message, self.tried = time, seconds, message, []
+
+    def attempt(self, findings):
+        """Raise, or do nothing."""
+        self.tried.append(findings)
+        if self.time.now < self.seconds:
+            raise RuntimeError(self.message)
+
+
+@pytest.mark.parametrize("message", NOT_A_REFUSAL)
+def test_no_schema_refusal_without_a_verdict(message: str) -> None:
+    """The address filter, a refused login and the network say nothing about a schema."""
+    assert not lh_probes.is_schema_refusal(message)
+
+
+@pytest.mark.parametrize("message", [ADDRESS_REFUSAL, TIMEOUT, NO_ACCESS_DUCKDB])
+def test_no_realm_attempt_for_address_or_network(message: str) -> None:
+    time = Time()
+    catalog = Catalog(lambda findings: not findings.realm_header, message)
+    with pytest.raises(RuntimeError):
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS", clock=time.clock)
+    assert not [findings for findings in catalog.tried if findings.realm_header]
+
+
+@pytest.mark.parametrize("message", [ADDRESS_REFUSAL, TIMEOUT])
+def test_sign_in_waits_for_filter_and_network(message: str) -> None:
+    time = Time()
+    catalog = Until(time, 60, message)
+    findings, noted = lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS", clock=time.clock)
+    assert (findings, noted.outcome) == (Findings(), "works")
+    assert time.now >= 60
+
+
+def test_sign_in_stops_waiting_after_180_seconds() -> None:
+    time = Time()
+    catalog = Until(time, 1000, ADDRESS_REFUSAL)
+    with pytest.raises(RuntimeError, match="Source address not allowed"):
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS", clock=time.clock)
+    assert 170 <= time.now <= 180
+
+
+def test_refused_login_does_not_wait() -> None:
+    time = Time()
+    catalog = Until(time, 1000, BAD_LOGIN)
+    with pytest.raises(RuntimeError, match="Unauthorized_401"):
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="", clock=time.clock)
+    assert (time.slept, len(catalog.tried)) == ([], 1)
+
+
+def test_realm_header_that_was_not_needed() -> None:
+    """A login that fails once and then works without the header is no workaround."""
+    answers = iter([BAD_LOGIN])
+
+    def attempt(_findings):
+        if message := next(answers, None):
+            raise RuntimeError(message)
+
+    findings, noted = lh_probes.sign_in(Findings(), attempt, realm="POLARIS", clock=Time().clock)
+    assert (findings, noted.outcome) == (Findings(), "works")
+    assert "Unauthorized_401" in noted.detail
+
+
+def test_schema_waits_for_the_role(tmp_path) -> None:
+    """A role that is not active yet is no limit of the product."""
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    time = Time()
+    catalog = Until(time, 30, FORBIDDEN)
+    noted = lh_probes.schema_step(path, catalog.attempt, time.clock)
+    assert noted.outcome == "works"
+    assert lh_probes.read_findings(path) == Findings()
+    assert {findings.writer_account for findings in catalog.tried} == {"writer"}
+
+
+def test_refusal_counts_after_60_seconds(tmp_path) -> None:
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    time = Time()
+    catalog = Catalog(lambda findings: findings.writer_account == "writer", FORBIDDEN)
+    noted = lh_probes.schema_step(path, catalog.attempt, time.clock)
+    assert noted.outcome == "works-with-workaround"
+    assert 50 <= time.now <= 60
+
+
+def test_technical_schema_waits_for_the_role(tmp_path) -> None:
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    time = Time()
+    catalog = Until(time, 30, FORBIDDEN)
+    noted = lh_probes.technical_schema_step(path, catalog.attempt, time.clock)
+    assert noted.outcome == "works"
+    assert lh_probes.read_findings(path).technical_schema == "_lake"
+
+
+def test_success_does_not_wait(tmp_path) -> None:
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+    time = Time()
+    lh_probes.schema_step(path, lambda _findings: None, time.clock)
+    lh_probes.technical_schema_step(path, lambda _findings: None, time.clock)
+    assert time.slept == []
+
+
+def test_every_failed_option_is_named(tmp_path) -> None:
+    path = tmp_path / "findings.json"
+    lh_probes.write_findings(path, Findings())
+
+    def attempt(findings):
+        msg = f"{FORBIDDEN} for {findings.writer_account}"
+        raise RuntimeError(msg)
+
+    with pytest.raises(RuntimeError) as caught:
+        lh_probes.schema_step(path, attempt)
+    assert "ForbiddenException for writer" in str(caught.value)
+    assert "ForbiddenException for admin" in str(caught.value)
+    assert lh_probes.read_findings(path).schemas_through == "api"
+
+
+def test_sign_in_needs_the_lake_in_the_listing(tmp_path, monkeypatch) -> None:
+    lake = Lake()
+    lake.databases = []
+    steps = _run_catalog_part(tmp_path, monkeypatch, lake)
+    assert steps["sign-in"]["outcome"] == "fails"
+    assert "lake" in steps["sign-in"]["detail"]
+    assert steps["schema-create"]["outcome"] == "skipped"
+
+
+def test_reset_needs_both_duckdb_tables(tmp_path, monkeypatch) -> None:
+    """A reset of one table says nothing about the other one."""
+    lake = Lake()
+    path = tmp_path / "steps.jsonl"
+    lh_probes.write_findings(tmp_path / "findings.json", Findings())
+    lh_probes.Recorder(path).add(lh_report.StepResult(step="sign-in", outcome="works", seconds=0))
+    monkeypatch.setattr(lh_probes, "_connect", lambda *_args: lake)
+    monkeypatch.setattr(lh_probes, "_create_tables", lambda _path: "made")
+    monkeypatch.setattr(lh_probes, "_probe_tables", lambda _conn: [("spike_probe", "duck_probe")])
+    monkeypatch.setattr(lh_probes, "_locations", lambda _path, _tables: {})
+    lh_probes.tables_part(lh_probes.Recorder(path), tmp_path / "findings.json")
+    [reset] = [result for result in lh_report.read_results(path) if result.step == "reset"]
+    assert reset.outcome == "fails"
+    assert "spike_probe_two.duck_probe" in reset.detail
+
+
+@pytest.mark.parametrize(("rows", "outcome"), [(3, "works"), (0, "fails")])
+def test_sql_endpoint_needs_rows(tmp_path, monkeypatch, rows: int, outcome: str) -> None:
+    path = tmp_path / "steps.jsonl"
+    lh_probes.write_findings(tmp_path / "findings.json", Findings())
+    lh_probes.Recorder(path).add(lh_report.StepResult(step="sign-in", outcome="works", seconds=0))
+    for name, value in (("TARGET", "ovh"), ("SQL_URL", SQL), ("SQL_CATALOG", "lh.srdp_spike")):
+        monkeypatch.setenv(f"LAKEHOUSE_SPIKE_{name}", value)
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_READER_CLIENT_ID", "id")
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_READER_CLIENT_SECRET", "pw")
+    monkeypatch.setattr(lh_probes, "sql_rows", lambda *_args: [[rows]])
+    monkeypatch.setattr(lh_probes, "_connect", lambda *_args: Lake())
+    monkeypatch.setattr(lh_probes, "_count", lambda *_args: rows)
+    lh_probes.sql_part(lh_probes.Recorder(path), tmp_path / "findings.json")
+    assert lh_report.read_results(path)[-1].outcome == outcome
+
+
 @pytest.mark.parametrize("account", ["writer", "admin"])
 def test_schema_keeps_findings_on_timeout(tmp_path, account: str) -> None:
     """A time-out of the first or of the second attempt derives no workaround."""
@@ -119,7 +312,7 @@ def test_technical_schema_falls_back(tmp_path) -> None:
     path = tmp_path / "findings.json"
     lh_probes.write_findings(path, Findings())
     catalog = Catalog(lambda findings: findings.technical_schema == "_lake", BAD_NAME)
-    noted = lh_probes.technical_schema_step(path, catalog.attempt)
+    noted = lh_probes.technical_schema_step(path, catalog.attempt, Time().clock)
     assert noted.outcome == "works-with-workaround"
     assert lh_probes.read_findings(path).technical_schema == "srdp_lake"
 
@@ -292,6 +485,7 @@ class Lake:
     def __init__(self, *schemas: str, keeps=lambda _name: False) -> None:
         """Start with ``schemas``."""
         self.schemas, self.keeps, self.statements, self.rows = set(schemas), keeps, [], []
+        self.databases = [("lake",)]
 
     def __enter__(self):
         """Open."""
@@ -305,6 +499,8 @@ class Lake:
         self.statements.append(statement)
         name = statement.rsplit(".", 1)[-1]
         self.rows = [(schema,) for schema in self.schemas] if "duckdb_schemas()" in statement else []
+        if "duckdb_databases()" in statement:
+            self.rows = self.databases
         if statement.startswith("CREATE SCHEMA"):
             self.schemas.add(name)
         if statement.startswith("DROP SCHEMA"):
