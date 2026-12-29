@@ -391,6 +391,11 @@ def _without_scheme(location: str) -> str:
     return location.split("://", 1)[1].rstrip("/")
 
 
+def _owner(schema: str) -> str:
+    """Return the asset key that owns the probe table of ``schema``."""
+    return f"{schema}/{TABLE}"
+
+
 def _create_tables(path: Path) -> str:
     findings = read_findings(path)
     with _connect(findings) as conn:
@@ -402,7 +407,7 @@ def _create_tables(path: Path) -> str:
         conn.execute(f"CREATE TEMP VIEW {SOURCE_VIEW} AS SELECT range AS id, 'row ' || range AS name FROM range(1, 4)")  # noqa: S608
         for schema in PROBE_SCHEMAS:
             catalog.ensure_schema(conn, schema)
-            catalog.replace_table(conn, _ref(schema, TABLE), SOURCE_VIEW)
+            catalog.replace_table(conn, _ref(schema, TABLE), SOURCE_VIEW, _owner(schema))
     for schema in PROBE_SCHEMAS:
         _expect(f"rows in {schema}.{TABLE}", _writer_count(path, _ref(schema, TABLE)), 3)
     return f"3 rows in {TABLE} of {' and '.join(PROBE_SCHEMAS)}"
@@ -431,7 +436,7 @@ def _replace_table(path: Path) -> str:
             f"CREATE TEMP VIEW {SOURCE_VIEW} AS SELECT range AS id, 'new ' || range AS name, range * 10 AS extra "  # noqa: S608
             "FROM range(1, 3)"
         )
-        catalog.replace_table(conn, ref, SOURCE_VIEW)
+        catalog.replace_table(conn, ref, SOURCE_VIEW, _owner(PROBE_SCHEMAS[0]))
     with _connect(findings) as conn:
         rows = conn.execute(f"SELECT id, name, extra FROM {ref} ORDER BY id").fetchall()  # noqa: S608
     _expect("rows after the replace", rows, [(1, "new 1", 10), (2, "new 2", 20)])
