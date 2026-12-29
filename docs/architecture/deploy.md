@@ -147,10 +147,10 @@ De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een 
 ### Flux
 
 In pad C en op Scaleway installeert Flux het platform.
-Flux haalt de chart uit het register en de manifesten uit deze repository, met in `deploy/gitops/lakehouse` de HelmRelease van de lakehouse en de ExternalSecrets per cloud.
+Flux haalt de chart uit het register en de manifesten uit deze repository.
 Elk cluster met Flux volgt precies één map onder `deploy/gitops/clusters`.
 Flux controleert de handtekening van de chart voordat het die installeert.
-Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform.
+Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform uit `deploy/gitops/lakehouse`.
 Het integratiecluster heeft ook `config` en `network`, en in dev `monitoring`.
 Netwerkwaarden komen uit Secret Manager, omdat adressen niet in git staan.
 In pad B installeren de `just prod-*`-recepten de chart met Helm, en installeert Flux alleen External Secrets.

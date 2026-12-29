@@ -1,7 +1,7 @@
 # SRDP in deze demo
 
 Dit bestand beschrijft de SRDP-basis waar deze demo een kopie van is.
-Het noemt de uitbreidpunten die de demo gebruikt, de bekende valkuilen en de DuckDB-versie per omgeving.
+Het noemt de uitbreidpunten die de demo gebruikt, de conventies waar `srdp` in een naam blijft, de bekende valkuilen en de DuckDB-versie per omgeving.
 
 ## De basis
 
