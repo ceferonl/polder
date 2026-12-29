@@ -22,7 +22,7 @@ De proef met Iceberg op Garage en met login via Zitadel staat in [de Iceberg-pro
 
 De spikes #94, #163, #248 en #249 liepen op een lokale S3-store met STS en op OVHcloud Object Storage in regio GRA.
 Spike #389 liep alleen op een lokale S3-store.
-De demo gebruikt volgens `uv.lock` DuckDB 2.0.0, en de spikes gebruikten 2.0.1.
+De demo gebruikt volgens `uv.lock` DuckDB 2.0.1, net als de spikes.
 
 ## DuckDB per formaat
 
