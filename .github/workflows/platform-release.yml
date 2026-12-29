@@ -24,8 +24,9 @@ concurrency:
 # env, so tests/deploy/test_platform_release.py checks that the lists match.
 env:
   PROJECT_IMAGES: >-
-    camel gravitee-setup hr kafka-connect platform-hub soap-stub
-    srdp-hr-dashboard srdp-oeapi-api srdp-platform-setup uc3 uc3-sftp-receiver
+    camel cbs-example dagster-webserver gravitee-setup hr kafka-connect marimo
+    platform-hub soap-stub srdp-hr-dashboard srdp-oeapi-api srdp-platform-setup
+    uc3 uc3-sftp-receiver
 
 jobs:
   version:
@@ -107,6 +108,16 @@ jobs:
           - name: platform-hub
             context: .
             dockerfile: services/hub/Dockerfile
+          # SRDP publishes these three too. Path C runs our own build, so every Dagster part has the versions of this uv.lock.
+          - name: dagster-webserver
+            context: .
+            dockerfile: deploy/docker/dagster-webserver.Dockerfile
+          - name: marimo
+            context: .
+            dockerfile: projects/cbs-example/notebooks/Dockerfile
+          - name: cbs-example
+            context: .
+            dockerfile: projects/cbs-example/Dockerfile
     env:
       IMAGE: ${{ needs.version.outputs.registry }}/${{ matrix.name }}
     steps:

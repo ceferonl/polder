@@ -141,6 +141,7 @@ Het vorige testdomein wordt niet verlengd ([#425](https://github.com/ceferonl/po
 ### Images, code en beschikbaarheid
 
 Images komen uit publieke registries, met onze eigen images op `ghcr.io`.
+In pad C komen ook de images van Dagster, marimo en de voorbeeldcode uit onze eigen release, zodat alle onderdelen van Dagster dezelfde versie draaien ([#672](https://github.com/ceferonl/polder/issues/672)).
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
 De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
