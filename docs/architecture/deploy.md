@@ -285,8 +285,7 @@ Een map zonder manifest is geen bruikbare back-up.
 
 ## Bekende valkuilen
 
-- Bij een upgrade van Zitadel op Kubernetes kan niemand inloggen tot de Job `srdp-zitadel-setup` klaar is.
-  Zitadel past daarbij zijn database aan, dus teruggaan vraagt een back-up van Postgres van vóór de upgrade.
+- Bij een upgrade van Zitadel op Kubernetes kan niemand inloggen tot de Job `srdp-zitadel-setup` klaar is, en teruggaan vraagt een back-up van Postgres van vóór de upgrade.
 - `docker compose down -v` [verwijdert alle data](../07-troubleshooting.md#zitadel-project-and-apps-missing-after-a-restart-docker-compose).
 - Een fout wachtwoord van een databaserol herstel je met [een nieuwe uitrol](../07-troubleshooting.md#dagster-or-zitadel-fails-with-password-authentication-failed), en nooit door het volume te verwijderen.
 - Compose en kind gebruiken allebei [poort 80 en 443](../07-troubleshooting.md#kind-create-cluster-fails-with-port-is-already-allocated).
@@ -296,7 +295,6 @@ Een map zonder manifest is geen bruikbare back-up.
 - De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login.
   De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
 - De volumes van de demo-host zijn gedeeld, dus een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
-- Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker.
-  Volg voor elke hernoeming het [runbook](../06-deployment.md#pad-c-rename-a-cloud-resource).
+- Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker, dus volg voor elke hernoeming het [runbook](../06-deployment.md#pad-c-rename-a-cloud-resource).
 - Na een nodewissel in pad C krijgt een nieuwe node pas verkeer na [een nieuwe apply](../06-deployment.md#pad-c-public-load-balancer).
 - `gitleaks dir` geeft exit 0 op een pad dat niet bestaat, dus `scripts/check_docs_patterns.py` controleert elk pad zelf.
