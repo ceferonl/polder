@@ -1,4 +1,6 @@
 import re
+import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -82,3 +84,47 @@ def test_dbt_plugin_refuses_iceberg(monkeypatch):
 
     with pytest.raises(NotImplementedError, match=f"^{re.escape(message)}$"):
         BasePlugin.create("srdp.io.dbt_plugin").configure_connection(duckdb.connect())
+
+
+PROJECT = """
+name: twice
+version: "1.0.0"
+profile: twice
+models:
+  +database: ducklake
+"""
+PROFILE = """
+twice:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ":memory:"
+      plugins:
+        - module: srdp.io.dbt_plugin
+"""
+
+
+@pytest.mark.parametrize("kind", ["view", "table"])
+def test_dbt_builds_a_model_twice(ducklake_env, tmp_path, kind):
+    """The second build replaces the model of the first, and DuckLake refuses DROP ... CASCADE."""
+    project = tmp_path / "project"
+    (project / "models").mkdir(parents=True)
+    (project / "dbt_project.yml").write_text(PROJECT)
+    (project / "profiles.yml").write_text(PROFILE)
+    (project / "models" / "numbers.sql").write_text(f"{{{{ config(materialized='{kind}') }}}} select 1 as n")
+    # Dagster starts a new dbt process for each run.
+    build = [
+        sys.executable,
+        "-m",
+        "dbt.cli.main",
+        "build",
+        "--project-dir",
+        str(project),
+        "--profiles-dir",
+        str(project),
+    ]
+
+    results = [subprocess.run(build, capture_output=True, text=True, check=False) for _ in range(2)]  # noqa: S603
+
+    assert [result.returncode for result in results] == [0, 0], results[-1].stdout

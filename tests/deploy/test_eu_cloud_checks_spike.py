@@ -2433,7 +2433,7 @@ def test_unknown_paris_step_is_refused(tmp_path: Path) -> None:
 
 
 MANIFESTS = COMPOSE_FILE.parent / "manifests"
-SCHEMA = REPO_ROOT / "tests/deploy/schemas/kubernetes-json-schema/source/v1.19.0/_definitions.json"
+SCHEMA = REPO_ROOT / "tests/deploy/schemas/kubernetes-json-schema/source/v1.30.0/_definitions.json"
 KINDS = {
     "Pod": "io.k8s.api.core.v1.Pod",
     "PersistentVolumeClaim": "io.k8s.api.core.v1.PersistentVolumeClaim",

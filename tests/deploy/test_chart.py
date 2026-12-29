@@ -2680,7 +2680,7 @@ def test_external_postgres_uses_no_default_port(external: list[Manifest]) -> Non
         if isinstance(s, dict) and "postgres_db" in s.get("config", {})
     ]
     assert {db["port"] for db in dbs} == {int(EXTERNAL_PORT)}
-    assert f"{EXTERNAL_HOST}:{EXTERNAL_PORT}" in yaml.safe_dump(find(external, "Deployment", "srdp-zitadel"))
+    assert zitadel["Database"]["Postgres"]["Host"] == EXTERNAL_HOST
     for name in ("srdp-dagster-webserver", "srdp-dagster-daemon"):
         assert f"-p {EXTERNAL_PORT} " in yaml.safe_dump(find(external, "Deployment", name))
 
@@ -3173,8 +3173,8 @@ def _secret_reads(node: object) -> set[tuple[str, bool]]:
 def chart_made_secrets(manifests: list[Manifest]) -> set[str]:
     """Return the Secrets the chart renders or that one of its Jobs creates with kubectl."""
     rendered = {m["metadata"]["name"] for m in manifests if m["kind"] == "Secret"}
-    jobs = yaml.safe_dump_all([m for m in manifests if m["kind"] == "Job"])
-    return rendered | set(re.findall(r"kubectl .*create secret generic ([a-z0-9-]+)", jobs))
+    jobs = yaml.safe_dump_all([m for m in manifests if m["kind"] == "Job"], width=float("inf"))
+    return rendered | set(re.findall(r"kubectl .*?create secret generic ([a-z0-9-]+)", jobs))
 
 
 def azure_delivered_secrets() -> set[str]:

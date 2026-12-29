@@ -15,7 +15,7 @@ from kafka_access import access_check_job, run_access_check_job, skipped_checks
 from stack import CommandError, StackError
 from targets import TargetSettings
 
-SCHEMA_FILE = Path(__file__).parents[1] / "deploy/schemas/kubernetes-json-schema/source/v1.19.0/_definitions.json"
+SCHEMA_FILE = Path(__file__).parents[1] / "deploy/schemas/kubernetes-json-schema/source/v1.30.0/_definitions.json"
 IMAGE = "registry.example/hr@sha256:abc"
 JOB = "job.batch/kafka-access-check-x1"
 LOG = "PASS subscriber_cannot_publish\nFAIL foreign_group_is_denied: x\n"

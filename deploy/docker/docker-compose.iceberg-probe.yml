@@ -52,7 +52,7 @@ services:
 
   zitadel:
     <<: *hardened
-    image: ghcr.io/zitadel/zitadel:v4.11.1@sha256:a9f1ed98e0ab7f98cadecab90a47226b735ffad3ed0f318abd7817839518fb1a
+    image: ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323
     # Root inside the rootless Podman namespace is the host user, so the host can read the admin token.
     user: "0:0"
     command: start-from-init --masterkeyFromEnv --tlsMode external

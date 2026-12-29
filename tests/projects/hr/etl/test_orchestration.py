@@ -71,8 +71,8 @@ def test_maintenance_tick_per_format(env, outcome, request):
     """The maintenance schedule of hr requests a run on DuckLake and skips on Iceberg."""
     request.getfixturevalue(env)
     schedule = _load_defs().resolve_schedule_def(MAINTENANCE_SCHEDULE_NAME)
-    with dg.instance_for_test() as instance:
-        result = schedule(dg.build_schedule_context(instance=instance))
+    with dg.instance_for_test() as instance, dg.build_schedule_context(instance=instance) as context:
+        result = schedule(context)
     assert isinstance(result, outcome)
 
 
@@ -105,8 +105,8 @@ def test_schedule_and_sensor_run_by_default(minimal_env):
 def test_schedule_requests_run_when_idle(minimal_env):
     """Without an active chain run the schedule requests one with priority -1."""
     schedule = _load_defs().resolve_schedule_def(CHAIN_SCHEDULE_NAME)
-    with dg.instance_for_test() as instance:
-        result = schedule(dg.build_schedule_context(instance=instance))
+    with dg.instance_for_test() as instance, dg.build_schedule_context(instance=instance) as context:
+        result = schedule(context)
 
     requests = list(result) if isinstance(result, list) else [result]
     assert len(requests) == 1
@@ -118,13 +118,13 @@ def test_schedule_requests_run_when_idle(minimal_env):
 def test_schedule_skips_while_run_active(minimal_env, status):
     """With an active chain run the schedule returns a SkipReason."""
     defs = _load_defs()
-    with dg.instance_for_test() as instance:
+    with dg.instance_for_test() as instance, dg.build_schedule_context(instance=instance) as context:
         run = instance.create_run_for_job(
             job_def=defs.resolve_job_def(CHAIN_JOB_NAME),
             status=status,
             remote_job_origin=_remote_job_origin(),
         )
-        result = defs.resolve_schedule_def(CHAIN_SCHEDULE_NAME)(dg.build_schedule_context(instance=instance))
+        result = defs.resolve_schedule_def(CHAIN_SCHEDULE_NAME)(context)
 
     assert isinstance(result, dg.SkipReason)
     assert CHAIN_JOB_NAME in result.skip_message

@@ -91,19 +91,19 @@ def test_schedule_skips_active_run(catalog):
     assert schedule.execution_timezone == "Europe/Amsterdam"
     assert schedule.default_status == dg.DefaultScheduleStatus.RUNNING
 
-    with dg.instance_for_test() as instance:
+    with dg.instance_for_test() as instance, dg.build_schedule_context(instance=instance) as context:
         instance.create_run_for_job(
             job_def=dg.GraphDefinition(name="other_job", node_defs=job.graph.node_defs).to_job(),
             status=dg.DagsterRunStatus.STARTED,
             remote_job_origin=_remote_job_origin("other_job"),
         )
-        idle = schedule(dg.build_schedule_context(instance=instance))
+        idle = schedule(context)
         run = instance.create_run_for_job(
             job_def=job,
             status=dg.DagsterRunStatus.STARTED,
             remote_job_origin=_remote_job_origin(MAINTENANCE_JOB_NAME),
         )
-        busy = schedule(dg.build_schedule_context(instance=instance))
+        busy = schedule(context)
 
     assert isinstance(idle, dg.RunRequest)
     assert idle.tags["dagster/priority"] == "-1"
@@ -115,8 +115,8 @@ def test_schedule_skips_format_without_care(catalog):
     """On a format without maintenance the schedule skips, and says which format and where to read more."""
     catalog.format, catalog.has_maintenance = "iceberg", False
     job = make_lake_maintenance_job(catalog, LakeMaintenanceSettings(), [])
-    with dg.instance_for_test() as instance:
-        result = make_lake_maintenance_schedule(job, catalog)(dg.build_schedule_context(instance=instance))
+    with dg.instance_for_test() as instance, dg.build_schedule_context(instance=instance) as context:
+        result = make_lake_maintenance_schedule(job, catalog)(context)
 
     assert isinstance(result, dg.SkipReason)
     assert "iceberg" in result.skip_message
