@@ -192,3 +192,16 @@ def test_no_profile_has_no_prometheus(tmp_path: Path) -> None:
     """Without the monitoring profile the pad D project has no Prometheus."""
     project = render_project(tmp_path, PLATFORM_REQUIRED_ENV, files=INTEGRATION_FILES)
     assert "prometheus" not in project["services"]
+
+
+def test_failures_are_red() -> None:
+    """A line that counts failures is red, and only a successful delivery is green."""
+    panels = {panel["title"]: panel["fieldConfig"] for panel in json.loads(DASHBOARD.read_text())["panels"]}
+    deliveries = {
+        override["matcher"]["options"]: override["properties"][0]["value"]["fixedColor"]
+        for override in panels["UC3 deliveries"]["overrides"]
+    }
+
+    assert deliveries == {"succeeded": "green", "failed": "red"}
+    assert panels["UC3 dead letters"]["defaults"]["color"]["fixedColor"] == "red"
+    assert panels[ERRORS_TITLE]["defaults"]["color"]["fixedColor"] == "red"
