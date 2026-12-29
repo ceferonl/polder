@@ -61,7 +61,7 @@ def _rows(client: ClientName, lock: tuple[str, ...], newest: tuple[str, ...], *,
 
 
 CLIENT_MATRIX: tuple[ClientRow, ...] = (
-    *_rows("dlt-s3fs", ("dlt[filesystem,parquet]==1.33.0", "s3fs"), ("dlt[filesystem,parquet]", "s3fs"), both=True),
+    *_rows("dlt-s3fs", ("dlt[filesystem,parquet]==1.34.0", "s3fs"), ("dlt[filesystem,parquet]", "s3fs"), both=True),
     *_rows("boto3", ("boto3==1.43.117",), ("boto3",), both=True),
     *_rows("duckdb-httpfs", ("duckdb==2.0.1",), ("duckdb",), both=False),
     *_rows("polars", ("polars==2.2.0",), ("polars",), both=False),

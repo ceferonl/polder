@@ -46,7 +46,7 @@ x-flink: &flink
 
 services:
   hr-source:
-    image: docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     command: ["postgres", "-c", "wal_level=logical"]
     environment:
       POSTGRES_USER: hr
@@ -114,7 +114,7 @@ services:
 
   # Holds the databases of Lakekeeper and Marquez.
   db:
-    image: docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_USER: spike
       POSTGRES_DB: lakekeeper
