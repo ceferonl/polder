@@ -7,7 +7,8 @@ import pytest
 from film_screen import FilmScreen, RingError
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
-from secret_guard import SecretGuard, SecretLeakError
+from record import scan_frame
+from secret_guard import SecretGuard, SecretLeakError, private_findings
 
 FLASH_SCRIPT = """() => {
   document.body.textContent = "host 10.0.0.1";
@@ -18,6 +19,7 @@ SHADOW_SCRIPT = """(inner) => {
   host.attachShadow({ mode: "open" }).innerHTML = inner;
 }"""
 FRESH_GRID = "[role=grid]:not([data-stale])"
+FORM_KEY = "k0123456789abcdef0123456789abcdef"
 
 
 def _grid(values: tuple[str, str], stale: str = "") -> str:
@@ -67,6 +69,26 @@ def test_placeholder_is_found(page: Page, tmp_path: Path, shown: str) -> None:
     """A visible placeholder counts as shown."""
     with pytest.raises(SecretLeakError, match="email in 01 field"):
         _film(page, tmp_path, shown)
+
+
+def test_hidden_form_key_is_skipped(page: Page) -> None:
+    """The hidden form key of the Zitadel login page is no account id."""
+    page.set_content(f"<input type='hidden' name='$ACTION_KEY' value='{FORM_KEY}'>")
+
+    assert scan_frame(page.main_frame, private_findings, "01")
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["type='text' name='$ACTION_KEY'", "type='hidden' name='tenant'"],
+    ids=["visible", "other-name"],
+)
+def test_other_hash_field_is_found(page: Page, field: str) -> None:
+    """A visible field, and a hidden field with another name, still count."""
+    page.set_content(f"<input {field} value='{FORM_KEY}'>")
+
+    with pytest.raises(SecretLeakError, match="account id in 01 field"):
+        scan_frame(page.main_frame, private_findings, "01")
 
 
 @pytest.mark.parametrize(

@@ -46,6 +46,8 @@ De maintainer beslist of een video publiek wordt.
 - De opname start met een nagemaakt geheim op een pagina, en stopt als de controle dat geheim niet vindt.
 - Tijdens het filmen leest een scan elke 500 ms de tekst en de invulvelden van de pagina.
 - De scan zoekt de geheimen die de opname kent, en e-mailadressen, IP-adressen, account-ID's en bedragen.
+  Hij slaat alleen het verborgen veld `$ACTION_KEY` over.
+  De loginpagina van Zitadel zet daar een formuliersleutel in die op een account-ID lijkt.
 - Zit er meer dan 2 seconden tussen twee volledige scans, dan stopt de opname van video 2.
   De opnames van video 1, 3, 4, 5, 6, 7 en 8 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
 - Na het samenvoegen controleert de opname de video en de gegevens over het bestand op de bekende geheimen.
