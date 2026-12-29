@@ -1267,7 +1267,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.15`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.18`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2450,7 +2450,7 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
-Dev pins chart `0.1.0-rc.15`, which has the role check of `platform-admin`.
+Dev pins chart `0.1.0-rc.18`, which has the role check of `platform-admin`.
 A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
 
 | Step of that section | On a new dev |
@@ -2707,7 +2707,7 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.15`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.18`, which has the monitoring and the alerts.
 
 This state was measured on 2026-12-25, when dev pinned an older chart.
 
@@ -2894,7 +2894,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.15`, which reads this value.
+Dev pins chart `0.1.0-rc.18`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3146,7 +3146,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.15`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.18`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -3529,7 +3529,7 @@ An old session has a token without the role, so step 5 is necessary.
 Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
 
 On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
-These middlewares exist from chart `0.1.0-rc.15`, and a route that names a missing middleware does not work.
+These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
 To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
 ### Upgrade to the new Dagster names

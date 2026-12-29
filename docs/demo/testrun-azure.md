@@ -28,9 +28,9 @@ Het profiel `integratie` vraagt in `azure_platform_version` een release met #516
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
 De chart vraagt sinds #643 `0.1.0-rc.15` of nieuwer, omdat Traefik de rolcontrole van de API gebruikt.
 Sinds #672 vraagt de chart een release na `0.1.0-rc.17`, omdat pad C de images `dagster-webserver`, `marimo` en `cbs-example` uit de platformrelease haalt.
-De huidige waarde `0.1.0-rc.15` heeft die images niet, dus zet eerst een nieuwere release.
+De huidige waarde `0.1.0-rc.18` voldoet aan alle drie.
 De live run van 27 december 2026 gebruikte `0.1.0-rc.14`, met een chart van vóór #643.
-`0.1.0-rc.15` is nog niet live op Azure getest.
+`0.1.0-rc.18` is nog niet live op Azure getest.
 
 ### Instellingen
 
@@ -146,7 +146,7 @@ Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe
 
 ## Integratielaag toevoegen
 
-De integratielaag vraagt [platformversie `0.1.0-rc.15`](#platformversie-voor-het-profiel-integratie) of nieuwer.
+De integratielaag vraagt [platformversie `0.1.0-rc.18`](#platformversie-voor-het-profiel-integratie) of nieuwer.
 Het testprofiel `integratie` vraagt een [release met #516](#platformversie-voor-het-profiel-integratie).
 Is de omgeving gebouwd met platformversie `0.1.0-rc.7`, draai dan eerst `just azure-up` opnieuw.
 In `0.1.0-rc.7` ontbreken de images van de integratielaag en het seed-commando `cdc-publication`.
