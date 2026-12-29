@@ -285,6 +285,28 @@ A capped run continues with `just demo-host-pentest resume <run>`, which resumes
 
 The findings across these goals are in the private security advisory.
 
+**Deep run after the version upgrades (step 3).**
+On 2026-12-29 a new deep run ran against the live stack at commit `df53ad2a`, with the maintainer's approval.
+That commit has Zitadel 4.23.2, oauth2-proxy 7.15.6 and Dagster 1.13.35.
+The run used the same version of Strix, sandbox image and model as the complete run of step 2.
+`just strix_deep_budget=10 demo-host-pentest deep` lowered the cost limit to 10 dollars.
+The run finished in about 39 minutes and cost 4.83 dollars.
+All 12 agents finished, and the run reviewed 88 surfaces without a recorded gap.
+It covered the four goals of the table above again.
+It filed eight findings, one high, six medium and one informational.
+These severities come from Strix, and the maintainer still has to assess each finding.
+The findings, and the state of the findings of step 2, are in a private security advisory as `SECURITY.md` describes.
+
+The run has these limits:
+
+- The proxy tools of Strix did not start, as in step 2, so the agents sent their requests without them.
+- OpenMetadata did not run, so the run tested only its entry.
+- The run had no browser account without a role, so it tested the separation between roles only with tokens.
+- OVHcloud dev was not a target.
+
+A surface without a finding is no proof that the surface is safe.
+[Issue #703](https://github.com/ceferonl/polder/issues/703) tracks this work.
+
 ## Reporting and Standards
 
 Report a vulnerability through [GitHub's private vulnerability reporting](https://github.com/ceferonl/polder/security/advisories/new).
