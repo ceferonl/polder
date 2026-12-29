@@ -54,6 +54,7 @@ Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan ee
 |---|---|---|
 | Beheerde Harbor als registry voor het cluster | Een nieuwe pod start ook als een publieke registry uitvalt of een image verdwijnt | #439 |
 | Eén schakelaar voor hoge beschikbaarheid | De API, de hub en de login blijven werken als één node uitvalt. Dat vraagt een cluster met meer nodes, en bij voorkeur meer zones | #411 |
+| cert-manager op OVHcloud, en daarna meer pods voor de publieke Traefik | De publieke hosts blijven bereikbaar als één pod of node uitvalt. Nu bewaart Traefik de certificaten op een volume dat maar één node kan gebruiken | #674 |
 | DuckLake eruit, nadat Iceberg de standaard is geworden (#639) | Eén tabelformaat om te bouwen, te testen en te beheren | [de spikes met tabelformaten](tabelformaten.md) |
 | Versity als S3-proxy met Lakekeeper, dat per tabel een tijdelijke sleutel uitdeelt, zodra het lake op Iceberg staat en een sleutel per dienst te ruim is | Een gelekte sleutel opent één tabel, tot hij verloopt. Kijk eerst of OVHcloud dan STS heeft of DuckDB remote signing ondersteunt | [IAM-02 in de EU-cloudanalyse](eu-cloud-checks.md#keuze) |
 | Het privé-endpoint voor objectopslag van OVHcloud, zodra het uit bèta is | Een bucket weigert dan volgens OVHcloud al het verkeer van buiten het eigen netwerk | [NET-01 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
