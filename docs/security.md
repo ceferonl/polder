@@ -153,9 +153,9 @@ The setting applies when Zitadel creates its instance.
 To turn self-registration off on an existing installation:
 
 1. Open *Default settings* in the Zitadel console.
-2. Open *Login behavior and security*.
-3. Turn off *Register allowed*.
-4. Open *Security* in the default settings, and turn off the registration of organizations.
+2. Open *Login Behavior and Security*.
+3. Turn off *User Registration allowed*.
+4. Turn off *Organization Registration allowed*.
 
 ### Give an administrator access
 
