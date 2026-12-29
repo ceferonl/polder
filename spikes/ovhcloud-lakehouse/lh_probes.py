@@ -13,6 +13,7 @@ import secrets
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
+from http import HTTPStatus
 from pathlib import Path
 from typing import Literal, NamedTuple, Protocol
 from urllib.parse import SplitResult, urlsplit
@@ -100,6 +101,11 @@ def _status(message: str) -> int | None:
 def is_unreachable(message: str) -> bool:
     """Tell whether the address filter or the network kept the request away."""
     return _ADDRESS_REFUSAL in message.lower() or _NETWORK.search(message) is not None
+
+
+def may_pass_at_sign_in(message: str) -> bool:
+    """Tell whether a sign-in can succeed later. DuckDB may drop the text of the address filter from a 403."""
+    return is_unreachable(message) or (_status(message) == HTTPStatus.FORBIDDEN and "ForbiddenException" not in message)
 
 
 def is_sign_in_refusal(message: str) -> bool:
@@ -195,10 +201,10 @@ def sign_in(
 ) -> tuple[Findings, Noted]:
     """Sign in, and after a refusal once more with the header of ``realm``.
 
-    It waits while the address filter or the network keeps the request away.
+    It waits while the address filter or the network keeps the request away, also on a 403 that says nothing more.
     The header counts only when the login without it still fails after the login with it worked.
     """
-    waiting = patiently(attempt, is_unreachable, SIGN_IN_SECONDS, clock)
+    waiting = patiently(attempt, may_pass_at_sign_in, SIGN_IN_SECONDS, clock)
     options = [findings]
     if realm:
         options.append(findings.model_copy(update={"realm_header": True}))

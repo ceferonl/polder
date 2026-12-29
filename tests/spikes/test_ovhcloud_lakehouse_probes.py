@@ -168,6 +168,38 @@ def test_sign_in_waits_for_filter_and_network(message: str) -> None:
     assert time.now >= 60
 
 
+BARE_403 = f"Request to '{CATALOG}/v1/config' returned a non-200 status code (Forbidden_403)"
+BARE_TOKEN_403 = f"Could not get token from {CATALOG}/v1/oauth/tokens: HTTP Forbidden_403 - "
+
+
+@pytest.mark.parametrize("message", [BARE_403, BARE_TOKEN_403])
+def test_sign_in_waits_on_a_403_without_text(message: str) -> None:
+    """DuckDB may drop the text of the address filter."""
+    time = Time()
+    catalog = Until(time, 60, message)
+    findings, noted = lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS", clock=time.clock)
+    assert (findings, noted.outcome) == (Findings(), "works")
+    assert time.now >= 60
+    assert not [tried for tried in catalog.tried if tried.realm_header]
+
+
+def test_lasting_403_tries_the_realm_after_the_wait() -> None:
+    time = Time()
+    catalog = Catalog(lambda findings: not findings.realm_header, BARE_403)
+    findings, noted = lh_probes.sign_in(Findings(), catalog.attempt, realm="POLARIS", clock=time.clock)
+    assert (findings.realm_header, noted.outcome) == (True, "works-with-workaround")
+    assert 170 <= time.now <= 180
+
+
+@pytest.mark.parametrize("message", [BAD_LOGIN, FORBIDDEN])
+def test_sign_in_does_not_wait_on_a_known_refusal(message: str) -> None:
+    time = Time()
+    catalog = Until(time, 1000, message)
+    with pytest.raises(RuntimeError):
+        lh_probes.sign_in(Findings(), catalog.attempt, realm="", clock=time.clock)
+    assert time.slept == []
+
+
 def test_sign_in_stops_waiting_after_180_seconds() -> None:
     time = Time()
     catalog = Until(time, 1000, ADDRESS_REFUSAL)

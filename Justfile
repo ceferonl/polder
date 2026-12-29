@@ -3178,9 +3178,11 @@ spike-lakehouse-run target part:
 	    ;;
 	  schemas)
 	    # A build of the image writes to stdout first, so only the last line counts.
-	    # The limits of the three runner calls and of the API keep the part within 540 seconds.
+	    # The limits of the runner calls and of the API keep the part within 540 seconds.
 	    through=$(limit=150 runner /spike/lh_workaround.py show schemas_through | tail -n 1)
 	    if [ "$through" != api ]; then echo "schemas go through the $through, nothing to do"; exit 0; fi
+	    # So a wait or a crash leaves no pass of an earlier call.
+	    limit=60 runner /spike/lh_report.py unfinished schemas-api
 	    # Assigned first: a failure inside a here-string would pass, and the API deletes schemas by name.
 	    code=0
 	    names=()
@@ -3194,7 +3196,7 @@ spike-lakehouse-run target part:
 	      LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" schemas "${names[@]}" || code=$?
 	    fi
 	    case "$code" in
-	      75) exit 75 ;; # not done yet, so there is nothing to record
+	      75) exit 75 ;; # not done yet, so the step stays unfinished
 	      0) outcome=works-with-workaround; detail="API v2 made the schemas ${names[*]}" ;;
 	      *) outcome=fails; detail="API v2 did not make the schemas, exit code $code" ;;
 	    esac

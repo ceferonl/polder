@@ -349,9 +349,10 @@ def schema_stubs(home: Path, code: int) -> tuple[subprocess.CompletedProcess[str
 
 @pytest.mark.parametrize(("code", "outcome"), [(0, "works-with-workaround"), (1, "fails"), (75, None)])
 def test_ovh_schemas_record_the_step(tmp_path: Path, code: int, outcome: str | None) -> None:
-    """The step says whether the API made the schemas, and a wait records nothing."""
+    """The step says whether the API made the schemas. Until then it is unfinished, so no older pass stays."""
     result, calls = schema_stubs(tmp_path, code)
     assert result.returncode == code, result.stderr
+    assert position(calls, "lh_report.py unfinished schemas-api") < position(calls, "lh_api.py")
     records = [call.split("lh_report.py record ")[1] for call in calls if "lh_report.py record " in call]
     assert [record.split()[:2] for record in records] == ([["schemas-api", outcome]] if outcome else [])
     [api] = [call for call in calls if "lh_api.py" in call]
