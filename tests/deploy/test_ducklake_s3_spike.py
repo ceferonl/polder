@@ -161,7 +161,7 @@ def test_compose_pins_images_by_digest() -> None:
 
 def test_compose_runner_uses_lock_duckdb() -> None:
     """The runner installs the DuckDB version of uv.lock."""
-    assert "--with=duckdb==2.0.0" in compose_file()["services"]["runner"]["entrypoint"]
+    assert "--with=duckdb==2.0.1" in compose_file()["services"]["runner"]["entrypoint"]
 
 
 def test_compose_has_no_lakekeeper() -> None:
