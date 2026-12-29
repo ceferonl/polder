@@ -100,10 +100,10 @@ Het dashboard heeft zes panels.
 |---|---|
 | `API calls` | het aantal aanroepen per seconde op de API-poort van de gateway |
 | `API response time (mean)` | de gemiddelde responstijd van die aanroepen |
-| `API errors per status code` | het aantal 4xx- en 5xx-antwoorden over 5 minuten, per statuscode |
-| `UC3 deliveries` | het aantal leveringen van UC3 over 5 minuten, per uitkomst (`succeeded` en `failed`) |
+| `API errors per status code` | het aantal 4xx- en 5xx-antwoorden over 5 minuten, per statuscode, in tinten rood |
+| `UC3 deliveries` | het aantal leveringen van UC3 over 5 minuten, per uitkomst (`succeeded` in groen en `failed` in rood) |
 | `UC3 delivery time (mean)` | de gemiddelde doorlooptijd van een levering over 5 minuten |
-| `UC3 dead letters` | het totaal aan dead letters sinds de start van `uc3-camel` |
+| `UC3 dead letters` | het totaal aan dead letters sinds de start van `uc3-camel`, in rood |
 
 De betekenis van de drie UC3-panels staat in `docs/demo/uc3.md`, in de sectie "Monitoring".
 
