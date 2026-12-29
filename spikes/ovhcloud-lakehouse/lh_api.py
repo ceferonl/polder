@@ -229,6 +229,7 @@ class Settings(BaseSettings):
     client_id: str = Field(validation_alias="OVH_CLIENT_ID")
     client_secret: Secret[str] = Field(validation_alias="OVH_CLIENT_SECRET")
     lakehouse_id: str | None = Field(default=None, validation_alias="LAKEHOUSE_SPIKE_ID")
+    allowed_ip: str | None = Field(default=None, validation_alias="LAKEHOUSE_SPIKE_ALLOWED_IP")
 
 
 def _redact(text: str, project_id: str) -> str:
@@ -376,10 +377,13 @@ class LakehouseApi:
         for name, schema in pending.items():
             self._wait_ready(f"{schemas}/{schema.id}", f"schema {name}", deadline)
 
-    def delete(self, lakehouse_id: str, timeout: float) -> None:
+    def delete(self, lakehouse_id: str, timeout: float) -> bool:
         """Revoke all credentials, then delete the lakehouse with its data.
 
         A lakehouse that is already gone counts as deleted.
+
+        Returns:
+            False when the API answered 404 for the lakehouse before it was deleted.
 
         Raises:
             LakehouseError: The deletion failed.
@@ -393,8 +397,9 @@ class LakehouseApi:
                 self._revoke_all(path)
                 self._delete(path)
         except NotFoundError:
-            return
+            return False
         self._wait_gone(path, f"lakehouse {house.name}", deadline)
+        return True
 
     def usage(self) -> list[str]:
         """Read the lines of the current usage that mention a lakehouse or analytics."""
@@ -649,24 +654,39 @@ def _provision(api: LakehouseApi, lakehouse_id: str, deadline: float) -> None:
 
 
 def _destroy(api: LakehouseApi, settings: Settings, deadline: float) -> None:
-    """Delete the spike lakehouse and report one that is left."""
-    if settings.lakehouse_id:
-        targets = [settings.lakehouse_id]
-    else:
-        targets = [house.id for house in api.lakehouses() if house.name.startswith(NAME_PREFIX)]
-    for lakehouse_id in targets:
-        try:
-            api.delete(lakehouse_id, _left(deadline))
-        except StillWaitingError:
-            raise
-        except LakehouseError as err:
-            # No traceback: the cause of the error can hold the project number.
-            LOG.error("lakehouse %s not deleted: %s", lakehouse_id, err)  # noqa: TRY400
-    left = [house.name for house in api.lakehouses() if house.id in targets or house.name.startswith(NAME_PREFIX)]
+    """Delete the spike lakehouse and report one that is left.
+
+    The stored ID names the only target. Without one, or when the API answers 404 for it, the name prefix does.
+    A lakehouse without a name can be the spike lakehouse, so it counts as left.
+    """
+    stored = settings.lakehouse_id
+    targets = {stored} if stored else set()
+    if not (stored and api.delete(stored, _left(deadline))):
+        named = [house.id for house in api.lakehouses() if house.name.startswith(NAME_PREFIX)]
+        targets.update(named)
+        for lakehouse_id in named:
+            if lakehouse_id != stored:
+                _delete_named(api, lakehouse_id, deadline)
+    left = [
+        house.name or "a lakehouse without a name"
+        for house in api.lakehouses()
+        if house.id in targets or house.name.startswith(NAME_PREFIX) or not house.name
+    ]
     if left:
         msg = f"still exists: {', '.join(left)}"
         raise LakehouseError(msg)
     LOG.info("no spike lakehouse is left")
+
+
+def _delete_named(api: LakehouseApi, lakehouse_id: str, deadline: float) -> None:
+    """Delete a lakehouse found by name; a refusal does not stop the others."""
+    try:
+        api.delete(lakehouse_id, _left(deadline))
+    except StillWaitingError:
+        raise
+    except LakehouseError as err:
+        # No traceback: the cause of the error can hold the project number.
+        LOG.error("lakehouse %s not deleted: %s", lakehouse_id, err)  # noqa: TRY400
 
 
 def _left(deadline: float) -> float:
@@ -679,7 +699,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check", help="show the region status and the lakehouses")
     up = commands.add_parser("up", help="create the lakehouse and its accounts, print the settings")
-    up.add_argument("--allowed-ip", help="your public IPv4 address")
+    up.add_argument("--allowed-ip", help="your public IPv4 address, else LAKEHOUSE_SPIKE_ALLOWED_IP")
     commands.add_parser("resume", help="continue `up` and print the settings")
     schemas = commands.add_parser("schemas", help="delete and recreate schemas")
     schemas.add_argument("names", nargs="+")
@@ -696,7 +716,8 @@ def _run(args: argparse.Namespace, api: LakehouseApi, settings: Settings) -> Non
             LOG.info("region %s: %s, address restrictions: %s", region.name, region.status, region.ip_restrictions)
             LOG.info("lakehouses: %s", ", ".join(house.name for house in api.lakehouses()) or "none")
         case "up":
-            lakehouse_id = api.create(f"{NAME_PREFIX}{secrets.token_hex(3)}", args.allowed_ip)
+            allowed_ip = args.allowed_ip or settings.allowed_ip
+            lakehouse_id = api.create(f"{NAME_PREFIX}{secrets.token_hex(3)}", allowed_ip)
             _emit(f"{SETTING_PREFIX}ID={lakehouse_id}")
             _provision(api, lakehouse_id, deadline)
         case "resume":

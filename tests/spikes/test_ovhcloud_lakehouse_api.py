@@ -481,6 +481,81 @@ def test_destroy_twice_succeeds(fake: FakeApi, cli: Callable[..., int], monkeypa
     assert cli("destroy") == 0
 
 
+def test_destroy_goes_on_by_name_when_the_id_is_gone(
+    fake: FakeApi, cli: Callable[..., int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stale ID does not hide another spike lakehouse."""
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_ID", "lh-1")
+    fake.on("GET", HOUSE, GONE)
+    other = f"{HOUSES}/lh-2"
+    fake.on("GET", HOUSES, [resource("lh-2", "srdp_spike_def"), resource("lh-9", "production")], [])
+    fake.on("GET", other, resource("lh-2", "srdp_spike_def"), GONE)
+    fake.on("GET", f"{other}/user", [])
+    fake.on("DELETE", other, resource("lh-2", "srdp_spike_def", "DELETING"))
+
+    assert cli("destroy") == 0
+    assert [path for method, path in fake.calls if method == "DELETE"] == [f"{other}?force=true"]
+
+
+def test_destroy_stops_on_another_error_for_the_id(
+    fake: FakeApi, cli: Callable[..., int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a 404 says that the stored ID is stale."""
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_ID", "lh-1")
+    fake.on("GET", HOUSE, httpx.Response(500, json={"message": "broken"}))
+    fake.on("GET", HOUSES, [])
+
+    assert cli("destroy") == 1
+    assert [method for method, _ in fake.calls if method != "GET"] == []
+
+
+def test_destroy_reports_another_after_the_id(
+    fake: FakeApi, cli: Callable[..., int], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Next to the stored ID, another spike lakehouse is reported and not deleted."""
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_ID", "lh-1")
+    fake.on("GET", HOUSE, resource("lh-1", "srdp_spike_abc"), GONE)
+    fake.on("GET", USERS, [])
+    fake.on("DELETE", HOUSE, resource("lh-1", "srdp_spike_abc", "DELETING"))
+    fake.on("GET", HOUSES, [resource("lh-2", "srdp_spike_def")])
+
+    assert cli("destroy") == 1
+    assert "still exists: srdp_spike_def" in caplog.text
+    assert [path for method, path in fake.calls if method == "DELETE"] == [f"{HOUSE}?force=true"]
+
+
+@pytest.mark.parametrize("stored", [None, "lh-1"])
+def test_destroy_reports_a_lakehouse_without_name(
+    fake: FakeApi,
+    cli: Callable[..., int],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    stored: str | None,
+) -> None:
+    """Without a name it may be the spike lakehouse, so it counts as left and is never deleted by name."""
+    if stored:
+        monkeypatch.setenv("LAKEHOUSE_SPIKE_ID", stored)
+    fake.on("GET", HOUSE, GONE)
+    fake.on("GET", HOUSES, [resource("lh-7", "")])
+
+    assert cli("destroy") == 1
+    assert "still exists: a lakehouse without a name" in caplog.text
+    assert [method for method, _ in fake.calls if method != "GET"] == []
+
+
+def test_up_takes_the_address_from_the_environment(
+    fake: FakeApi, cli: Callable[..., int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The address can stay out of the arguments, which the process list shows."""
+    creatable(fake)
+    fake.on("GET", HOUSE, resource("lh-1", "srdp_spike_abc", "ERROR", "broken"))
+    monkeypatch.setenv("LAKEHOUSE_SPIKE_ALLOWED_IP", ADDRESS)
+
+    assert cli("up") == 1
+    [spec] = [spec for path, spec in fake.bodies if path == HOUSES]
+    assert spec["ipRestrictions"] == [{"ip": f"{ADDRESS}/32"}]
+
+
 @pytest.mark.parametrize("after", ["READY", "ERROR"])
 def test_destroy_reports_leftover(
     fake: FakeApi, cli: Callable[..., int], caplog: pytest.LogCaptureFixture, after: str

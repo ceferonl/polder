@@ -324,6 +324,8 @@ class StubDocker(NamedTuple):
     """The exit code of the chain container."""
     dump_fails: bool = False
     mask_fails: bool = False
+    load_code: int = 0
+    """The exit code of psql, which loads the dump."""
 
 
 def run_chain(
@@ -349,7 +351,7 @@ def run_chain(
         "logs\\ *) echo RAW-OUT; echo RAW-ERR >&2 ;;\n"
         f'*"lh_report.py mask"*) cat > "{home / "filtered.log"}"; echo MASKED; exit {int(state.mask_fails)} ;;\n'
         f'*pg_dump*) echo "-- a dump"; exit {int(state.dump_fails)} ;;\n'
-        f'*" psql "*) cat > "{home / "loaded.sql"}" ;;\n'
+        f'*" psql "*) cat > "{home / "loaded.sql"}"; exit {state.load_code} ;;\n'
         "esac\n"
     )
     uv = home / "stub-bin" / "uv"
@@ -467,6 +469,16 @@ def test_ovh_chain_needs_the_dump(tmp_path: Path) -> None:
     assert [call for call in calls if not call.startswith("ps ")] == []
 
 
+@pytest.mark.parametrize("code", [2, 3])
+def test_ovh_failed_load_is_a_failure(tmp_path: Path, code: int) -> None:
+    """A failed load of the dump never passes as the usage error 2, so the lakehouse is named."""
+    write_dump(tmp_path, 1)
+    result, calls = run_chain(tmp_path, "ovh", "chain1", load_code=code)
+    assert result.returncode == 1, result.stderr
+    assert "still runs" in result.stderr
+    assert not [call for call in calls if "run -d" in call]
+
+
 def test_ovh_chain_loads_the_dump_first(tmp_path: Path) -> None:
     """On ovh the source gets the dump of the same run, and no change of its own."""
     write_dump(tmp_path, 2)
@@ -530,10 +542,28 @@ def cloud(tmp_path: Path) -> Cloud:
     return result
 
 
-def api_prints(cloud: Cloud, code: int, *extra: str) -> None:
-    """Let the stub API script print the ID and a secret, and end with `code`."""
+def api_prints(cloud: Cloud, code: int, *extra: str, before: str = "") -> None:
+    """Let the stub API script run `before`, print the ID and a secret, and end with `code`."""
     lines = ["LAKEHOUSE_SPIKE_ID=lake-1", f"LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET={CLOUD_STUB_SECRET}", *extra]
-    cloud.stub("uv", "".join(f"echo '{line}'\n" for line in lines) + f"exit {code}")
+    cloud.stub("uv", f"{before}\n" + "".join(f"echo '{line}'\n" for line in lines) + f"exit {code}")
+
+
+def run_signalled(cloud: Cloud, *recipe: str) -> subprocess.CompletedProcess[str]:
+    """Run a recipe in its own process group, which one of its stubs signals, as Ctrl-C does."""
+    just = shutil.which("just")
+    if just is None:
+        pytest.skip("needs just")
+    # Fixed argv, no shell: every argument comes from this test module.
+    return subprocess.run(  # noqa: S603
+        [just, *recipe],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=cloud.env,
+        start_new_session=True,
+        timeout=60,
+    )
 
 
 def stored(cloud: Cloud) -> dict[str, str]:
@@ -572,7 +602,7 @@ def test_check_only_reads(cloud: Cloud) -> None:
 def test_up_needs_local_reference(cloud: Cloud) -> None:
     """A refused local reference stops `up` before anything is created."""
     write_dump(cloud.home, 1)
-    cloud.stub("docker", 'case "$*" in *"lh_chain.py reference"*) exit 1 ;; esac')
+    cloud.stub("docker", 'case "$*" in *"lh_chain.py reference"*) exit 3 ;; esac')
     result = run_just("spike-lakehouse-up", env=cloud.env)
     assert result.returncode == 1, result.stderr
     assert "just spike-lakehouse-local" in result.stderr
@@ -581,17 +611,31 @@ def test_up_needs_local_reference(cloud: Cloud) -> None:
     assert check.endswith("/spike/lh_chain.py reference source-1.sql")
 
 
+@pytest.mark.parametrize(("code", "expected", "said"), [(1, 1, "could not run"), (75, 75, "not done yet")])
+def test_up_reference_check_that_did_not_run(cloud: Cloud, code: int, expected: int, said: str) -> None:
+    """A check that fails or waits says so, and does not claim that there is no reference."""
+    cloud.stub("docker", f"exit {code}")
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    assert result.returncode == expected, result.stderr
+    assert said in result.stderr
+    assert "no local reference" not in result.stderr
+    assert not [call for call in cloud.calls() if "lh_api.py" in call]
+
+
 def test_up_creates_after_the_check(cloud: Cloud) -> None:
     """The reference is checked first, then the lakehouse is made for the own address only, and each line stored."""
     write_dump(cloud.home, 1)
     write_dump(cloud.home, 2)
-    api_prints(cloud, 0)
+    api_prints(cloud, 0, before=f'echo "address=$LAKEHOUSE_SPIKE_ALLOWED_IP" >> "{cloud.log}"')
     result = run_just("spike-lakehouse-up", env=cloud.env)
     assert result.returncode == 0, result.stderr
-    check, curl, api = cloud.calls()
+    check, curl, api, address = cloud.calls()
     assert check.endswith("lh_chain.py reference source-1.sql source-2.sql")
     assert curl == "curl -4 -sSf --max-time 10 https://api.ipify.org"
-    assert " up --allowed-ip=192.0.2.10" in api
+    # The address is not an argument, which the process list would show.
+    assert api.endswith(" up")
+    assert OWN_ADDRESS not in api
+    assert address == f"address={OWN_ADDRESS}"
     assert stored(cloud) == {
         "LAKEHOUSE_SPIKE_ID": "lake-1",
         "LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET": CLOUD_STUB_SECRET,
@@ -624,22 +668,36 @@ def test_up_interrupted_after_the_id(cloud: Cloud, sent: str) -> None:
     """An interrupted `up` keeps the ID and says that the lakehouse may be running."""
     # The signal goes to the whole process group, as Ctrl-C does.
     cloud.stub("uv", f"echo LAKEHOUSE_SPIKE_ID=lake-1\nsleep 1\nkill -{sent} 0\nsleep 5")
-    just = shutil.which("just")
-    if just is None:
-        pytest.skip("needs just")
-    result = subprocess.run(  # noqa: S603
-        [just, "spike-lakehouse-up"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-        env=cloud.env,
-        start_new_session=True,
-        timeout=60,
-    )
+    result = run_signalled(cloud, "spike-lakehouse-up")
     assert result.returncode != 0
     assert stored(cloud) == {"LAKEHOUSE_SPIKE_ID": "lake-1"}
     assert "just spike-lakehouse-destroy" in result.stderr
+
+
+@pytest.mark.parametrize("sent", ["INT", "TERM", "HUP"])
+def test_destroy_interrupted(cloud: Cloud, sent: str) -> None:
+    """An interrupted `destroy` keeps every file and says that the lakehouse may still exist."""
+    files = write_all(cloud)
+    cloud.stub("uv", f"sleep 1\nkill -{sent} 0\nsleep 5")
+    result = run_signalled(cloud, "spike-lakehouse-destroy")
+    assert result.returncode != 0
+    assert "may still exist" in result.stderr
+    assert all(path.exists() for path in files)
+
+
+@pytest.mark.parametrize("sent", ["INT", "TERM", "HUP"])
+def test_run_interrupted_names_destroy(cloud: Cloud, sent: str) -> None:
+    """An interrupted part on ovh says that the lakehouse still runs."""
+    write_cloud_file(cloud.home, cloud_values())
+    cloud.stub(
+        "docker",
+        'case "$*" in\n*"show schemas_through") echo api ;;\n*"lh_workaround.py schemas") echo bronze ;;\nesac',
+    )
+    # The API script runs outside the time limit, so its signal reaches the group of the recipe.
+    cloud.stub("uv", f"sleep 1\nkill -{sent} 0\nsleep 5")
+    result = run_signalled(cloud, "spike-lakehouse-run", "ovh", "schemas")
+    assert result.returncode != 0
+    assert "still runs" in result.stderr
 
 
 @pytest.mark.parametrize("code", [0, 1])
@@ -722,7 +780,7 @@ def test_failed_report_copy_does_not_stop(cloud: Cloud) -> None:
     assert not [path for path in files if path.exists()]
 
 
-@pytest.mark.parametrize(("code", "text"), [(1, "srdp_spike_"), (75, "run just spike-lakehouse-destroy again")])
+@pytest.mark.parametrize(("code", "text"), [(1, "may still exist"), (75, "run just spike-lakehouse-destroy again")])
 def test_leftover_keeps_secrets(cloud: Cloud, code: int, text: str) -> None:
     """A delete that fails or still waits keeps every file and the environment."""
     files = write_all(cloud)
@@ -734,14 +792,15 @@ def test_leftover_keeps_secrets(cloud: Cloud, code: int, text: str) -> None:
     assert not [call for call in cloud.calls() if " down " in call]
 
 
-@pytest.mark.parametrize(("code", "kept"), [(1, False), (75, True)])
-def test_failed_destroy_forgets_the_stored_id(cloud: Cloud, code: int, *, kept: bool) -> None:
-    """After a failure the next run looks by name, so a lakehouse that the stored ID does not name goes too."""
+@pytest.mark.parametrize("code", [1, 75])
+def test_failed_destroy_keeps_the_stored_id(cloud: Cloud, code: int) -> None:
+    """The ID is the only handle that needs no name, so no failure removes it."""
     write_all(cloud)
+    before = stored(cloud)
     cloud.stub("uv", f"exit {code}")
     run_just("spike-lakehouse-destroy", env=cloud.env)
-    assert ("LAKEHOUSE_SPIKE_ID" in stored(cloud)) is kept
-    assert "LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET" in stored(cloud)
+    assert stored(cloud) == before
+    assert before["LAKEHOUSE_SPIKE_ID"] == "lake-1"
 
 
 @pytest.mark.parametrize(("code", "said"), [(0, False), (1, True), (2, False), (3, True), (75, False)])

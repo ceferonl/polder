@@ -36,6 +36,7 @@ from srdp.io.lake import LakeCatalog, LakeSettings, get_lake_catalog
 
 LOG = logging.getLogger("lh_chain")
 
+REFERENCE_REFUSED = 3  # exit code; any other one means that the check did not run
 LOCAL_TARGET = "local"
 DLT_DIR = "dlt"
 RECORD_FILE = "run.json"
@@ -223,7 +224,7 @@ def main(argv: list[str] | None = None) -> None:
     ``reference <dump names>`` checks the local rehearsal of today.
 
     Raises:
-        SystemExit: If ``reference`` finds a problem.
+        SystemExit: With code ``REFERENCE_REFUSED``, if ``reference`` finds a problem.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("1", "2", "mutate-fte", "reference"))
@@ -237,7 +238,7 @@ def main(argv: list[str] | None = None) -> None:
         for problem in problems:
             LOG.error("%s", problem)
         if problems:
-            raise SystemExit(1)
+            raise SystemExit(REFERENCE_REFUSED)
         return
     if action == "mutate-fte":
         with closing(psycopg2.connect(SourceSettings().dsn.get_secret_value())) as conn:

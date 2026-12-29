@@ -2079,6 +2079,9 @@ spike-lakehouse-run target part:
 	{{_spike_access_prelude}}
 	secrets={{quote(spike_lakehouse_secrets)}}
 	trap 'code=$?; case "$code" in 0|2|75) ;; *) echo "the lakehouse still runs and costs money, remove it with: just spike-lakehouse-destroy" >&2 ;; esac' EXIT
+	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
 	fi
 	runner() { {{_spike_lakehouse_limit}} 500 just _spike-lakehouse-compose "$target" --profile run run --rm -T runner "$@"; }
 	case "$part" in
@@ -2103,7 +2106,9 @@ spike-lakehouse-run target part:
 	      runner /spike/lh_report.py unfinished "chain-$n"
 	      if [ "$target" = ovh ]; then
 	        compose up -d --wait --wait-timeout 90 source
-	        compose exec -T source psql -v ON_ERROR_STOP=1 -q -U hr -d hr < "$dump" > /dev/null
+	        # psql can end with 2, which would pass as the usage error of this recipe.
+	        compose exec -T source psql -v ON_ERROR_STOP=1 -q -U hr -d hr < "$dump" > /dev/null \
+	          || { echo "loading $dump into the source failed" >&2; exit 1; }
 	      else
 	        if [ "$n" = 2 ]; then runner /spike/lh_chain.py mutate-fte; fi
 	        mkdir -p "$dumps"
@@ -2171,12 +2176,18 @@ spike-lakehouse-up mode='new':
 	  for dump in "$dumps"/source-*.sql; do
 	    if [ -f "$dump" ]; then found+=("${dump##*/}"); fi
 	  done
-	  {{_spike_lakehouse_limit}} 120 just _spike-lakehouse-compose local --profile run run --rm -T runner /spike/lh_chain.py reference ${found[@]+"${found[@]}"} \
-	    || { echo "no local reference of today, run just spike-lakehouse-local first" >&2; exit 1; }
+	  code=0
+	  {{_spike_lakehouse_limit}} 120 just _spike-lakehouse-compose local --profile run run --rm -T runner /spike/lh_chain.py reference ${found[@]+"${found[@]}"} || code=$?
+	  # lh_chain.py refuses with 3.
+	  case "$code" in
+	    0) ;;
+	    3) echo "no local reference of today, run just spike-lakehouse-local first" >&2; exit 1 ;;
+	    75) echo "the check of the local reference is not done yet, run just spike-lakehouse-up again" >&2; exit 75 ;;
+	    *) echo "the check of the local reference could not run, see the error above" >&2; exit 1 ;;
+	  esac
 	  args=(up)
 	  # Without the address, lh_api.py stops when the region restricts addresses.
 	  ip=$(curl -4 -sSf --max-time 10 https://api.ipify.org) || ip=""
-	  if [ -n "$ip" ]; then args+=("--allowed-ip=$ip"); fi
 	fi
 	# Store each line at once. The reader ignores signals and reads to the end, so no printed line is lost.
 	store() {
@@ -2192,7 +2203,8 @@ spike-lakehouse-up mode='new':
 	called=yes
 	left=$((480 - SECONDS))
 	set +e
-	LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" "${args[@]}" | store
+	# The address goes through the environment, because the process list shows arguments.
+	LAKEHOUSE_SPIKE_ALLOWED_IP="${ip:-}" LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" "${args[@]}" | store
 	status=("${PIPESTATUS[@]}")
 	set -e
 	if [ "${status[0]}" -ne 0 ]; then exit "${status[0]}"; fi
@@ -2206,6 +2218,9 @@ spike-lakehouse-destroy:
 	{{_spike_access_prelude}}
 	secrets={{quote(spike_lakehouse_secrets)}}
 	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse may still exist, run just spike-lakehouse-destroy again" >&2; fi' EXIT
+	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
 	report="$cfg/ovhcloud-lakehouse-spike-report"
 	stamp=$(date -u +%Y%m%dT%H%M%SZ)
 	# Copy the output of a runner command to the report. A failed copy leaves no file and does not stop the clean-up.
@@ -2236,12 +2251,7 @@ spike-lakehouse-destroy:
 	  echo "the deletion is not done yet, run just spike-lakehouse-destroy again" >&2
 	  exit 75
 	fi
-	if [ "$code" -ne 0 ]; then
-	  # The stored ID can name a lakehouse that is gone, while another one runs. Without it, the next run looks by name.
-	  if [ -f "$secrets" ]; then edit_secrets "/^LAKEHOUSE_SPIKE_ID=/d"; fi
-	  echo "the next run deletes every lakehouse named srdp_spike_* in the spike project" >&2
-	  exit "$code"
-	fi
+	if [ "$code" -ne 0 ]; then exit "$code"; fi
 	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
 	# The ovh target also runs down without the cloud secrets file.
 	{{_spike_lakehouse_limit}} 60 just _spike-lakehouse-compose ovh --profile local --profile bootstrap --profile run down -v --remove-orphans

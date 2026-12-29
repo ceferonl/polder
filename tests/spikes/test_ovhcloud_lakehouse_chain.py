@@ -344,5 +344,6 @@ def test_reference_action_exits_with_problems(
     lh_chain.main(["reference", *DUMP_NAMES])
     with pytest.raises(SystemExit) as stop:
         lh_chain.main(["reference", "source-1.sql"])
-    assert stop.value.code == 1
+    # A code of its own, which the recipe tells apart from a check that could not run.
+    assert stop.value.code == 3
     assert "source-2.sql" in caplog.text
