@@ -300,6 +300,7 @@ Neem dan opnieuw op wanneer de machine rustig is.
 |---|---|---|---|---|
 | OVHcloud dev, chart `0.1.0-rc.5` | `1659cd67` | 2026-12-25 | 96,1 s | `video-2-platform-ovhcloud.webm` en `.srt` |
 | OVHcloud dev na de herbouw op `platform.cefero.nl` (#358), chart `0.1.0-rc.15` | `058615de` | 2026-12-27 | 144,5 s | `video-2-platform-ovhcloud.webm` en `.srt` |
+| OVHcloud dev na de upgrade (#672), chart `0.1.0-rc.18` | `c40af50d` | 2026-12-29 | 141,2 s | `video-2-platform-ovhcloud.webm` en `.srt` |
 
 De opname van 27 december toont het schema en de aankondiging van de foutmelding.
 De afbeelding hieronder komt uit de opname van 25 december.
