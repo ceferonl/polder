@@ -108,13 +108,14 @@ De uitwerking van deze drie onderwerpen staat in [de vergelijking met een gedeel
 
 ## 6. Er komt een nieuwe manier om het lake te lezen of te beheren
 
-Elk onderwerp heeft een eigen moment, en Quack on Demand en de MCP-server zijn kandidaten uit #446.
+Elk onderwerp heeft een eigen moment, en Quack on Demand en de MCP-server voor data zijn kandidaten uit #446.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | [Quack on Demand](https://github.com/starlake-ai/qod), zodra SQL-clients direct op het lake moeten lezen en de catalogus tijdelijke toegang tot de opslag uitgeeft | Rechten per tabel, rij en kolom boven het lake, zonder eigen bouw | De reden dat het nu afvalt staat in #630 |
 | Cube als semantische laag, zodra een tweede afnemer dezelfde definities nodig heeft | Elke BI-tool gebruikt dezelfde definitie. Cube leest de ODS voor de actuele stand, en Trino op Iceberg als ook historie nodig is | [de spikes met een semantische laag](semantische-laag.md) |
-| Een MCP-server die alleen leest, zodra rechten per rol werken en een team data met een agent wil bevragen | Een agent ziet alleen wat de gebruiker mag zien | [les 15 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
+| Een platform-API voor agents, met `consumer-mcp`, `devops-mcp`, skills en een kleine UI, zodra #677 klaar is en een team of een externe afnemer het platform met een agent wil gebruiken | Een afnemer vindt datasets zonder toegang tot de data, en een beheerder bedient het platform met een agent | #678 |
+| Data bevragen via een MCP-server die alleen leest, zodra rechten per gebruiker op de data werken | Een agent ziet alleen wat de gebruiker mag zien | [les 15 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 
 ## 7. Een voorwaarde uit de spike met OpenLakeForge treedt in
 
