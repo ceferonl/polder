@@ -153,8 +153,9 @@ The setting applies when Zitadel creates its instance.
 To turn self-registration off on an existing installation:
 
 1. Open *Default settings* in the Zitadel console.
-2. Open *Login behavior and security*.
-3. Turn off *Register allowed*.
+2. Open *Login Behavior and Security*.
+3. Turn off *User Registration allowed*.
+4. Turn off *Organization Registration allowed*.
 
 ### Give an administrator access
 
@@ -207,7 +208,8 @@ On 2026-12-26 an authorized penetration test of the SRDP demo ran with [Strix](h
 The sandbox image was `ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759`, pinned by digest.
 The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STRIX_LLM` in `~/.config/platform/strix.secrets`.
 The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
-Only a white-box scan of a clone at that commit ran, and no attack reached the running stack.
+On that date only a white-box scan of a clone at that commit ran.
+The first live run followed on 2026-12-27.
 The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
 
@@ -223,10 +225,10 @@ It filed one finding of severity medium, found no issue on 13 surfaces, ruled ou
 Four agents did not finish, so the result is incomplete.
 Strix recorded no result for information disclosure, insecure deserialization and race conditions.
 
-The finding is a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
-The template writes deploy secrets to a `.env` file and then sets the whole checkout to mode 777.
-The GCP module is unowned and not deployed under [ADR-0017](adr/0017-core-platform-and-reference-deployments.md), so the severity stays medium.
-The fix is tracked in [issue #617](https://github.com/ceferonl/polder/issues/617).
+The finding was a world-readable secrets file in the GCP deploy template `deploy/opentofu/gcp/startup-script.sh.tpl` (CWE-732).
+The template wrote deploy secrets to a `.env` file and then set the whole checkout to mode 777.
+The GCP module had no owner and no deployment, so the severity stayed medium.
+[Issue #617](https://github.com/ceferonl/polder/issues/617) removed the whole module, because this demo does not use Google Cloud.
 
 Strix ruled out these three suspicions, because they are no real weakness:
 
@@ -236,26 +238,52 @@ Strix ruled out these three suspicions, because they are no real weakness:
 | Reflected XSS on `/token` in `src/srdp/api/main.py` | `escape()` runs on the header values before they enter the HTML. |
 | SQL injection in the OEAPI routes | The queries use bound parameters, and the routes accept only valid UUIDs and bounded paging. |
 
-**Live runs (steps 1b and 2).**
-The trial run and the deep run against the live stack did not run, so they have no duration and no cost.
-Strix runs its sandbox on a bridge network and resolves the Caido proxy port by the container's address on a named network.
-Every tool in the sandbox resolves `*.srdp.localhost` to loopback under glibc (RFC 6761), where Traefik does not listen inside the sandbox.
-Strix offers no way to override that resolution for its proxy and browser, and host networking fails the Caido port.
-The recipe `just demo-host-pentest` uses host networking, so it starts Strix but cannot complete a live run yet.
-No deep budget was derived, because the deep run did not run, so `strix_deep_budget` stays at its default of 25.
-A live path needs a change beyond the scope of this test and is tracked in [issue #618](https://github.com/ceferonl/polder/issues/618).
+Two investigations were still open when the scan reached the turn limit.
+The maintainer assessed both on 2026-12-27, and neither is a real vulnerability in this demo:
+
+| Suspicion | Reason |
+|---|---|
+| `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. The notebook calls the route inside the network without a token. Add a role check, or remove the route, before a deployment holds real data. |
+| Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). dlt 1.34.0 replaced `orjson` with `meteorjson`, so `uv.lock` no longer has it (#682). |
+
+**Trial run on the demo-host (step 1b).**
+On 2026-12-27 `just demo-host-pentest quick` ran against the live stack at commit `344621c5`.
+The run took 4 minutes and 59 seconds, with the same version of Strix, base image and model as the white-box scan.
+Strix reported a cost of $0.00, because the subscription has no per-call cost.
+It reviewed 25 surfaces on 11 hosts and filed no finding.
+It found no issue on 22 surfaces, ruled out 2 and left 1 for a follow-up.
+
+The result covers mainly the outside of the stack.
+Strix got no stable browser session for the viewer account.
+The tokens that it requested for the service accounts held no roles.
+The run therefore says nothing about the separation between roles.
+
+In the sandbox every `*.srdp.localhost` name resolves to loopback (RFC 6761), where Traefik does not listen.
+The recipe builds a sandbox from `deploy/pentest/Dockerfile` that relays `127.0.0.1:443` to Traefik on the network `srdp-app`.
+The stack does not change for a run.
+
+**Deep run (step 2).**
+On 2026-12-27 a complete deep run ran against the live stack at commit `344621c5`.
+The instructions give the role token request and the viewer browser login, so the run tested the roles and the pages behind the login.
+A first attempt on the ChatGPT subscription reached its usage limit after about 21 minutes, within a 5-hour window, and stopped before it finished.
+The complete run then used a pay-per-token model, DeepSeek V4.1 Flash on Azure AI Foundry, which has no such window.
+That model first needed its Azure deployment token-rate limit raised, because the parallel agents exceeded the default quota.
+The complete run reviewed 78 surfaces in about 21 minutes and cost about four dollars.
+It filed eight findings, one high, three medium and four low.
+These are open weaknesses of the running stack, so this page holds no detail, and they went to a private security advisory as `SECURITY.md` describes.
+A capped run continues with `just demo-host-pentest resume <run>`, which resumes the scan instead of starting it again.
+[Issue #618](https://github.com/ceferonl/polder/issues/618) tracks this work.
 
 **Coverage per goal.**
 
 | Goal | Tested live | Result |
 |---|---|---|
-| Traefik and oauth2-proxy entry | No | Blocked, see issue #618 |
-| Zitadel login, self-registration and tokens | No | Blocked, see issue #618 |
-| OEAPI API JWT check, roles and cross-role access | No | Blocked, see issue #618 |
-| Web interfaces behind the login | No | Blocked, see issue #618 |
+| Traefik and oauth2-proxy entry | Yes | Covered |
+| Zitadel login, self-registration and tokens | Yes | Covered |
+| OEAPI API JWT check, roles and cross-role access | Yes, with the role and no-role tokens | Covered |
+| Web interfaces behind the login | Yes, with the viewer session | Covered |
 
-The white-box scan read code of the OEAPI API and of the Traefik and oauth2-proxy configuration, and filed no finding there.
-A code scan does not replace the live test of these goals.
+The findings across these goals are in the private security advisory.
 
 ## Reporting and Standards
 

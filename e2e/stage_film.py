@@ -17,7 +17,10 @@ class StageError(ValueError):
 
 
 class Manifest(BaseModel, frozen=True):
-    """The origin and the start of one video, its stages in video order and the segments filmed so far."""
+    """The origin and the start of one video, its stages in video order and the segments filmed so far.
+
+    The video can be finished without the stages in `optional`.
+    """
 
     name: str
     directory: Path
@@ -25,6 +28,7 @@ class Manifest(BaseModel, frozen=True):
     started_at: AwareDatetime
     stages: tuple[str, ...]
     segments: dict[str, list[FilmSegment]]
+    optional: tuple[str, ...] = ()
 
 
 def check_stage(manifest: Manifest, stage: str, *, retake: bool) -> None:
@@ -90,7 +94,7 @@ def replace_stage(manifest: Manifest, stage: str, segments: Sequence[FilmSegment
 
 
 def ordered_segments(manifest: Manifest) -> list[FilmSegment]:
-    """Return the segments of all stages in the order of `manifest.stages`.
+    """Return the segments of all filmed stages in the order of `manifest.stages`.
 
     Args:
         manifest: Manifest of the video.
@@ -99,13 +103,13 @@ def ordered_segments(manifest: Manifest) -> list[FilmSegment]:
         The segments in video order.
 
     Raises:
-        StageError: One or more stages are not filmed. The message names all of them.
+        StageError: One or more stages that are not optional are not filmed. The message names all of them.
     """
-    missing = [stage for stage in manifest.stages if stage not in manifest.segments]
+    missing = [stage for stage in manifest.stages if stage not in manifest.segments and stage not in manifest.optional]
     if missing:
         msg = f"video {manifest.name} misses the stages: {', '.join(missing)}"
         raise StageError(msg)
-    return [segment for stage in manifest.stages for segment in manifest.segments[stage]]
+    return [segment for stage in manifest.stages for segment in manifest.segments.get(stage, [])]
 
 
 def save_manifest(manifest: Manifest) -> Path:
@@ -155,6 +159,22 @@ def find_manifest(root: Path, name: str) -> Manifest:
     raise FileNotFoundError(msg)
 
 
+def elapsed_text(seconds: float) -> str:
+    """Return a duration in Dutch.
+
+    Args:
+        seconds: The duration.
+
+    Returns:
+        Whole seconds below one minute and rounded minutes from then on.
+    """
+    whole = round(seconds)
+    if whole < SECONDS_PER_MINUTE:
+        return f"{whole} {'seconde' if whole == 1 else 'seconden'}"
+    minutes = round(seconds / SECONDS_PER_MINUTE)
+    return f"{minutes} {'minuut' if minutes == 1 else 'minuten'}"
+
+
 def cut_text(seconds: float) -> str:
     """Return the Dutch subtitle for a cut.
 
@@ -164,8 +184,5 @@ def cut_text(seconds: float) -> str:
     Returns:
         A sentence with whole seconds below one minute and rounded minutes from then on.
     """
-    whole = round(seconds)
-    if whole < SECONDS_PER_MINUTE:
-        return f"Hier is {whole} {'seconde' if whole == 1 else 'seconden'} geknipt."
-    minutes = round(seconds / SECONDS_PER_MINUTE)
-    return f"Hier is ongeveer {minutes} {'minuut' if minutes == 1 else 'minuten'} geknipt."
+    about = "" if round(seconds) < SECONDS_PER_MINUTE else "ongeveer "
+    return f"Hier is {about}{elapsed_text(seconds)} geknipt."

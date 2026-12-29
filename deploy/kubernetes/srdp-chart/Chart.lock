@@ -4,7 +4,7 @@ dependencies:
   version: 43.4.0
 - name: zitadel
   repository: https://charts.zitadel.com
-  version: 9.18.0
+  version: 9.34.1
 - name: postgresql
   repository: https://charts.bitnami.com/bitnami
   version: 18.1.11
@@ -13,6 +13,6 @@ dependencies:
   version: 9.0.0
 - name: dagster
   repository: https://dagster-io.github.io/helm
-  version: 1.13.20
-digest: sha256:86f08c95ea19905a69d14136a3b6b93b2706688946896ec3924871a47e2fe613
-generated: "2026-12-25T12:55:14.869890325+01:00"
+  version: 1.13.35
+digest: sha256:1dc04c30ae892460d688da68263f72ff563d3ce0cb4f3663e4786bd69f24dca9
+generated: "2026-12-29T10:01:32.223609285+01:00"

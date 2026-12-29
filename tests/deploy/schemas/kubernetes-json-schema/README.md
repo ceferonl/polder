@@ -1,16 +1,16 @@
 # Kubernetes JSON-schema, vastgepind
 
 De map `source/` bevat ongewijzigde bestanden uit [`yannh/kubernetes-json-schema`](https://github.com/yannh/kubernetes-json-schema).
-De Dagster-subcharts verwijzen in hun `values.schema.json` naar `v1.19.0/_definitions.json` op `raw.githubusercontent.com`.
+De subcharts verwijzen in hun `values.schema.json` naar `v1.30.0/_definitions.json` op `raw.githubusercontent.com`.
 De tests in `tests/deploy/` lezen deze kopie via `offline_chart`, zodat ze geen netwerk nodig hebben.
 De functie `helm_template` in `tests/deploy/chart_schemas.py` sluit het netwerk af voor elke render.
 Een render die toch een extern schema opvraagt, faalt daardoor altijd en toont de fout van Helm.
 
 | Gegeven | Waarde |
 |:---|:---|
-| Commit | `f1d6e007abb9a84a0a734bc28b864326f7285f03` |
-| Opgehaald op | 2026-12-25 |
-| sha256 van `source/v1.19.0/_definitions.json` | `3cb56c53720f771b9bc59895939d0715ffbb6f475004400ca201d39505af7ef0` |
+| Commit | `f82dcba5de3856cb8b0e1ae87705480528cea81b` |
+| Opgehaald op | 2026-12-29 |
+| sha256 van `source/v1.30.0/_definitions.json` | `428559f7d50d8624ce29ea144ba079309a025168e8bb7714e954dcb80d50cd9a` |
 | Licentie | Apache-2.0, zie `source/LICENSE` |
 
 ## Bijwerken

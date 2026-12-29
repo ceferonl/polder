@@ -3,7 +3,7 @@
 import contextlib
 import logging
 import re
-from collections.abc import Collection, Generator, Sequence
+from collections.abc import Collection, Sequence
 from contextlib import AbstractContextManager
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple, Self
@@ -24,9 +24,12 @@ from srdp.io.lake import (
     LakeCatalog,
     LakeFormat,
     LakeLocations,
+    TableOwnerError,
     TableVersion,
     dlt_s3_access,
     no_maintenance_message,
+    quoted_ref,
+    transaction,
 )
 from srdp.io.storage import (
     IcebergS3Settings,
@@ -42,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 _CATALOG_SECRET = "lakekeeper"  # noqa: S105  # the name of a DuckDB secret
 _ALREADY_EXISTS = "AlreadyExistsException"
+_OWNER_PROPERTY = "srdp.asset"
 _LOGIN_FIELDS = ("client_id", "client_secret", "oauth2_token_url", "oauth2_scope")
 
 
@@ -407,37 +411,48 @@ class IcebergCatalog(LakeCatalog):
         Raises:
             duckdb.Error: The commit failed on another error.
         """
-        _create_if_missing(conn, f"CREATE SCHEMA IF NOT EXISTS {LAKE_ALIAS}.{schema}")
+        _create_if_missing(conn, f"CREATE SCHEMA IF NOT EXISTS {LAKE_ALIAS}.{sql_identifier(schema)}")
 
-    def replace_table(self, conn: duckdb.DuckDBPyConnection, ref: str, source: str) -> None:
+    def replace_table(self, conn: duckdb.DuckDBPyConnection, ref: str, source: str, owner: str) -> None:
         """Replace the rows and the columns of the table ``ref``, and register the result as one version.
 
         A new table is created, with a new history. An existing table is changed in one transaction,
         so it keeps its history, and an error leaves it as it was.
         No rows over no rows makes no snapshot, and so adds no version.
+        The table property ``srdp.asset`` holds ``owner``.
 
         Args:
             conn: A connection with the catalog attached.
             ref: Fully-qualified table reference.
             source: Name of a registered view that holds the rows.
+            owner: Key of the asset that writes the table.
 
         Raises:
+            TableOwnerError: If another asset wrote the table.
             LakeRegisterError: The rows are written, but the version is not registered.
-            duckdb.Error: The rows are not written. This includes a column type that Iceberg refuses,
-                and a new or changed nested column, which DuckDB cannot add to an existing Iceberg table.
+            duckdb.Error: The rows are not written. This includes a column type that Iceberg refuses.
         """
-        _, schema, table = ref.split(".")
+        _, schema, table = ref.split(".", 2)
+        quoted = quoted_ref(ref)
         if _table_exists(conn, schema, table):
-            alterations = plan_alterations(ref, _columns(conn, ref), _columns(conn, source))
-            with _transaction(conn):
+            current = _owner(conn, quoted)
+            if current not in {None, owner}:
+                raise TableOwnerError(ref, current, owner)
+            alterations = plan_alterations(quoted, _columns(conn, quoted), _columns(conn, source))
+            with transaction(conn):
                 for alteration in alterations:
                     conn.execute(alteration)
-                conn.execute(f"DELETE FROM {ref}")  # noqa: S608
-                conn.execute(f"INSERT INTO {ref} BY NAME SELECT * FROM {source}")  # noqa: S608
+                conn.execute(f"DELETE FROM {quoted}")  # noqa: S608
+                conn.execute(f"INSERT INTO {quoted} BY NAME SELECT * FROM {source}")  # noqa: S608
         else:
             # The register of a dropped table names snapshots that no longer exist.
             _drop_table(conn, TECHNICAL_SCHEMA, _register_name(schema, table))
-            conn.execute(f"CREATE TABLE {ref} AS SELECT * FROM {source}")  # noqa: S608
+            conn.execute(f"CREATE TABLE {quoted} AS SELECT * FROM {source}")  # noqa: S608
+            current = None
+        if current is None:
+            conn.execute(
+                f"CALL set_iceberg_table_properties({quoted}, {{{sql_string(_OWNER_PROPERTY)}: {sql_string(owner)}}})"
+            )
         self._register_version(conn, ref)
 
     def _register_version(self, conn: duckdb.DuckDBPyConnection, ref: str) -> None:
@@ -448,11 +463,11 @@ class IcebergCatalog(LakeCatalog):
         Raises:
             LakeRegisterError: If a statement fails.
         """
-        _, schema, table = ref.split(".")
+        _, schema, table = ref.split(".", 2)
         register = _register_ref(_register_name(schema, table))
         snapshot_id = None
         try:
-            snapshot_id = _last_snapshot(conn, ref)
+            snapshot_id = _last_snapshot(conn, quoted_ref(ref))
             if snapshot_id is None:
                 return
             self.ensure_schema(conn, TECHNICAL_SCHEMA)
@@ -622,6 +637,15 @@ def _columns(conn: duckdb.DuckDBPyConnection, relation: str) -> list[Column]:
     return [Column(name, column_type) for name, column_type, *_ in conn.execute(f"DESCRIBE {relation}").fetchall()]
 
 
+def _owner(conn: duckdb.DuckDBPyConnection, ref: str) -> str | None:
+    """Return the asset that a table names as its owner, or None."""
+    row = conn.execute(
+        f"SELECT value FROM iceberg_table_properties({ref}) WHERE key = ?",  # noqa: S608
+        [_OWNER_PROPERTY],
+    ).fetchone()
+    return None if row is None else row[0]
+
+
 def _last_snapshot(conn: duckdb.DuckDBPyConnection, ref: str) -> int | None:
     """Return the id of the newest snapshot of a table, or None for a table that never had rows."""
     row = conn.execute(
@@ -652,20 +676,6 @@ def _drop_schema(conn: duckdb.DuckDBPyConnection, schema: str) -> None:
     for table in _table_names(conn, schema):
         _drop_table(conn, schema, table)
     conn.execute(f"DROP SCHEMA IF EXISTS {LAKE_ALIAS}.{schema}")
-
-
-@contextlib.contextmanager
-def _transaction(conn: duckdb.DuckDBPyConnection) -> Generator[None]:
-    """Commit the statements of the block together, or none of them when one fails or the run is stopped."""
-    conn.begin()
-    try:
-        yield
-        conn.commit()
-    except BaseException:
-        # A failed commit has already ended the transaction.
-        with contextlib.suppress(duckdb.TransactionException):
-            conn.rollback()
-        raise
 
 
 def iceberg_catalog_from_env() -> IcebergCatalog:

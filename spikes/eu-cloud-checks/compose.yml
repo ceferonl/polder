@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: MPL-2.0
+# Spike #619: S3 of OVHcloud, three S3 proxies with login through Zitadel, and a runner for the scripts in this directory.
+# A separate Compose project: it shares no network, volume or name with the SRDP stack.
+# Start it through `just spike-eu-cloud-run <part> [step]`, which passes ~/.config/platform/eu-cloud-spike.secrets.
+# Every variable has an empty default, because `down` also runs without key lines.
+name: srdp-eu-cloud-spike
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-uv-image: &uv-image ghcr.io/astral-sh/uv:0.9-python3.13-bookworm-slim@sha256:531f855bda2c73cd6ef67d56b733b357cea384185b3022bd09f05e002cd144ca
+
+# The first argument is the script, the others are its arguments: `storage encryption` runs storage.py.
+x-script: &script
+  - sh
+  - -euc
+  - |
+    script="$$1.py"
+    shift
+    exec uv run --quiet --no-project --python=3.13 --with=duckdb==2.0.1 --with=boto3==1.43.117 python "$$script" "$$@"
+  - runner
+
+services:
+  runner:
+    <<: *hardened
+    image: *uv-image
+    profiles: ["run"]
+    working_dir: /spike
+    # The policies name IPv4 ranges. A setting in Python does not reach DuckDB, so the namespace has no IPv6 at all.
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: 1
+    volumes:
+      - .:/spike:ro,z
+      - uv-cache:/root/.cache/uv
+      # Logs and times that a later container reads. Git ignores this directory.
+      - ../../.data/eu-cloud-spike:/data:z
+    environment:
+      # The mount of the scripts is read-only.
+      PYTHONDONTWRITEBYTECODE: "1"
+      # OVHcloud breaks off GetObject when the client asks for response checksums.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      EU_CLOUD_SPIKE_S3_ENDPOINT: ${EU_CLOUD_SPIKE_S3_ENDPOINT:-}
+      EU_CLOUD_SPIKE_S3_REGION: ${EU_CLOUD_SPIKE_S3_REGION:-}
+      EU_CLOUD_SPIKE_DATA_BUCKET: ${EU_CLOUD_SPIKE_DATA_BUCKET:-}
+      EU_CLOUD_SPIKE_PROXY_BUCKET: ${EU_CLOUD_SPIKE_PROXY_BUCKET:-}
+      EU_CLOUD_SPIKE_LOGS_PLAIN_BUCKET: ${EU_CLOUD_SPIKE_LOGS_PLAIN_BUCKET:-}
+      EU_CLOUD_SPIKE_LOGS_LOCKED_BUCKET: ${EU_CLOUD_SPIKE_LOGS_LOCKED_BUCKET:-}
+      EU_CLOUD_SPIKE_OWNER_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_OWNER_ACCESS_KEY_ID:-}
+      EU_CLOUD_SPIKE_OWNER_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_OWNER_SECRET_ACCESS_KEY:-}
+      EU_CLOUD_SPIKE_READER_A_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_READER_A_ACCESS_KEY_ID:-}
+      EU_CLOUD_SPIKE_READER_A_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_READER_A_SECRET_ACCESS_KEY:-}
+      EU_CLOUD_SPIKE_READER_B_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_READER_B_ACCESS_KEY_ID:-}
+      EU_CLOUD_SPIKE_READER_B_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_READER_B_SECRET_ACCESS_KEY:-}
+      EU_CLOUD_SPIKE_PROXY_1_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_PROXY_1_ACCESS_KEY_ID:-}
+      EU_CLOUD_SPIKE_PROXY_1_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_PROXY_1_SECRET_ACCESS_KEY:-}
+      EU_CLOUD_SPIKE_OKMS_KEY_ID: ${EU_CLOUD_SPIKE_OKMS_KEY_ID:-}
+      # The recipe sets these three: the address to hide in every line, the end of the apply that changed the policy,
+      # and an ID that the phases of one run share.
+      EU_CLOUD_SPIKE_OWN_ADDRESS: ${EU_CLOUD_SPIKE_OWN_ADDRESS:-}
+      EU_CLOUD_SPIKE_CHANGED_AT: ${EU_CLOUD_SPIKE_CHANGED_AT:-}
+      EU_CLOUD_SPIKE_RUN: ${EU_CLOUD_SPIKE_RUN:-}
+    entrypoint: *script
+
+  # Runs proxy.py and followup.py. It is a service of its own, so that a step of storage starts none of the services below.
+  # EU_CLOUD_SPIKE_PROXY_* is the key of the active generation, which the recipe takes from PROXY_1, PROXY_2 and so on.
+  proxy-runner:
+    <<: *hardened
+    image: *uv-image
+    profiles: ["run"]
+    working_dir: /spike
+    volumes:
+      - .:/spike:ro,z
+      - uv-cache:/root/.cache/uv
+      - ../../.data/eu-cloud-spike:/data:z
+      - tls:/tls:ro
+      - zitadel-pat:/zitadel-pat:ro
+      # Client secrets and temporary keys, which only the runner reads.
+      - proxy-state:/state
+      - multistore-config:/config/multistore
+      - opa-policy:/config/opa
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      EU_CLOUD_SPIKE_S3_ENDPOINT: ${EU_CLOUD_SPIKE_S3_ENDPOINT:-}
+      EU_CLOUD_SPIKE_S3_REGION: ${EU_CLOUD_SPIKE_S3_REGION:-}
+      EU_CLOUD_SPIKE_PROXY_BUCKET: ${EU_CLOUD_SPIKE_PROXY_BUCKET:-}
+      EU_CLOUD_SPIKE_PROXY_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_PROXY_ACCESS_KEY_ID:-}
+      EU_CLOUD_SPIKE_PROXY_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_PROXY_SECRET_ACCESS_KEY:-}
+      EU_CLOUD_SPIKE_VERSITY_ROOT_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_VERSITY_ROOT_ACCESS_KEY_ID:-}
+      EU_CLOUD_SPIKE_VERSITY_ROOT_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_VERSITY_ROOT_SECRET_ACCESS_KEY:-}
+    entrypoint: *script
+
+  # Makes the CA and the certificate of https://zitadel once. bundle.crt holds the public CAs too, because a proxy also calls OVHcloud.
+  certs:
+    <<: *hardened
+    image: *uv-image
+    restart: "no"
+    volumes:
+      - tls:/tls
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        [ ! -f /tls/bundle.crt ] || exit 0
+        cd /tls
+        openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=eu-cloud-spike CA' -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout ca.key -out ca.crt
+        openssl req -newkey rsa:2048 -nodes -subj '/CN=zitadel' -keyout tls.key -out tls.csr
+        printf 'subjectAltName=DNS:zitadel\nauthorityKeyIdentifier=keyid\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > tls.ext
+        openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 30 -extfile tls.ext -out tls.crt
+        rm ca.key tls.csr tls.ext
+        cat /etc/ssl/certs/ca-certificates.crt ca.crt > bundle.new
+        chmod 644 ca.crt bundle.new
+        mv bundle.new bundle.crt
+
+  zitadel-db:
+    <<: *hardened
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    # The entrypoint starts as root, takes over its data directory and then becomes postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_PASSWORD: ${EU_CLOUD_SPIKE_ZITADEL_PG_PASSWORD:-}
+    volumes:
+      - zitadel-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 2s
+      retries: 30
+
+  # Traefik has the name zitadel on the network, because Multistore accepts only an issuer with https.
+  zitadel-app:
+    <<: *hardened
+    image: ghcr.io/zitadel/zitadel:v4.11.1@sha256:a9f1ed98e0ab7f98cadecab90a47226b735ffad3ed0f318abd7817839518fb1a
+    # Root inside the rootless Podman namespace, so Zitadel can write the PAT to the named volume.
+    user: "0:0"
+    command: start-from-init --masterkeyFromEnv
+    environment:
+      ZITADEL_MASTERKEY: ${EU_CLOUD_SPIKE_ZITADEL_MASTERKEY:-}
+      ZITADEL_EXTERNALDOMAIN: zitadel
+      ZITADEL_EXTERNALPORT: 443
+      ZITADEL_EXTERNALSECURE: true
+      ZITADEL_TLS_ENABLED: false
+      ZITADEL_DATABASE_POSTGRES_HOST: zitadel-db
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: ${EU_CLOUD_SPIKE_ZITADEL_DB_PASSWORD:-}
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: postgres
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: ${EU_CLOUD_SPIKE_ZITADEL_PG_PASSWORD:-}
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: false
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${EU_CLOUD_SPIKE_ZITADEL_ADMIN_PASSWORD:-}
+      ZITADEL_FIRSTINSTANCE_PATPATH: /pat/admin.pat
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: iam-admin
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: IAM admin
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2029-01-01T00:00:00Z"
+    volumes:
+      - zitadel-pat:/pat
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      zitadel-db:
+        condition: service_healthy
+
+  traefik:
+    <<: *hardened
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    command:
+      - --entrypoints.https.address=:443
+      - --providers.file.filename=/etc/traefik/dynamic.yml
+      - --ping=true
+    # The issuer has no port, so Traefik listens on 443 without an extra capability.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    volumes:
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro,z
+      - tls:/tls:ro
+    networks:
+      default:
+        aliases: [zitadel]
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+      zitadel-app:
+        condition: service_healthy
+
+  # Users, roles, policies and STS of Versity. The gateway asks it for decisions through the socket.
+  versity-iam:
+    <<: *hardened
+    image: &versity-image ghcr.io/versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    command: ["--port", ":7080", "--health", "/healthz", "iam", "--dir", "/iam", "--private-ports", "/run/vgw/iam.sock", "--oidc-allow-private-endpoints"]
+    environment: &versity-env
+      ROOT_ACCESS_KEY_ID: ${EU_CLOUD_SPIKE_VERSITY_ROOT_ACCESS_KEY_ID:-}
+      ROOT_SECRET_ACCESS_KEY: ${EU_CLOUD_SPIKE_VERSITY_ROOT_SECRET_ACCESS_KEY:-}
+      SSL_CERT_FILE: /tls/bundle.crt
+      # The highest level for `audit`. Only `unsafe` shows more, and Versity forbids that one in production.
+      VGW_LOG_LEVEL: debug
+    volumes:
+      - versity-iam:/iam
+      - versity-socket:/run/vgw
+      - tls:/tls:ro
+    healthcheck: &versity-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7080/healthz"]
+      interval: 2s
+      retries: 30
+
+  versity:
+    <<: *hardened
+    image: *versity-image
+    command:
+      - --port=:7070
+      - --health=/healthz
+      - --region=${EU_CLOUD_SPIKE_S3_REGION:-}
+      - --iam-standalone-endpoint=/run/vgw/iam.sock
+      # The STS of Versity accepts signatures for us-east-1 only, and Lakekeeper has one region for S3 and STS.
+      - --allow-any-region
+      - --access-log=-
+      - s3
+      - --endpoint=${EU_CLOUD_SPIKE_S3_ENDPOINT:-}
+      - --region=${EU_CLOUD_SPIKE_S3_REGION:-}
+      - --use-path-style
+    environment:
+      <<: *versity-env
+      VGW_S3_ACCESS_KEY: ${EU_CLOUD_SPIKE_PROXY_ACCESS_KEY_ID:-}
+      VGW_S3_SECRET_KEY: ${EU_CLOUD_SPIKE_PROXY_SECRET_ACCESS_KEY:-}
+    volumes:
+      - versity-socket:/run/vgw
+      - tls:/tls:ro
+    healthcheck:
+      <<: *versity-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/healthz"]
+    depends_on:
+      versity-iam:
+        condition: service_healthy
+
+  # The catalog for step lakekeeper. Its database is gone after the step, and every run makes its own warehouse.
+  lakekeeper-db:
+    <<: *hardened
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    profiles: ["catalog"]
+    # The entrypoint starts as root, takes over its data directory and then becomes postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_PASSWORD: ${EU_CLOUD_SPIKE_LAKEKEEPER_PG_PASSWORD:-}
+      POSTGRES_DB: lakekeeper
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1 -d lakekeeper"]
+      interval: 2s
+      retries: 30
+
+  lakekeeper-migrate:
+    <<: *hardened
+    image: &lakekeeper-image quay.io/lakekeeper/catalog:v0.15.3@sha256:44c71546537d905e6b0a4c4e0b754998e0f8c65b6eab0b7b3c40849082dfb628
+    profiles: ["catalog"]
+    command: ["migrate"]
+    restart: "no"
+    environment: &lakekeeper-env
+      LAKEKEEPER__PG_ENCRYPTION_KEY: ${EU_CLOUD_SPIKE_LAKEKEEPER_ENCRYPTION_KEY:-}
+      LAKEKEEPER__PG_DATABASE_URL_READ: postgresql://postgres:${EU_CLOUD_SPIKE_LAKEKEEPER_PG_PASSWORD:-}@lakekeeper-db:5432/lakekeeper
+      LAKEKEEPER__PG_DATABASE_URL_WRITE: postgresql://postgres:${EU_CLOUD_SPIKE_LAKEKEEPER_PG_PASSWORD:-}@lakekeeper-db:5432/lakekeeper
+      RUST_LOG: info
+    depends_on:
+      lakekeeper-db:
+        condition: service_healthy
+
+  # It has no login, because the test is about the keys that it gives. No port of it leaves the network of the spike.
+  lakekeeper:
+    <<: *hardened
+    image: *lakekeeper-image
+    profiles: ["catalog"]
+    command: ["serve"]
+    environment: *lakekeeper-env
+    healthcheck:
+      test: ["CMD", "/home/nonroot/lakekeeper", "healthcheck"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      lakekeeper-migrate:
+        condition: service_completed_successfully
+
+  # Reads its configuration once at the start. `proxy.py setup multistore` writes that file.
+  multistore:
+    <<: *hardened
+    build: ./multistore
+    image: eu-cloud-spike/multistore:0.8.0
+    pull_policy: never
+    command: ["--config", "/config/multistore.toml", "--listen", "0.0.0.0:8080"]
+    environment:
+      SESSION_TOKEN_KEY: ${EU_CLOUD_SPIKE_MULTISTORE_TOKEN_KEY:-}
+      SSL_CERT_FILE: /tls/bundle.crt
+      # Multistore names the user and the operation at level debug only, so `audit` measures the best case.
+      RUST_LOG: multistore=debug
+      # Without it the log holds colour codes inside each field.
+      NO_COLOR: "1"
+    volumes:
+      - multistore-config:/config:ro
+      - tls:/tls:ro
+
+  # The decisions of S3 Sentinel. `proxy.py setup s3sentinel` writes the policy.
+  # The decision log is the documented way to see an allowed request, which S3 Sentinel itself does not log.
+  opa:
+    <<: *hardened
+    image: openpolicyagent/opa:1.10.1-static@sha256:e1f196b5316301785d5251543c9d0f3f6c83ce6ac23263b494730427fa80e248
+    command: ["run", "--server", "--addr=0.0.0.0:8181", "--disable-telemetry", "--set=decision_logs.console=true", "/policy"]
+    volumes:
+      - opa-policy:/policy:ro
+
+  s3sentinel:
+    <<: *hardened
+    build: ./s3sentinel
+    image: eu-cloud-spike/s3sentinel:845e67b
+    pull_policy: never
+    environment:
+      BACKEND_ENDPOINT: ${EU_CLOUD_SPIKE_S3_ENDPOINT:-}
+      BACKEND_REGION: ${EU_CLOUD_SPIKE_S3_REGION:-}
+      BACKEND_ACCESS_KEY: ${EU_CLOUD_SPIKE_PROXY_ACCESS_KEY_ID:-}
+      BACKEND_SECRET_KEY: ${EU_CLOUD_SPIKE_PROXY_SECRET_ACCESS_KEY:-}
+      OPA_ENDPOINT: http://opa:8181/v1/data/s3/allow
+      JWKS_ENDPOINT: https://zitadel/oauth/v2/keys
+      JWT_ISSUER: https://zitadel
+      STS_TOKEN_SECRET: ${EU_CLOUD_SPIKE_S3SENTINEL_TOKEN_SECRET:-}
+      # The shortest term that the other two candidates give.
+      STS_TOKEN_TTL: 15m
+      SSL_CERT_FILE: /tls/bundle.crt
+    volumes:
+      - tls:/tls:ro
+    depends_on:
+      opa:
+        condition: service_started
+
+volumes:
+  uv-cache:
+  tls:
+  zitadel-db:
+  zitadel-pat:
+  proxy-state:
+  versity-iam:
+  versity-socket:
+  multistore-config:
+  opa-policy:

@@ -31,6 +31,9 @@ spec:
           envFrom:
             {{- include "srdp.ducklakeEnvFrom" . | nindent 12 }}
           env:
+            # This check needs a cookie, and an app gets none.
+            - name: STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION
+              value: "false"
             {{- include "srdp.ducklakeEnv" (dict "root" . "app" "streamlit") | nindent 12 }}
           {{- include "srdp.ducklakeVolumeMounts" . | nindent 10 }}
       {{- include "srdp.ducklakeVolumes" . | nindent 6 }}

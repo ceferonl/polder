@@ -771,7 +771,17 @@ If `just padc-down <env>` stops after the drain, run `just padc-down <env>` agai
 
 If the destroy stops halfway, the cluster can be gone while the state still lists it.
 Then every plan fails on `data.kubernetes_nodes.all`.
-Finish the destroy with `-target=module.network`.
+Finish the destroy with `-target=module.network` on your own machine.
+
+```bash
+just _padc-tofu <env> APPLY destroy -input=false -target=module.network
+```
+
+This occurred on dev on 2026-12-27 ([#387](https://github.com/ceferonl/polder/issues/387)).
+The apply of Atlantis removed 47 of the 50 objects and ended with `rc 1`.
+The vRack attachment, the network and the subnet were left, and this target removed them.
+The cause of the failed apply is not known.
+Check that the state is empty with `just _padc-tofu <env> PLAN state list`.
 
 The apply account of stage and prod has no delete action on Secret Manager.
 The apply account of dev has that action, because `padd-kafka-down` deletes the Kafka paths.
@@ -1018,6 +1028,53 @@ The recipe suspends the Flux Kustomizations and deletes the HelmReleases.
 It waits until no LoadBalancer Service is left, and then it runs `tofu destroy`.
 It skips these steps only when the state has no cluster.
 It stops without a destroy when a `kubectl` command fails.
+
+#### If `padd-down` stops during the destroy
+
+The run on dev on 2026-12-27 showed these faults ([#387](https://github.com/ceferonl/polder/issues/387)).
+
+| Symptom | Cause |
+|:---|:---|
+| The delete of the namespace `external-secrets` passes its limit of 5 minutes | The namespace can take longer to go away |
+| A `HelmChart` or `HelmRepository` stays in `Terminating` | The Flux controllers are gone, so nothing removes the finalizer |
+| The kubeconfig does not work after you run `just padd-down <env>` again | A partial destroy removed the outputs from the state, and the recipe overwrites the file |
+| The delete of the subnet answers HTTP 409 | Interfaces of the deleted cluster still use the subnet for a short time |
+
+Before you run `just padd-down <env>`, keep a copy of the kubeconfig.
+
+```bash
+(umask 077; cp ~/.config/platform/kubeconfig-padd-<env>.yaml ~/.config/platform/kubeconfig-padd-<env>.copy.yaml)
+```
+
+If the recipe stops after the start of the destroy, do these steps.
+
+1. Look for objects of Flux that are left, with the copy of the kubeconfig.
+   Skip steps 1 and 2 if the cluster is gone.
+
+   ```bash
+   export KUBECONFIG="$HOME/.config/platform/kubeconfig-padd-<env>.copy.yaml"
+   kubectl get namespaces
+   kubectl get helmcharts.source.toolkit.fluxcd.io,helmrepositories.source.toolkit.fluxcd.io --all-namespaces
+   ```
+
+2. Remove the finalizer of each object that stays in `Terminating`.
+   Do this only when the pods of the Flux controllers are gone.
+
+   ```bash
+   kubectl -n <namespace> patch <kind>.source.toolkit.fluxcd.io <name> \
+     --type=merge --patch '{"metadata":{"finalizers":null}}'
+   ```
+
+3. Run the destroy again without the recipe, because the recipe needs a good kubeconfig.
+   This is the last command of the recipe.
+
+   ```bash
+   just _padd-tofu <env> APPLY destroy -input=false
+   ```
+
+4. If the subnet answers HTTP 409, wait some minutes and do step 3 again.
+5. Check that `just _padd-tofu <env> PLAN state list` shows nothing.
+6. Delete the copy of the kubeconfig.
 It also stops when the `flux` CLI is missing and the state has `module.cluster.*` resources.
 Then use `kubectl` with the kubeconfig of the integration cluster.
 
@@ -1078,6 +1135,8 @@ The start page of dev shows the portal when dev pins a chart release that has th
 The [design](reference/integratielaag-op-dev.md#publieke-ingang-van-de-gateway) gives the reasons.
 
 On 2026-12-25, an upgrade of dev with this entry was tested through the public hosts.
+That test used the previous host names.
+On 2026-12-27, a fresh install of dev with the present host names gave the same status codes for the API paths and the management paths.
 The [test note](reference/integratielaag-op-dev.md#test-van-de-publieke-ingang-op-25-december-2026) gives the results.
 The section [Niet getest](reference/integratielaag-op-dev.md#niet-getest) lists the parts that are not tested.
 
@@ -1208,7 +1267,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.14`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.18`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2171,13 +2230,486 @@ Give the temporary admin policy of `just padc-access <env>` these actions on the
 The last two actions are necessary only for a rename.
 Without them, the provider gives a 404 `Service not found`.
 
+## Pad C: change the domain
+
+This runbook moves the hostnames of path C to `<env>.<platform-zone>` ([#358](https://github.com/ceferonl/polder/issues/358)).
+In this runbook, these names have a fixed meaning.
+
+- `<platform-zone>` is the value of `padc_zone` in the `Justfile` of the pull request of #358.
+- `<domain>` is `dev.<platform-zone>`.
+- `<old-zone>` is the value of `padc_zone` in the `Justfile` of `main` before the merge.
+- The old environment zones are the three zones with the old label under `<old-zone>`.
+
+The change happens during the rebuild of dev in [#387](https://github.com/ceferonl/polder/issues/387).
+Only dev exists, so the steps cover dev and the hub.
+
+**Warning:** remove dev before you merge the pull request of #358.
+Flux applies `main` directly, so a merge changes a running dev immediately.
+
+On 2026-12-27 dev was removed with the old names ([#387](https://github.com/ceferonl/polder/issues/387)).
+On the same day, the change of the hub and the rebuild ran live on OVHcloud dev as a fresh install, with Kubernetes `v1.35` and chart `0.1.0-rc.15`.
+Nobody has tested the way back live.
+If dev must keep running, follow [Change a dev that keeps running](#change-a-dev-that-keeps-running) instead.
+
+Open this page at the commit of the pull request of #358, and keep that copy open until the end.
+Before the pull request exists, use the last commit of its branch.
+A checkout of the old `main` does not have this section, and a revert removes it from `main`.
+
+### Before you start
+
+1. Run `dig +short NS <platform-zone>`.
+   It must show `dns17.ovh.net.` and `ns17.ovh.net.`.
+2. Check in the OVHcloud console that the three new environment zones exist.
+   They are `dev.<platform-zone>`, `stage.<platform-zone>` and `prod.<platform-zone>`.
+3. Check that the app registration in Entra has the two redirect URIs of dev on the new domain.
+   The [Entra reference](reference/zitadel-entra.md#entra-instellen) gives their form.
+   Keep the old redirect URIs.
+4. Put a temporary hub key in `~/.config/platform/ovhcloud-hub.secrets`.
+   Give it the rights from `deploy/opentofu/ovhcloud/lakehouse/hub/secrets.sh.example`, which include `iam/policy/edit`.
+   Give it the zone rights on these eight zones.
+    - `<platform-zone>` and its three environment zones
+    - `<old-zone>` and the three old environment zones
+5. Write down the old value of `TF_VAR_mesh_login_server` in `~/.config/platform/ovhcloud-dev.secrets`.
+6. Write down the old webhook URL of the GitHub App `platform-atlantis-nonprod`.
+7. Use a checkout of `main` from before the merge.
+   Do steps 1 to 4 of [Close break-glass](11-operator-mesh.md#close-break-glass), which add `probe` to the mesh.
+   Keep `probe` until the end of [Check dev](#check-dev).
+8. Check the age of the mesh keys of the dev router and the Atlantis VM.
+   Each key is valid for 2160 hours, which is 90 days, and both VMs log in again with their key.
+   The date of each file shows when the recipe made the key.
+
+   ```bash
+   ls -l ~/.config/platform/ovhcloud-padc-router-dev.key ~/.config/platform/ovhcloud-padc-atlantis-nonprod.key
+   ```
+
+   If a key expires before the end of the rebuild, make a new one.
+    - For the router, do steps 2 to 6 of [Make a new router key](11-operator-mesh.md#make-a-new-router-key) for dev.
+    - For Atlantis, do the steps of [Make a new Atlantis mesh key](11-operator-mesh.md#make-a-new-atlantis-mesh-key) for `nonprod`.
+9. Film the running old dev for the demo video of [#387](https://github.com/ceferonl/polder/issues/387).
+   You cannot film it after the destroy.
+10. Measure the old dev, so that you can compare it with the new dev.
+    - Call `/persons` with a valid token, and write down the status code.
+    - Write down the number of rows of each table after two runs of `chain_schedule`.
+    - Run `just padc-mesh-probe dev`, and write down the result.
+      Do this before you open break-glass, because the probe fails on purpose while break-glass is open.
+
+Without rights on the old dev zone, the provider reads the old Atlantis record as absent.
+The plan guard then refuses the hub plan.
+
+### Remove dev with the old names
+
+Use the checkout of `main` from before the merge for all these steps.
+The recipes then use the old zone, and Atlantis still listens on its old hostname.
+Both clusters refuse direct traffic, so the first steps open break-glass.
+
+1. [Open break-glass](11-operator-mesh.md#open-break-glass) on the data cluster of dev.
+2. Save a plan that opens break-glass on the integration cluster.
+
+   ```bash
+   f="$HOME/.config/platform/ovhcloud-padd-dev-access"
+   (umask 077; just _padd-tofu dev APPLY plan -input=false -target=module.cluster -out="$f.tfplan")
+   ```
+
+3. [Apply the saved access plan](11-operator-mesh.md#apply-a-saved-access-plan), with `_padd-tofu` instead of `_padc-tofu`.
+4. Run `just padc-hub-plan -exclude=ovh_iam_policy.dns`.
+   Check that the plan changes only the [expected addresses](11-operator-mesh.md#expected-addresses-in-the-hub-plan).
+5. Run `just padc-hub-apply`.
+   Without this step, an Atlantis apply can close the access again.
+6. Run `just padc-use-kubeconfig dev`, and then `just padd-use-kubeconfig dev`.
+7. Run `just padc-check-openmetadata dev`, and write down the result.
+8. Run `just ops-lb-down dev`.
+   The recipe `padd-down` stops while the ops load balancer exists.
+9. Run `just padd-down dev`.
+   It also removes Kafka and the path `integration/api-address`.
+   First keep a copy of the kubeconfig, as [If `padd-down` stops during the destroy](#if-padd-down-stops-during-the-destroy) describes.
+   That section also gives the steps for a destroy that stops.
+10. Set `TF_VAR_integration_api=false` in `~/.config/platform/ovhcloud-dev.secrets`.
+11. Run `just padc-apply dev`, and then `just padc-secrets dev`.
+    If the apply ends with an error for the mesh router, use [the dev route section](#dev-temporary-route-through-the-demo-project).
+    Do steps 2 and 3 of "After a new mesh router" there, before you run `just padc-secrets dev`.
+12. Do steps 4 and 5 again, so that Atlantis also gets `TF_VAR_integration_api=false`.
+    The plan can also replace `terraform_data.headscale_files`, because the routes of dev can change.
+13. Run `just padc-down dev`.
+14. Do steps 1 to 5 of [Destroy through Atlantis](#destroy-through-atlantis).
+    If the apply of Atlantis removes only a part, finish it on your own machine as that section describes.
+    Leave the file `DESTROY` on `main`.
+
+**Caution:** do not skip step 12.
+Without it, the destroy plan of Atlantis fails on the absent secret after `padc-down` emptied the lake bucket.
+
+### Change the hub
+
+**Warning:** the agent that works on #358 merges a green pull request without a question.
+Do not open the pull request before the destroy of dev is complete.
+
+1. Open the pull request of #358.
+   Do not apply a plan that Atlantis posts on it.
+2. Wait for the merge.
+   Use a checkout of the new `main` from here.
+3. Set `TF_VAR_mesh_login_server=https://mesh.<platform-zone>` in `~/.config/platform/ovhcloud-dev.secrets`.
+4. Log in to the Atlantis VM with `ssh -i ~/.config/platform/padc-hub-ssh debian@<atlantis-ip>`.
+   The output `atlantis_public_ips` of `hub/` holds the address.
+5. Run `sudo tailscale logout` on that VM.
+   The hub apply skips the join of a VM that is still logged in.
+6. Run `just padc-hub-plan` without `-exclude`, because `ovh_iam_policy.dns` must change.
+7. Compare the plan with this table.
+   Stop at any other address, and always stop at a change of `ovh_cloud_instance`.
+   After a stop, run `rm ~/.config/platform/ovhcloud-padc-hub.tfplan`.
+
+   | Action | Address |
+   |:---|:---|
+   | Replace | `ovh_domain_zone_record.env_delegation` (six) |
+   | Replace | `ovh_domain_zone_record.mesh` |
+   | Replace | `ovh_domain_zone_record.atlantis["nonprod"]` |
+   | Replace | `terraform_data.headscale_files` |
+   | Replace | `terraform_data.atlantis_files["nonprod"]` |
+   | Replace | `terraform_data.atlantis_env["nonprod/dev"]` |
+   | Replace | `terraform_data.atlantis_mesh["nonprod"]` |
+   | Update | `ovh_iam_policy.dns` (three) |
+   | Update | `ovh_iam_policy.atlantis_dns["nonprod"]` |
+   | Update of the description | `ovh_me_api_oauth2_client.dns` (three) |
+   | Update of the description | `ovh_me_api_oauth2_client.atlantis_dns["nonprod"]` |
+
+8. Run `just padc-hub-apply`.
+   The mesh join waits at most 120 seconds.
+   If it fails, check the DNS record of the login server.
+
+   ```bash
+   dig +short mesh.<platform-zone>
+   ```
+
+   Repeat the command until it shows the address in the output `mesh_public_ip` of `hub/`.
+   Then do steps 6 to 8 again.
+   The new plan holds only the addresses that are left.
+   If the join fails again while the DNS is correct, the certificate can be the cause.
+9. Run `just padc-dns-key-check`.
+   It must exit with code 0.
+10. Check that the new names resolve.
+    Repeat the commands until the first shows two name servers and the second shows an address.
+
+    ```bash
+    dig +short NS <domain>
+    dig +short atlantis.<domain>
+    ```
+
+    Then remove the [default records of a new zone](#default-records-of-a-new-zone).
+
+11. Log in to the Atlantis VM as in step 4, and show the issuer of its certificate.
+    Port 443 is open only to GitHub, so run the command on the VM.
+
+    ```bash
+    openssl s_client -connect 127.0.0.1:443 -servername atlantis.<domain> </dev/null 2>/dev/null |
+      openssl x509 -noout -issuer
+    ```
+
+    The issuer must be `Let's Encrypt`.
+    If it is `TRAEFIK DEFAULT CERT`, Traefik asked for the certificate before the DNS or the rights worked.
+    Then do these steps on the VM.
+
+    1. Run `sudo journalctl -u traefik --since "1 hour ago" | grep -i acme`, and read the error.
+       If it shows `rateLimited`, wait until the time after `retry after`.
+    2. Run `sudo systemctl restart traefik` one time.
+    3. Wait one minute, and show the issuer again.
+    4. If the issuer is still wrong, read the new ACME error with the command of the first step.
+       Do not restart Traefik again before you know the cause.
+
+12. Run `headscale nodes list` on the Headscale VM.
+    If it shows an old, offline node `atlantis-nonprod`, remove that node.
+    Use the steps for the old node in [Build and remove an environment](#pad-c-build-and-remove-an-environment).
+13. Set the webhook URL of the GitHub App `platform-atlantis-nonprod` to `https://atlantis.<domain>/events`.
+    The App for prod follows in [#279](https://github.com/ceferonl/polder/issues/279).
+14. Run `just padc-atlantis-probe nonprod`.
+
+### Default records of a new zone
+
+OVHcloud fills a new zone with an `A` record for the zone name and one for `www`.
+Both point to a parking page of OVHcloud.
+external-dns does not own these records, so it does not replace them.
+`https://<domain>` then does not open the platform, and Let's Encrypt cannot make a certificate for that name.
+
+1. Open the zone `<domain>` in the OVHcloud console.
+2. Check that the `A` record of the zone name points to the parking page.
+   A reverse lookup of its address gives `redirect.ovh.net.`.
+
+   ```bash
+   dig +short -x "$(dig +short <domain>)"
+   ```
+
+3. Delete that `A` record.
+   external-dns makes the correct record within two minutes, when the Ingress of `<domain>` exists.
+4. If Traefik already asked for the certificate, wait until public resolvers show the new address.
+   Then follow [the steps for the default certificate](#if-the-certificate-is-traefik-default-cert).
+
+A resolver can keep the old address for one hour.
+On 2026-12-27 the zones of stage and prod still had their parking record.
+
+### Build dev with the new names
+
+`just padc-up dev` does not wait for the secrets in [Secrets that come later](#secrets-that-come-later).
+It prints the name of each one that is not ready.
+Nobody has tested the recipe live on a new dev.
+The steps below do the same work one by one.
+
+Dev pins chart `0.1.0-rc.18`, which has the role check of `platform-admin`.
+A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
+
+| Step of that section | On a new dev |
+|:---|:---|
+| 1. Create the role before the upgrade | Not before. Step 15 below creates the role, after the chart runs. |
+| 2. Give the role to each administrator | Yes. Step 15 gives it only to the first administrator, so do it for each other operator. |
+| 3. Check the ConfigMap `srdp-oeapi` | Yes, after step 15, which creates it. Do not run `just prod-demo-accounts`. |
+| 4. Upgrade the installation | No, because the first install already uses the new chart. |
+| 5. Sign in again | Only for a user who signed in before the user got the role. |
+
+Until step 15 is complete, the role check refuses every user on `dagster.ops.<domain>`.
+The Entra user `demo-user` gets only `hr-reader`, so that user has no access to that host.
+
+1. Open the pull request that removes `DESTROY`, as step 6 of [Destroy through Atlantis](#destroy-through-atlantis) describes.
+2. Check that Atlantis answers on that pull request.
+   Its plan can fail, because the cluster does not exist.
+   Each answer shows that the new webhook URL works.
+3. Merge the pull request without an apply, and update your checkout of `main`.
+4. Run `just padc-apply dev`.
+   If the apply ends with an error for the mesh router, use [the dev route section](#dev-temporary-route-through-the-demo-project).
+   Do steps 2 and 3 of "After a new mesh router" there, before step 5.
+5. Run `just padc-use-kubeconfig dev`.
+6. Run `just padc-secrets dev`.
+   Then immediately do the first command of step 13.
+   External Secrets can hold the values of the removed dev, such as its Postgres host.
+   The first install of `srdp` then fails, because `srdp-setup` cannot reach that host.
+7. Run `just padd-apply dev`, and then `just padd-use-kubeconfig dev`.
+   The leaf `integration-dev` already has the ID of its Secret Manager domain.
+8. Set `TF_VAR_integration_api=true` in `~/.config/platform/ovhcloud-dev.secrets`.
+   Steps 8 to 11 follow [Order after path D](11-operator-mesh.md#order-after-path-d).
+9. Run `just padc-apply dev`, and then `just padc-secrets dev`.
+   If the apply ends with an error for the mesh router, use [the dev route section](#dev-temporary-route-through-the-demo-project).
+   Do steps 2 and 3 of "After a new mesh router" there, before you run `just padc-secrets dev`.
+10. Run `just padc-hub-plan`.
+    Check that the plan changes only `terraform_data.headscale_files` and `terraform_data.atlantis_env["nonprod/dev"]`.
+11. Run `just padc-hub-apply`.
+12. Delete each old, offline node `router-dev`, as step 8 of [Make a new router key](11-operator-mesh.md#make-a-new-router-key) describes.
+    The mesh probe reads the first node with the tag `tag:router-dev`, which can be an old node.
+    Step 9 replaces the router of step 4, and Headscale can show that first router as online for a while.
+    Its log then repeats `HA probe: node did not respond` for that node, so you can delete it.
+13. Let External Secrets read each path again.
+
+    ```bash
+    export KUBECONFIG="$HOME/.config/platform/kubeconfig-padc-dev.yaml"
+    kubectl annotate externalsecrets.external-secrets.io --all --all-namespaces \
+      "force-sync=$(date +%s)" --overwrite
+    kubectl get externalsecrets.external-secrets.io --all-namespaces
+    ```
+
+    Repeat the last command until each ExternalSecret is ready.
+    Ignore `srdp-oauth2-proxy`.
+    While Kafka is off, also ignore the names that start with `kafka-`.
+14. Reconcile each HelmRelease with a reset, because a release can hold values from before step 6.
+
+    ```bash
+    stamp="$(date +%s)"
+    kubectl annotate helmreleases.helm.toolkit.fluxcd.io --all --all-namespaces \
+      "reconcile.fluxcd.io/requestedAt=$stamp" "reconcile.fluxcd.io/resetAt=$stamp" --overwrite
+    kubectl get helmreleases.helm.toolkit.fluxcd.io --all-namespaces
+    ```
+
+    Repeat the last command until each HelmRelease is ready.
+15. Run `just padc-oidc dev`.
+    Then check that the ConfigMap with the project ID exists and that the API runs.
+
+    ```bash
+    kubectl -n srdp get configmap srdp-oeapi
+    kubectl -n srdp rollout status deployment/api
+    ```
+
+16. Run `just padc-openmetadata-setup dev`.
+17. Run `just padd-secrets dev`.
+18. Refresh the ExternalSecret of UC3 on the integration cluster.
+    Step 15 wrote a new client for UC3, and External Secrets reads it only every hour.
+
+    ```bash
+    kubectl --kubeconfig ~/.config/platform/kubeconfig-padd-dev.yaml -n integration \
+      annotate externalsecrets.external-secrets.io integration-uc3 "force-sync=$(date +%s)" --overwrite
+    ```
+
+19. Run `just ops-lb-apply dev`.
+20. Run `just padd-netcheck dev`.
+21. If you need Kafka, follow [Turn on Kafka](#turn-on-kafka).
+
+### Check dev
+
+Do steps 1 to 8 before you close break-glass.
+Compare the results with the measurements of the old dev.
+
+1. Join your own laptop to the mesh with the steps of [Join the laptops again](#join-the-laptops-again).
+   Steps 5 and 10 need the mesh, and the old login server no longer exists.
+2. Sign in one time as `demo-user` with Microsoft, and then run `just padc-oidc dev` again.
+   The new Zitadel does not know this user before the first login, so the first run cannot give the role `hr-reader`.
+   At this first login, fill in *Complete your data* as [Inloggen met Entra](reference/zitadel-entra.md#inloggen-met-entra) describes.
+   `just entra-check dev` does not fill in that form, so it cannot do the first login.
+   Sign in again after that run, and then run the Entra check with the project ID of the new Zitadel.
+
+   ```bash
+   SRDP_PROJECT_ID="$(kubectl --kubeconfig ~/.config/platform/kubeconfig-padc-dev.yaml -n srdp \
+     get configmap srdp-oeapi -o jsonpath='{.data.project-id}')" just entra-check dev
+   ```
+
+3. Call `https://api.<domain>/persons`.
+   It must answer 401 without a token and 200 with a valid token.
+4. Check that `<domain>`, `gateway.<domain>` and `portal.<domain>` have a valid certificate.
+   If not, follow [the steps for the default certificate](#if-the-certificate-is-traefik-default-cert).
+5. Do the steps of [Check each target](#check-each-target).
+   With a separate `tailscaled`, add `--socks5 localhost:<port>` to each `curl` command.
+   Check that Prometheus gets new metrics of `integration-dev` through remote write.
+   Open `https://dagster.ops.<domain>` over the mesh as a user with `platform-admin`, and then as `demo-user`.
+   The first user must see Dagster, and the role check must refuse the second user.
+6. Wait for two runs of `chain_schedule`, and compare the number of rows of each table.
+   A new dev has no `hr_cdc_*` tables, no `silver.hr_employment_linked` and no `silver.hr_employment_unlinked` before [Kafka](#kafka-on-dev) is on.
+7. Run `just padc-check-openmetadata dev`.
+   On 2026-12-27 the new dev gave 6 upstream edges, and the old dev gave 7 after it had used Kafka.
+8. Open a test pull request that changes a `.tf` file in `envs/dev`.
+   Check that Atlantis posts a plan, and close the pull request without an apply.
+9. Do steps 5 to 12 of [Close break-glass](11-operator-mesh.md#close-break-glass).
+   They run `just padc-mesh-probe dev` before and after the change.
+10. [Close break-glass of the integration cluster](11-operator-mesh.md#close-break-glass-of-the-integration-cluster).
+11. [Remove `probe` from the mesh](11-operator-mesh.md#remove-probe-from-the-mesh).
+    This hub apply also gives Atlantis the empty `TF_VAR_break_glass_cidr`.
+
+### Join the laptops again
+
+Do these steps for each other operator.
+You joined your own laptop in step 1 of [Check dev](#check-dev).
+
+1. Make a new key with steps 2 to 4 of [Join the mesh](11-operator-mesh.md#join-the-mesh).
+   The user still exists in Headscale.
+2. The operator runs `tailscale logout`.
+3. The operator does steps 5 to 8 of [Join the mesh](11-operator-mesh.md#join-the-mesh).
+   The login server is `https://mesh.<platform-zone>`.
+4. Run `headscale nodes list`, and delete the old node of the laptop if it is still there.
+
+If the laptop is in another tailnet, use [a separate `tailscaled`](11-operator-mesh.md#use-a-separate-tailscaled) for these commands.
+
+### Go back
+
+Keep the old zones and the old redirect URIs until each check of [Check dev](#check-dev) succeeds.
+Old links get no redirect.
+
+Before the hub apply of [Change the hub](#change-the-hub), do these steps.
+
+1. Revert the pull request of #358 on `main`, and use a checkout of that `main`.
+2. Restore the old value of `TF_VAR_mesh_login_server`.
+3. If you already logged out the Atlantis VM, join it again with this plan and `just padc-hub-apply`.
+
+   ```bash
+   just padc-hub-plan '-replace=terraform_data.atlantis_mesh[\"nonprod\"]' -exclude=ovh_iam_policy.dns
+   ```
+
+4. Build dev with the steps of [Build dev with the new names](#build-dev-with-the-new-names).
+   The recipes then use the old names.
+5. Do steps 2 to 11 of [Check dev](#check-dev) with the old host names.
+   They close break-glass and remove `probe`.
+   If `probe` is not in the mesh, first do steps 1 to 4 of [Close break-glass](11-operator-mesh.md#close-break-glass).
+
+After the hub apply, do these steps in this order.
+
+1. If any part of dev exists with the new names, do [Remove dev with the old names](#remove-dev-with-the-old-names) again.
+   Use the checkout with the new names for it.
+   Flux applies the revert directly, so dev must be gone before the revert.
+   Break-glass is open until step 9 of [Check dev](#check-dev) for the data cluster, and until step 10 for the integration cluster.
+   The access plan of an open cluster is empty, and [Apply a saved access plan](11-operator-mesh.md#apply-a-saved-access-plan) stops at an empty plan.
+   Therefore, change the steps of [Remove dev with the old names](#remove-dev-with-the-old-names) in this way.
+    - Skip step 1 if the data cluster is already open or does not exist.
+    - Skip steps 2 and 3 if the integration cluster is already open or does not exist.
+    - Skip steps 4 and 5 if you skipped steps 1 to 3.
+      Step 12 still does them.
+    - In step 6, skip the recipe of a cluster that does not exist.
+    - Skip step 7, because a half-built dev can have no metadata to check.
+    - Step 11 first builds the missing parts of a half-built data cluster, because `just padc-down dev` needs them.
+2. Revert the pull request of #358 on `main`, and use a checkout of that `main`.
+3. Restore the old value of `TF_VAR_mesh_login_server`.
+4. Run `sudo tailscale logout` on the Atlantis VM.
+5. Run `just padc-hub-plan` without `-exclude`.
+   Expect the same addresses as in [Change the hub](#change-the-hub).
+6. Run `just padc-hub-apply`.
+7. Run `just padc-dns-key-check`.
+   It must exit with code 0.
+8. Do steps 10 and 11 of [Change the hub](#change-the-hub) with the old host names.
+   They check the DNS and the certificate of Atlantis.
+9. Do step 12 of [Change the hub](#change-the-hub), which removes an old node `atlantis-nonprod`.
+10. Restore the old webhook URL of the GitHub App.
+11. Run `just padc-atlantis-probe nonprod`.
+12. Build dev with the steps of [Build dev with the new names](#build-dev-with-the-new-names).
+    The recipes then use the old names.
+13. Do the steps of [Join the laptops again](#join-the-laptops-again) for each laptop, also your own, with the old login server.
+14. Do steps 2 to 11 of [Check dev](#check-dev) with the old host names.
+    They close break-glass and remove `probe`.
+    If `probe` is not in the mesh, first do steps 1 to 4 of [Close break-glass](11-operator-mesh.md#close-break-glass).
+
+### Change a dev that keeps running
+
+Use these steps only when dev must not be rebuilt.
+Nobody has tested them live, and users cannot reach dev during the change.
+The pull request of #358 opens only at step 9, because Flux applies its merge directly.
+
+1. Do the steps of [Before you start](#before-you-start), but skip step 9.
+2. Open break-glass with steps 1 to 6 of [Remove dev with the old names](#remove-dev-with-the-old-names).
+   Use the checkout of `main` from before the merge for them.
+   The mesh does not work during the change.
+3. Use a checkout of the branch of #358 from here.
+   Do steps 4 to 12 of [Change the hub](#change-the-hub).
+   At this point, dev still uses the old login server, so `terraform_data.atlantis_env["nonprod/dev"]` holds the old value.
+4. Set `TF_VAR_mesh_login_server=https://mesh.<platform-zone>` in `~/.config/platform/ovhcloud-dev.secrets`.
+5. Run `just padc-apply dev`.
+   It replaces the VM of the mesh router, which then joins the mesh on the new name.
+   If the apply ends with an error for the mesh router, use [the dev route section](#dev-temporary-route-through-the-demo-project).
+   Do steps 2 and 3 of "After a new mesh router" there, before step 6.
+6. Run `just padc-secrets dev`.
+7. Run `just padc-hub-plan`, check the plan, and run `just padc-hub-apply`.
+   Atlantis then gets the new secrets of dev.
+   Delete each old, offline node `router-dev`, as step 8 of [Make a new router key](11-operator-mesh.md#make-a-new-router-key) describes.
+8. Run `just ops-lb-apply dev`, because the new router can have a new private address.
+9. Open the pull request of #358, and wait for the merge.
+   Do not apply a plan that Atlantis posts on it.
+10. Wait until the HelmRelease `srdp` is ready.
+    Its upgrade runs the setup Job of Zitadel again, and Zitadel uses the new `ExternalDomain` only after that Job.
+    Run `kubectl -n srdp get jobs`, and check that the setup Job of Zitadel is new and complete.
+11. Run `just padc-oidc dev`.
+12. Run `just padd-secrets dev`, and refresh the ExternalSecret of UC3 as step 18 of [Build dev with the new names](#build-dev-with-the-new-names) describes.
+13. Do steps 13 and 14 of [Change the hub](#change-the-hub), which set the webhook URL and probe Atlantis.
+14. Do the steps of [Check dev](#check-dev).
+    They also close break-glass.
+15. Do the steps of [Join the laptops again](#join-the-laptops-again).
+
+To go back, first open break-glass again if it is closed.
+Then restore the old value of each step that you did, in this order.
+
+1. Use a checkout of `main` from before the merge.
+   Do steps 4 to 6 of the second list of [Go back](#go-back), which restore the hub and the login of the Atlantis VM.
+2. Restore the old value of `TF_VAR_mesh_login_server`.
+   Then do steps 5 to 8 of this section.
+3. Revert the pull request of #358 on `main`.
+4. Do steps 10 to 12 of this section.
+5. Restore the old webhook URL of the GitHub App.
+6. Join each laptop again that already uses the new login server.
+
+### Clean up
+
+The maintainer does these steps after each check succeeds.
+
+1. Remove the old redirect URIs in Entra.
+2. Remove the six zones with the old label in the OVHcloud console.
+   Three are under `<old-zone>`, and three are under `<platform-zone>`.
+   Keep the zones without the old label.
+3. Delete the service account of the temporary hub key.
+
+Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
+
 ## Pad C: monitoring on dev
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.14`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.18`, which has the monitoring and the alerts.
 
-This state was measured on 2026-12-25, before the pin moved to `0.1.0-rc.13` and then to `0.1.0-rc.14`.
+This state was measured on 2026-12-25, when dev pinned an older chart.
 
 - Both clusters ran Kubernetes v1.35.11.
 - Dev ran `srdp-chart` `0.1.0-rc.12`, and `integration-dev` ran `integration-chart` `0.1.0-rc.9`.
@@ -2362,7 +2894,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.14`, which reads this value.
+Dev pins chart `0.1.0-rc.18`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -2614,7 +3146,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.14`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.18`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -2773,6 +3305,7 @@ Each image is scanned for critical vulnerabilities before it gets a version tag,
 Each image gets its exact version as a tag, which never moves, and `latest` points at the newest stable release.
 Use `latest` for trying SRDP out, and pin the exact version (or the digest) in a deployment, so it only changes when you change it.
 The Helm chart pulls `dagster-webserver`, `duckdb-ui` and the example project images from `ghcr.io/srdp-hub` at its `appVersion`, which is the release version.
+On pad C, the chart pulls `dagster-webserver`, `marimo` and `cbs-example` from the project registry instead, as [Choosing the project images](#choosing-the-project-images) describes.
 The Dagster webserver and daemon run the same `dagster-webserver` image.
 The chart does not take `hub` and `srdp-setup` from there.
 It pulls `platform-hub` and `srdp-platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
@@ -2796,7 +3329,7 @@ gh attestation verify oci://ghcr.io/srdp-hub/srdp-setup:<version> --repo srdp-hu
 ## Releasing the platform
 
 The platform has its own releases, apart from the SRDP releases.
-A release publishes eleven project images and two Helm charts to `ghcr.io/ceferonl`.
+A release publishes fourteen project images and two Helm charts to `ghcr.io/ceferonl`.
 The registry comes from `[deploy] project_registry` in `srdp.toml`.
 
 ### Tags and versions
@@ -2849,6 +3382,9 @@ It publishes these artifacts:
 | SOAP stub image | `ghcr.io/ceferonl/soap-stub:<version>` |
 | Demo SFTP receiver image | `ghcr.io/ceferonl/uc3-sftp-receiver:<version>` |
 | Gravitee setup image | `ghcr.io/ceferonl/gravitee-setup:<version>` |
+| Dagster webserver and daemon image | `ghcr.io/ceferonl/dagster-webserver:<version>` |
+| Marimo image | `ghcr.io/ceferonl/marimo:<version>` |
+| Example code location image | `ghcr.io/ceferonl/cbs-example:<version>` |
 | Helm chart of SRDP | `oci://ghcr.io/ceferonl/charts/srdp-chart`, version `<version>` |
 | Helm chart of the integration layer | `oci://ghcr.io/ceferonl/charts/integration-chart`, version `<version>` |
 
@@ -2862,7 +3398,7 @@ The workflow runs these jobs in order:
 5. `verify` pulls every image and both charts without a login, runs `cosign verify` and runs `helm show chart`.
 
 A new package on ghcr.io is private, so `verify` fails on the first release that has it.
-This applies to `platform-hub`.
+This applies to `dagster-webserver`, `marimo` and `cbs-example`.
 Set the visibility of the package to public once, then run the job again.
 
 The Dockerfiles build on `dhi.io`.
@@ -2900,6 +3436,9 @@ The overlay repeats the `cbs-example` item of `values-prod.example.yaml`, becaus
 A custom `cbs-example` item in `values-prod.yaml` therefore has no effect.
 Keep `cbs-example` as the first item.
 Pad C adds its own layer, `values-padc.yaml`, for its environments.
+This layer takes the images of the Dagster webservers, the Dagster daemon, `marimo` and `cbs-example` from the platform release.
+All Dagster parts then have the same Dagster version as `hr`.
+The other layers take these images from the SRDP release.
 The files are part of the chart package.
 Pull the chart of the release to get the files that match it, then add them with `-f`.
 Apply the CRDs before the upgrade, because Helm never updates a CRD that exists:
@@ -2922,8 +3461,9 @@ The API reads `OEAPI_PROJECT_ID` from this key.
 Without the ConfigMap, the API pod does not start.
 
 The release pins the tag of `hr` in the chart with `scripts/platform_release.py pin-chart`.
+In `values-padc.yaml` it also pins the tags of the Dagster webservers, the Dagster daemon and `cbs-example`.
 It pins `global.tag` of `integration-chart` in the same way.
-Both tags then follow the platform version.
+These tags then follow the platform version.
 
 ### Run the platform layer on path B
 
@@ -2988,10 +3528,9 @@ The HR dashboard needs `hr-reader` or `platform-admin`.
 An old session has a token without the role, so step 5 is necessary.
 Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
 
-On pad C, add the middlewares of the role check to `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml`.
-Make that change in the same commit as the new chart pin.
-The middlewares come from the new chart, and a route that names a missing middleware does not work.
-The test `test_leaf_dagster_ops_route` fails until both changes are in the commit.
+On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
+These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
+To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
 ### Upgrade to the new Dagster names
 
@@ -3015,6 +3554,27 @@ These steps matter because a new run-status sensor starts at the latest event, a
 8. Check in the Dagster UI that `chain_schedule` is on.
 9. Set each renamed sensor to the status that you wrote down.
    Dagster gives every renamed schedule and sensor its default status.
+
+### Upgrade to PostgreSQL 18.7
+
+Follow these steps once, when an installation with Iceberg gets PostgreSQL 18.7.
+Older versions could write faulty trigram indexes, and the [release notes](https://www.postgresql.org/docs/release/18.7/) ask for a rebuild of them.
+On this platform, only the database `lakekeeper` has such indexes.
+
+1. Make a backup of all databases.
+2. Upgrade the installation.
+3. Rebuild the four indexes in the database `lakekeeper`, as the database administrator.
+
+   ```sql
+   REINDEX INDEX CONCURRENTLY public.tabular_name_namespace_name_gist_index;
+   REINDEX INDEX CONCURRENTLY public.role_project_name_gist_idx;
+   REINDEX INDEX CONCURRENTLY public.users_name_email_coalesce_gist_idx;
+   REINDEX INDEX CONCURRENTLY public.users_name_gist_idx;
+   ```
+
+   On Compose, open the database with `docker exec -it srdp-postgres sh -c 'psql -U "${POSTGRES_USER:-postgres}" -d lakekeeper'`.
+
+A database that was created on 18.7 does not need step 3.
 
 ### Roll back to the old Dagster names
 
@@ -3048,6 +3608,7 @@ Two chains can then load the same rows.
    Do this for `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard` and `charts/srdp-chart`.
    The first release with the integration layer adds seven new packages.
    They are `kafka-connect`, `uc3`, `camel`, `soap-stub`, `uc3-sftp-receiver`, `gravitee-setup` and `charts/integration-chart`.
+   The first release after `0.1.0-rc.17` adds `dagster-webserver`, `marimo` and `cbs-example`.
    Write the `/` in a chart name as `%2F` in the URL.
 5. Run `gh run rerun <run-id> --failed`.
    The `verify` job fails on the anonymous pull until every new package is public.
@@ -3079,8 +3640,9 @@ helm show chart oci://ghcr.io/ceferonl/charts/srdp-chart --version <version>
 helm show chart oci://ghcr.io/ceferonl/charts/integration-chart --version <version>
 ```
 
-A release `platform-v*` has the eleven images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
+A release `platform-v*` has the fourteen images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
 The image `platform-hub` exists from the first release after `0.1.0-rc.10`.
+The images `dagster-webserver`, `marimo` and `cbs-example` exist from the first release after `0.1.0-rc.17`.
 The release `platform-v0.1.0-rc.7` has only `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard`, `srdp-platform-setup` and `charts/srdp-chart`.
 A release `<old-tag>` has only the images that its `<old-workflow>` lists.
 Use the same `cosign verify` call for `charts/srdp-chart` and `charts/integration-chart`.
@@ -3796,6 +4358,8 @@ Look at the part `before` before you run `just restore-test-lose`:
 
 The part `after` joins both parts into one video.
 The video is `~/.local/share/platform/opname/<time>/hersteltest-platform.webm`, with its subtitles in `hersteltest-platform.srt`.
+The player page `hersteltest-platform.html` in the same directory plays the video with the subtitles on.
+Keep the `.webm` next to the page.
 The recipe logs the path of the video.
 
 You cannot film the part `before` after `just restore-test-lose` starts.

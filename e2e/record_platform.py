@@ -19,6 +19,7 @@ from entra_session import load_entra_user, settings_reason
 from film import FilmMeta, FilmSegment, finish_film, label_page
 from film_screen import FilmScreen
 from mesh_relay import HTTPS_PORT, mesh_relay
+from overview import overview_page
 from platform_plan import (
     API_COMMAND,
     LATEST_RUN_QUERY,
@@ -26,6 +27,7 @@ from platform_plan import (
     PERSONS_QUERY,
     PLATFORM_JOB,
     PLATFORM_LOCATION,
+    PLATFORM_OVERVIEW,
     PLATFORM_SCENES,
     PlatformCheckError,
     PlatformScene,
@@ -33,7 +35,6 @@ from platform_plan import (
     check_latest_run,
     cut_page,
     employee_lines,
-    platform_closing_page,
     platform_title_page,
 )
 from playwright.sync_api import Browser, BrowserContext, BrowserType, Page, StorageState, sync_playwright
@@ -206,6 +207,31 @@ def show_local(page: Page, document: str) -> None:
     page.set_content(document, timeout=SCREEN_TIMEOUT_MS)
 
 
+def show_unknown_host(stage: Stage, url: str, name: str) -> None:
+    """Open an address that has no DNS record, and put a ring around the text of the error page.
+
+    Args:
+        stage: The page and its camera.
+        url: The address.
+        name: Name of the host, for the message.
+
+    Raises:
+        PlatformCheckError: The address opens, or it fails with another error.
+    """
+    page, camera = stage
+    try:
+        page.goto(url, timeout=SCREEN_TIMEOUT_MS)
+    except PlaywrightError as err:
+        if DNS_ERROR not in str(err):
+            msg = f"{name} failed without {DNS_ERROR}"
+            raise PlatformCheckError(msg) from None
+    else:
+        msg = f"{name} opens, but the subtitle says that its address does not exist"
+        raise PlatformCheckError(msg)
+    settle(page, ERROR_PAGE_TEXT)
+    camera.highlight(ERROR_PAGE_TEXT)
+
+
 class PlatformFilm:
     """Films each scene of `PLATFORM_SCENES` and checks what it shows."""
 
@@ -231,6 +257,8 @@ class PlatformFilm:
             PlatformCheckError: The platform does not show what the subtitles say.
             SecretLeakError: A page showed a secret or private data.
         """
+        if scene.moment:
+            return self._local(scene, overview_page(PLATFORM_OVERVIEW, scene.moment))
         scenes: dict[str, Callable[[PlatformScene], list[FilmSegment]]] = {
             "title": lambda scene: self._local(scene, platform_title_page(self._meta)),
             "login": self._login,
@@ -240,7 +268,6 @@ class PlatformFilm:
             "api": self._api,
             "blocked": self._blocked,
             "mesh": self._mesh,
-            "closing": lambda scene: self._local(scene, platform_closing_page()),
         }
         return scenes[scene.key](scene)
 
@@ -307,24 +334,11 @@ class PlatformFilm:
             return shoot(member, scene, shots, f"api: {len(lines.splitlines())} employees with status 200")
 
     def _blocked(self, scene: PlatformScene) -> list[FilmSegment]:
-        page, camera = member = self._access.member
-        host = f"dagster.ops of {self._meta.environment}"
-
-        def fail_to_open() -> None:
-            try:
-                page.goto(self._screens.host(OPS), timeout=SCREEN_TIMEOUT_MS)
-            except PlaywrightError as err:
-                if DNS_ERROR not in str(err):
-                    msg = f"{host} failed without {DNS_ERROR}"
-                    raise PlatformCheckError(msg) from None
-            else:
-                msg = f"{host} opens without the mesh"
-                raise PlatformCheckError(msg)
-            settle(page, ERROR_PAGE_TEXT)
-            camera.highlight(ERROR_PAGE_TEXT)
-
+        member = self._access.member
+        name = f"dagster.ops of {self._meta.environment}"
         with masked_playwright(member, scene.key):
-            return shoot(member, scene, [fail_to_open], f"blocked: {DNS_ERROR} without the mesh")
+            shots = [lambda: show_unknown_host(member, self._screens.host(OPS), name)]
+            return shoot(member, scene, shots, f"blocked: {DNS_ERROR} without the mesh")
 
     def _mesh(self, scene: PlatformScene) -> list[FilmSegment]:
         with self._access.open_mesh() as stage, masked_playwright(stage, scene.key):

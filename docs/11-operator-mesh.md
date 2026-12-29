@@ -414,7 +414,12 @@ See [Close break-glass of the integration cluster](#close-break-glass-of-the-int
 3. [Apply the saved access plan](#apply-a-saved-access-plan).
 
 A full plan reads the nodes over the API, so step 2 plans the cluster only.
-Opening a closed API with these steps was not tested live.
+On 2026-12-27 these steps opened the closed API of the data cluster of dev.
+The same steps with `_padd-tofu` opened the integration cluster.
+
+While break-glass is open, `just padc-mesh-probe <env>` fails on purpose.
+It then ends with `API reachable without the mesh: break-glass still open`.
+The mesh works if that is the only error.
 
 Atlantis keeps the old value until a hub apply.
 An Atlantis apply can therefore close the access again while you use it.
@@ -484,7 +489,7 @@ Do not apply a plan of the whole root to close the access.
 That plan also shows an update of `ovh_okms_secret.gateway_entry`, because the root reads the nodes after the change of the cluster.
 The apply would then read the nodes over the API that it just closed.
 
-These steps closed the access in dev on 2026-12-25.
+These steps closed the access in dev on 2026-12-25, and again on 2026-12-27 after the rebuild of dev.
 Each later `just padd-plan <env>` and `just padd-apply <env>` needs the mesh.
 An apply over the mesh was not tested.
 

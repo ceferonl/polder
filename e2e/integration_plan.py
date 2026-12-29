@@ -32,7 +32,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
         texts=(
             "De integratielaag brengt gegevens van en naar andere systemen.",
             "Dit is de ontwikkelomgeving, kort dev.",
-            "Alle gegevens in deze video zijn verzonnen.",
+            "Alle gegevens in deze video zijn fictief.",
         ),
     ),
     PlatformScene(
@@ -50,7 +50,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
         key="uc3",
         texts=(
             "In de HR-bron krijgt een medewerker een andere achternaam.",
-            "Daarna staat er een nieuw CSV-bestand bij de ontvanger.",
+            "Daarna staat er een nieuw CSV-bestand op het doelsysteem.",
         ),
     ),
     PlatformScene(
@@ -62,7 +62,7 @@ INTEGRATION_SCENES: tuple[PlatformScene, ...] = (
     ),
     PlatformScene(
         key="closing",
-        texts=("De keten werkt van de HR-bron tot het bestand bij de ontvanger.",),
+        texts=("De keten werkt van de HR-bron tot het bestand op het doelsysteem.",),
     ),
 )
 
@@ -135,7 +135,7 @@ class _Deployments(BaseModel):
 
 def closing_page() -> str:
     """Build the closing page."""
-    return local_page("<h1>Van een wijziging in de bron tot een bestand bij de ontvanger</h1>")
+    return local_page("<h1>Van een wijziging in de bron tot een bestand op het doelsysteem</h1>")
 
 
 def git_revision(kustomization_json: str) -> str:
@@ -199,7 +199,7 @@ def workload_table(deployments_json: str) -> str:
     }
     for name in WORKLOADS:
         if not ready.get(name):
-            msg = f"{name} has no ready pod, so turn on Kafka with just padd-kafka-up dev --yes"
+            msg = f"{name} has no ready pod. On dev, turn on Kafka with just padd-kafka-up dev --yes"
             raise PlatformCheckError(msg)
     return text_table([("PROGRAMMA", "PODS KLAAR"), *((name, str(ready[name])) for name in WORKLOADS)])
 

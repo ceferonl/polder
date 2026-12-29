@@ -30,13 +30,14 @@ De regels voor de labels staan in [Labels](../developer/labels.md#later-work).
 
 ## 1. OVHcloud verhoogt het quotum
 
-Dit werk staat al in open issues, in de milestone "Vervolg: gescheiden omgevingen na uitbreiding bij OVHcloud".
+De eerste twee onderwerpen staan al in open issues, in de milestone "Vervolg: gescheiden omgevingen na uitbreiding bij OVHcloud".
 Het antwoord van OVHcloud staat in #264.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | Stage en prod in een eigen project | Een test raakt productie niet | De genoemde milestone |
 | Integratielaag met managed Kafka in stage en prod | Verwijderde records verdwijnen ook daar uit Gold en de API | #280 |
+| Een geteste upgrade van Kubernetes, met ruimte voor een extra node | Een upgrade in productie is dan geen eerste keer | [CMP-12 voor MKS in de EU-cloudanalyse](eu-cloud-checks.md#later) |
 
 ## 2. Een eerste klant tekent of betaalt
 
@@ -54,7 +55,10 @@ Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan ee
 | Beheerde Harbor als registry voor het cluster | Een nieuwe pod start ook als een publieke registry uitvalt of een image verdwijnt | #439 |
 | Eén schakelaar voor hoge beschikbaarheid | De API, de hub en de login blijven werken als één node uitvalt. Dat vraagt een cluster met meer nodes, en bij voorkeur meer zones | #411 |
 | DuckLake eruit, nadat Iceberg de standaard is geworden (#639) | Eén tabelformaat om te bouwen, te testen en te beheren | [de spikes met tabelformaten](tabelformaten.md) |
-| Tijdelijke toegang tot de opslag per tabel, uitgegeven door de catalogus | Een gelekte sleutel opent minder. Dat vraagt STS bij de opslagaanbieder of remote signing in DuckDB | [S3-toegang op OVHcloud](ovhcloud-s3-toegang.md) |
+| Versity als S3-proxy met Lakekeeper, dat per tabel een tijdelijke sleutel uitdeelt, zodra het lake op Iceberg staat en een sleutel per dienst te ruim is | Een gelekte sleutel opent één tabel, tot hij verloopt. Kijk eerst of OVHcloud dan STS heeft of DuckDB remote signing ondersteunt | [IAM-02 in de EU-cloudanalyse](eu-cloud-checks.md#keuze) |
+| Het privé-endpoint voor objectopslag van OVHcloud, zodra het uit bèta is | Een bucket weigert dan volgens OVHcloud al het verkeer van buiten het eigen netwerk | [NET-01 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Secrets met een verloopdatum, en een lezer die alleen zijn eigen secrets kan lezen | Een gelekt secret of token geeft minder toegang, en minder lang | [SEC-02 en SEC-03 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Versleuteling van de bucket en een StorageClass met LUKS in de code | Nieuwe objecten en volumes staan bij OVHcloud als versleuteld gemeld | [ENC-01 en ENC-02 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
 | Een historietabel voor de vorige stand van het rapport | De vorige stand hangt niet meer af van de opslag van de tabel en van de bewaartermijn van het lake | [het dashboard van HR](../architecture/hr.md#het-dashboard) |
 | Eén ontsluitingslaag, ook voor SaaS, webhooks en bestanden | Elke bron wordt één keer ontsloten voor lakehouse, servicebus en API | [wat niet gebouwd is](ontsluitingslaag.md#wat-niet-gebouwd-is) |
 | Een eigen integratiecluster per omgeving op een andere cloud dan OVHcloud | De integratielaag staat ook daar los van het lakehouse, met managed Kafka waar de cloud die met mTLS en ACL's levert. Dit volgt na de live runs van de opzet met één cluster, in #523 en #541 | #351 en [de integratielaag op een andere cloud](../architecture/integration.md#integratielaag-op-een-andere-cloud) |
@@ -62,15 +66,25 @@ Die richting kiest per onderdeel de meest gangbare oplossing, en waar het kan ee
 | APISIX als gateway, zodra de portal uit een ander product komt | Een lichtere gateway met de configuratie als bestand in git | [de afgewezen aanpakken van integratie](../architecture/integration.md#afgewezen-aanpakken) |
 | Apicurio Registry met JSON Schema en de regel `BACKWARD` | Een brekende wijziging valt op voordat een afnemer stukgaat | [het advies voor productie](kafka-keuzes.md#advies-voor-productie) |
 | Een subdomein van de instelling, met een delegatie naar de DNS van het platform | Gebruikers herkennen de naam, en de instelling houdt hem bij een andere leverancier | #171 en [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
-| Een regio met drie zones, zoals Parijs | De dienst overleeft de uitval van een datacenter | [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
+| Een regio met drie zones, zoals Parijs, en managed PostgreSQL met het plan Production | De dienst kan de uitval van een datacenter overleven. In [een proef in Parijs](eu-cloud-checks.md#zones-van-de-nodes) stonden de twee databasenodes in twee zones, en een failover is niet getest | [DAT-01 en DAT-05 in de EU-cloudanalyse](eu-cloud-checks.md#later) en [omgeving, regio en domein](../architecture/deploy.md#omgeving-regio-en-domein) |
 | De nachtelijke kopie buiten het cluster aan, de geheimen apart bewaard en elk jaar een hersteltest | Het platform komt ook terug na het verlies van het hele cluster | [het advies van de hersteltest](hersteltest.md#advies) |
+| Een geoefend herstel van managed PostgreSQL, ook naar een tijdstip en vanuit de tweede regio, met de regio's van de back-up vast in de code | Het herstel van de beheerde database is bewezen. De hersteltest gebruikte PostgreSQL in het cluster | [DAT-03, DAT-04 en DAT-09 in de EU-cloudanalyse](eu-cloud-checks.md#later) en [niet getest in de hersteltest](hersteltest.md#niet-getest) |
+| Versiebeheer op de bucket van het lake, een kopie in een andere regio, en op elke bucket een levenscyclusregel die onvoltooide uploads afbreekt | Een gewist bestand is terug te halen, het lake overleeft de uitval van een regio, en resten van uploads kosten geen opslag | [DAT-06 en DAT-07 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Een herstel op Kubernetes van een andere aanbieder, en duidelijkheid over de voorwaarden bij een overstap | De instelling weet dat zij bij OVHcloud weg kan | [SOV-04 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
 | Pseudoniemen voor analisten in Gold | Zie het issue | #474 |
-| Een beheerde dienst voor de operatortoegang, of Headscale met hoge beschikbaarheid | Operators kunnen erbij als één VM uitvalt | [toegang voor operators](../architecture/access.md#toegang-voor-operators) |
+| Een beheerde dienst voor de operatortoegang, of Headscale met hoge beschikbaarheid | Operators kunnen erbij als één VM uitvalt | [CMP-17 voor VM's in de EU-cloudanalyse](eu-cloud-checks.md#later) en [toegang voor operators](../architecture/access.md#toegang-voor-operators) |
+| Beheer-VM's met een vast ritme voor updates, een schijf met LUKS en een adres voor Atlantis dat een nieuwe VM overleeft | De VM's blijven bij, en een nieuwe Atlantis vraagt geen wijziging in de toegangslijst van de API | [CMP-02, CMP-19 en CMP-20 voor VM's in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Het account van OVHcloud gekoppeld aan Entra ID, voordat meer mensen beheerder worden | Beheerders loggen in met het account van de instelling | [IAM-07 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Een verbinding met het netwerk van de instelling, zodra een bron daar staat | Het platform leest die bron zonder publieke ingang | [NET-02 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
 | Rollen afgeleid uit groepen in Entra ID | Wie uit dienst gaat, verliest de toegang zonder handwerk in Zitadel | [rollen uit groepen in Entra](zitadel-entra.md#rollen-uit-groepen-in-entra) |
 | OpenMetadata met rollen uit Zitadel, datacontracten en asset checks | Data stewards zoeken en beschrijven data zonder Dagster | [wat nog ontbreekt in de datacatalogus](datacatalogus.md#wat-nog-ontbreekt) |
-| Monitoring op stage en prod, met een ontvanger voor Alertmanager en met tracing | Een storing is zichtbaar voordat een afnemer belt | [de alerts bij deployment](../06-deployment.md#alerts) |
+| Monitoring op stage en prod, op de beheer-VM's en op de verbinding via de mesh, met een ontvanger voor Alertmanager en met tracing | Een storing is zichtbaar voordat een afnemer belt | [OBS-06, en CMP-09 en CMP-10 voor VM's in de EU-cloudanalyse](eu-cloud-checks.md#later) en [de alerts bij deployment](../06-deployment.md#alerts) |
 | Metrics van de beheerde Postgres via het endpoint van OVHcloud op poort 9273, en kubelet-certificaten van een CA | De metrics zijn volledig zonder rol in de database, en de agent controleert met welke node hij praat. Het endpoint is alleen uit de [gids](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) bekend | [Postgres-metrics op OVHcloud](../06-deployment.md#postgres-metrics-on-ovhcloud) |
-| Metrics en logs op S3, met een langere bewaartijd en dashboards voor servicebus en platform samen | Een beheerder kan een storing ook na een week nog onderzoeken | [startpagina en monitoring](../architecture/deploy.md#startpagina-en-monitoring) |
+| Metrics en logs op S3 volgens de voorgestelde bewaartermijnen, met een kopie buiten het cluster en dashboards voor servicebus en platform samen | Een beheerder kan een storing of inbraak ook later nog onderzoeken. Een vergrendelde bucket is een richting die eerst een eigen test vraagt | [OBS-02, OBS-07 en OBS-08 in de EU-cloudanalyse](eu-cloud-checks.md#bewaartermijn-van-logs) en [startpagina en monitoring](../architecture/deploy.md#startpagina-en-monitoring) |
+| Auditlogs van Kubernetes, PostgreSQL, OKMS en het account van OVHcloud, en het access log van de bucket | Achteraf is te zien welk account of welke dienst iets las of wijzigde | [IAM-06 en OBS-05 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Export en opslag van de netwerkstromen uit Hubble | Achteraf is te zien welke pod met welk adres sprak | [NET-03 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Een norm voor beschikbaarheid, met een supportniveau dat daarbij past | De instelling weet welke uitval zij accepteert en hoe snel er hulp is | [OPS-03 en OPS-05 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
+| Schriftelijke antwoorden van OVHcloud over de versleuteling van Databases, de scope van het certificaat en de plaats van logs en metadata | Het besluit over echte data steunt op bewijs, waar de bronnen elkaar nu tegenspreken of zwijgen | [ENC-03, SOV-02 en SOV-06 in de EU-cloudanalyse](eu-cloud-checks.md#later) |
 | Een koppelstap met directe test voor een echte bron, en een kolom voor herkomst zodra echte en synthetische rijen samenkomen | Een fout in de koppeling blijkt voor de eerste run, en testdata is te herkennen | [les 13 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 | De validator van SURF op de OEAPI, zodra een instelling aansluit op SURFeduhub | Een afwijking van de OEAPI blijkt voor de aansluiting. Of de validator OEAPI v6 kent, is niet nagegaan | [les 16 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 | Kaoto als kijkvenster op de Camel-routes, zodra een beheerder ze wil volgen zonder YAML te lezen | Een route is als plaat te zien. Of Kaoto onze Java-beans toont, is niet nagegaan | [les 16 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
@@ -94,13 +108,14 @@ De uitwerking van deze drie onderwerpen staat in [de vergelijking met een gedeel
 
 ## 6. Er komt een nieuwe manier om het lake te lezen of te beheren
 
-Elk onderwerp heeft een eigen moment, en Quack on Demand en de MCP-server zijn kandidaten uit #446.
+Elk onderwerp heeft een eigen moment, en Quack on Demand en de MCP-server voor data zijn kandidaten uit #446.
 
 | Onderwerp | Wat het oplevert | Uitwerking |
 |---|---|---|
 | [Quack on Demand](https://github.com/starlake-ai/qod), zodra SQL-clients direct op het lake moeten lezen en de catalogus tijdelijke toegang tot de opslag uitgeeft | Rechten per tabel, rij en kolom boven het lake, zonder eigen bouw | De reden dat het nu afvalt staat in #630 |
 | Cube als semantische laag, zodra een tweede afnemer dezelfde definities nodig heeft | Elke BI-tool gebruikt dezelfde definitie. Cube leest de ODS voor de actuele stand, en Trino op Iceberg als ook historie nodig is | [de spikes met een semantische laag](semantische-laag.md) |
-| Een MCP-server die alleen leest, zodra rechten per rol werken en een team data met een agent wil bevragen | Een agent ziet alleen wat de gebruiker mag zien | [les 15 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
+| Een platform-API voor agents, met `consumer-mcp`, `devops-mcp`, skills en een kleine UI, zodra #677 klaar is en een team of een externe afnemer het platform met een agent wil gebruiken | Een afnemer vindt datasets zonder toegang tot de data, en een beheerder bedient het platform met een agent | #678 |
+| Data bevragen via een MCP-server die alleen leest, zodra rechten per gebruiker op de data werken | Een agent ziet alleen wat de gebruiker mag zien | [les 15 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
 
 ## 7. Een voorwaarde uit de spike met OpenLakeForge treedt in
 

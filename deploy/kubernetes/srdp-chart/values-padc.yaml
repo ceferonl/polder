@@ -65,7 +65,7 @@ zitadel:
     dbSslUserCrtSecret: ""
     initContainers:
       - name: wait-for-zitadel-db
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         resources: &wait-resources
           requests:
             cpu: 10m
@@ -123,13 +123,23 @@ api:
   # The NetworkPolicy of the private Traefik layer closes the read-write webserver, and the OEAPI only queries Dagster.
   dagsterReadOnlyWebserver: true
 
+# The image comes from the platform release, like the Dagster images below.
+marimo:
+  image:
+    project: true
+
 # Dagster reads the host and TLS settings of its instance from postgresql, and mounts the CA itself.
 dagster:
   postgresql:
     postgresqlParams:
       sslmode: verify-full
       sslrootcert: /etc/srdp/postgres-ca/ca.crt
+  # The webservers, the daemon and cbs-example run the images of the platform release, so they have the same Dagster version as hr.
+  # The subchart cannot use srdp.image, so platform-release.yml sets each tag, see scripts/platform_release.py pin-chart.
   dagsterWebserver:
+    image: &dagster-image
+      repository: ghcr.io/ceferonl/dagster-webserver
+      tag: "dev" # platform-release-tag
     volumes: &dagster-volumes
       - name: tmp
         emptyDir: {}
@@ -152,7 +162,7 @@ dagster:
         readOnly: true
     extraPrependedInitContainers: &wait-for-dagster-db-external
       - name: wait-for-dagster-db
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         resources: *wait-resources
         command:
           - sh
@@ -200,17 +210,18 @@ dagster:
             mountPath: /etc/srdp/postgres-ca
             readOnly: true
   dagsterDaemon:
+    image: *dagster-image
     volumes: *dagster-volumes
     volumeMounts: *dagster-mounts
     extraPrependedInitContainers: *wait-for-dagster-db-external
-  # The whole entry of values-prod.example.yaml, which has no ducklake-data volume.
+  # The entry of values-prod.example.yaml with the image of the platform release. It has no ducklake-data volume.
   # includeConfigInLaunchedRuns copies its env and volumes into every run pod.
   dagster-user-deployments:
     deployments:
       - name: cbs-example
         image:
-          repository: "ghcr.io/srdp-hub/cbs-example" # Set from srdp.toml by the Justfile
-          tag: "0.4.0-rc.2" # release-tag
+          repository: ghcr.io/ceferonl/cbs-example
+          tag: "dev" # platform-release-tag
           pullPolicy: IfNotPresent
         dagsterApiGrpcArgs:
           - "-m"
@@ -226,7 +237,7 @@ dagster:
         initContainers:
           - &wait-for-ducklake-db
             name: wait-for-ducklake-db
-            image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+            image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
             resources: *wait-resources
             command:
               - sh

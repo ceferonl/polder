@@ -1,6 +1,6 @@
 # Demovideo's
 
-Deze pagina beschrijft de zes end-to-end video's van [#447](https://github.com/ceferonl/polder/issues/447), en video 7 over de integratielaag op dev (#105).
+Deze pagina beschrijft de zes end-to-end video's van [#447](https://github.com/ceferonl/polder/issues/447), video 7 over de integratielaag op dev (#105) en video 8 over de destroy van dev (#387).
 Ze noemt de eisen aan elke video, de controles tijdens de opname en per video het recept met de voorwaarden.
 [Opname en presentatie](opname.md) beschrijft de oudere opname `demo-keten.webm` van `just demo-record`.
 
@@ -8,12 +8,17 @@ Ze noemt de eisen aan elke video, de controles tijdens de opname en per video he
 
 - De ondertitels zijn Nederlands en staan in een los `.srt`-bestand met dezelfde naam als de video.
   Ze staan niet in het beeld gebrand.
+- De ondertitels staan bij het afspelen aan.
+  De `.webm` heeft een Nederlands ondertitelspoor dat standaard aanstaat, en de kijkpagina zet hetzelfde spoor aan.
+- Video 1, 2 en 3 tonen aan het begin een schema van de onderdelen of de stappen.
+  Bij elk deel komt het schema terug, met het huidige deel in oranje.
+- Video 1 zet in de uitvoer een kader om de waarde die de wijziging laat zien.
 - Een ondertitel heeft hooguit 2 regels van 42 tekens en hooguit 17 tekens per seconde.
 - Een ondertitel staat 1 tot 7 seconden in beeld.
 - Een ondertitel duurt minstens een halve seconde langer dan het hoogste van `woorden / 2,5` en `tekens / 13`.
 - Het EU-icoon "AI" met de tekst `Gemaakt met AI` staat van het eerste tot het laatste beeld rechtsboven.
 - Beeld en ondertitels tonen geen secret, IP-adres, e-mailadres, account-ID of bedrag.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 
 ## Waar de bestanden staan
 
@@ -23,10 +28,15 @@ Elke opname krijgt een eigen map `~/.local/share/platform/opname/<YYYYMMDD-HHMMS
 |---|---|
 | `<naam>.webm` | De video, 1280 bij 720 pixels, zonder geluid |
 | `<naam>.srt` | De ondertitels |
+| `<naam>.html` | De kijkpagina, die de video in een browser afspeelt met de ondertitels aan |
 | `begin.png`, `midden.png`, `einde.png` | Drie beelden uit de video |
 | `ondertitels.md` | Per ondertitel de duur en de toets aan de grenzen |
 | `rapport.txt` | Omgeving, commit, datum, duur en per segment de controle |
 | `record.log` | Het logbestand van de opname |
+
+De kijkpagina werkt alleen als de `.webm` in dezelfde map staat.
+Elke video krijgt een kijkpagina, ook de video's 4 tot en met 8 en die van de hersteltest.
+De opnames in de tabellen op deze pagina zijn ouder en hebben geen kijkpagina en geen ondertitelspoor.
 
 Geen video is gepubliceerd.
 De maintainer beslist of een video publiek wordt.
@@ -37,9 +47,9 @@ De maintainer beslist of een video publiek wordt.
 - Tijdens het filmen leest een scan elke 500 ms de tekst en de invulvelden van de pagina.
 - De scan zoekt de geheimen die de opname kent, en e-mailadressen, IP-adressen, account-ID's en bedragen.
 - Zit er meer dan 2 seconden tussen twee volledige scans, dan stopt de opname van video 2.
-  De opnames van video 1, 3, 4, 5, 6 en 7 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
+  De opnames van video 1, 3, 4, 5, 6, 7 en 8 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
 - Na het samenvoegen controleert de opname de video en de gegevens over het bestand op de bekende geheimen.
-  Ze controleert de ondertitels, `rapport.txt` en `record.log` ook op de persoonsgegevens en accountgegevens.
+  Ze controleert de ondertitels, de kijkpagina, `rapport.txt` en `record.log` ook op de persoonsgegevens en accountgegevens.
 - De opname stopt als een ondertitel buiten de grenzen valt of niet in zijn segment past.
 - De opname stopt als video 1 langer dan 360 seconden is, of een andere video langer dan 180 seconden.
 - De scènes op het platform controleren een deel van wat de ondertitels zeggen, en de opname stopt als zo'n controle faalt.
@@ -54,8 +64,31 @@ De maintainer beslist of een video publiek wordt.
 | SB-1 | Het nieuwste event is de update naar fte 1,0, na de create met 0,6. |
 | SB-3 | De dead letter heeft het run-id van DP-3 en noemt vijf pogingen. |
 | SB-4 | De replay eindigt met exitcode 0, en de CSV van de run heeft een `.done`-bestand en medewerker `100042` met fte 1,0. |
-| ML-1 | De map `/upload/hr` staat op de pagina. |
 | ML-2 | Beide lijnen stijgen na de start van de run van 0 naar 1. |
+
+Video 1 neemt vóór de eerste scène buiten beeld een foto van de lineage in Marquez.
+De foto staat onder het schema, van het beeld van Marquez tot en met het herstel.
+Een kader staat om de knopen van het huidige deel, voor brons, zilver, goud, de API en het bestand.
+Het beeld van Marquez zelf en deel 2, met de bron en het logboek, hebben geen kader in de foto.
+De scan leest geen tekst in een afbeelding, dus de opname scant de pagina vóór en na de foto.
+
+| Controle van de foto | Eis |
+|---|---|
+| Marquez | Brons, zilver, goud, de API en het bestand hebben elk minstens één knoop, en elke knoop valt binnen de uitsnede. |
+
+Behalve bij DP-3 zet de opname een kader alleen bij het verwachte aantal treffers, en stopt ze bij een ander aantal.
+
+| Scène van video 1 | Kader om | Aantal treffers |
+|---|---|---|
+| DP-1 | De cel met 0,6 | 1 |
+| DP-2 | `fte 1.0` in de uitvoer | 1 |
+| SB-1 | De cel met 1,0 | 1 |
+| DP-4, brons en zilver | De cel met 0,6 en de cel met 1,0 | 1 per waarde |
+| DP-4, goud | De cel met 1,0 | 1 |
+| GW-3 | `"fte": 1.0` in het antwoord | 1 |
+| SB-4 | `1.0` in de regel uit het CSV-bestand | 1 |
+
+DP-3 zet ook een kader om de tekst `Success` van de run, zonder de treffers te tellen.
 
 | Scène van video 2 | Controle |
 |---|---|
@@ -66,18 +99,22 @@ De maintainer beslist of een video publiek wordt.
 | Zonder mesh | De browser meldt `ERR_NAME_NOT_RESOLVED`. |
 | Met mesh | De pagina toont een actieve knop `Reload`. |
 
-De titelpagina, de knip en de slotpagina zijn eigen pagina's van de opname, zonder controle.
+De titelpagina, de knip, de schema's en de slotpagina zijn eigen pagina's van de opname, zonder controle.
 Geen controle toetst de volgende uitspraken uit de ondertitels van video 1.
 
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Het platform krijgt elke wijziging uit het logboek van de database.
-- Marquez tekent de hele weg van de gegevens.
-- De groene lijn in Grafana hoort bij de mislukte leveringen.
+- Marquez tekent die weg zelf, van links naar rechts.
+- Een ander systeem krijgt de wijziging ook als bestand.
+- De storing is met opzet gemaakt, en de ontvanger staat later weer aan.
+- Door de levering apart te zetten raakt er niets kwijt.
+- Een beheerder ziet de storing terug in Grafana.
+- De groene piek in Grafana is de mislukte levering.
 
 Geen controle toetst de volgende uitspraken uit de ondertitels van video 2.
 
 - Het platform draait in de cloud van OVHcloud.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Het invullen is geknipt omdat er een e-mailadres staat.
 - De startpagina opent alle onderdelen.
 - Het inloggen gebeurt met het account van de instelling.
@@ -86,6 +123,7 @@ Geen controle toetst de volgende uitspraken uit de ondertitels van video 2.
   Een run die iemand met de hand start, slaagt ook voor de controle.
 - Alleen wie de rol `hr-reader` heeft, krijgt het antwoord van de API.
 - Dagster beheren kan alleen via de mesh.
+- De onderdelen hangen samen zoals het schema laat zien.
 
 De scan leest geen afbeeldingen, canvassen, gesloten shadow roots of tekst uit CSS.
 Ze mist ook een waarde die alleen tussen twee volledige scans in beeld staat, en dat kan bijna 2 seconden duren.
@@ -97,12 +135,19 @@ Het bestand heet `video-1-hr-keten`.
 De video volgt de wijziging van contract `100042-1` van de bron tot het CSV-bestand bij de ontvanger.
 De ontvanger staat tijdens de levering met opzet uit, zodat het bericht op de dead-letter-topic komt.
 Daarna start de ontvanger weer en levert een replay het bestand alsnog af.
-De scènes volgen [het draaiboek](draaiboek.md): DP-1 tot en met DP-4, GW-3, SB-1, SB-3, SB-4, ML-1 en ML-2.
+De scènes dragen de namen uit [het draaiboek](draaiboek.md), in deze volgorde: DP-1, DP-2, DP-3, SB-1, DP-4, GW-3, SB-3, SB-4 en ML-2.
+De video begint met een schema van de weg van een wijziging, en daarna met dezelfde weg in Marquez.
+De weg in het schema loopt van de bron via het logboek, brons, zilver en goud naar de API en het bestand.
+Zeven delen beginnen elk met dat schema: de beginstand, de wijziging in de bron, de drie lagen, de API, de levering met de storing, het herstel en het terugzien van de storing.
+Vóór de storing waarschuwt het beeld dat de ontvanger met opzet uit staat.
+De video eindigt met het schema, met alle onderdelen in oranje.
 
 ### Voorwaarden
 
 - De voorwaarden van [Opname en presentatie](opname.md#voorwaarden) gelden ook hier.
 - De kijkgebruiker `demo-viewer` bestaat, zoals [Opname en presentatie](opname.md#eenmalig-na-elke-verse-stack) beschrijft.
+- De kijkgebruiker heeft de rol `platform-admin`, want de video opent Dagster en de SQL-console.
+  Geef de rol met `just demo-host-run demo-record-viewer`, ook aan een bestaande kijkgebruiker.
 - Er is geen demo bezig of in voorbereiding, want het recept wist de demodata en stopt de ontvanger enkele minuten.
 
 ### Opnemen
@@ -122,13 +167,17 @@ De opname duurt ongeveer een kwartier.
    just demo-host-claim 120
    ```
 
-3. Neem de video op.
+3. Open in Marquez de dataset `ducklake.gold.hr_employee` met "Depth" op 3.
+   Het adres is `https://marquez.<domein>`.
+4. Controleer dat geen oude job in de graaf de naam van een instelling draagt.
+   Staat er zo'n naam, neem dan niet op en geef de lease vrij met stap 8.
+5. Neem de video op.
 
    ```bash
    just demo-host-run demo-record-full
    ```
 
-4. Zet de demodata terug.
+6. Zet de demodata terug.
 
    ```bash
    just demo-host-run hr-seed reset
@@ -136,14 +185,14 @@ De opname duurt ongeveer een kwartier.
    just demo-host-run uc3-reset
    ```
 
-5. Controleer dat `uc3-sftp-receiver` draait en dat `chain_schedule` aanstaat.
-6. Geef de lease vrij.
+7. Controleer dat `uc3-sftp-receiver` draait en dat `chain_schedule` aanstaat.
+8. Geef de lease vrij.
 
    ```bash
    just demo-host-release
    ```
 
-Doe de stappen 4 tot en met 6 ook als de opname is mislukt.
+Doe de stappen 6 tot en met 8 ook als de opname is mislukt.
 Het recept start de ontvanger en `uc3-camel` na een fout zelf weer, en zet de schedule terug.
 Na een fout verwijdert het ook de hele map van de opname.
 Na een replay die langer duurde dan zijn limiet, kan de container `srdp-uc3-replay` achterblijven.
@@ -156,6 +205,7 @@ Controleer dat met `docker ps -a --filter name=srdp-uc3-replay`.
   Alleen bij SB-3 en SB-4 draait het daarvoor het `just`-recept.
 - Het wachten op de ketenrun, de dead letter en de replay is geknipt.
   De ondertitels noemen de echte duur van de run.
+- De foto van Marquez in het schema is vóór de wijziging genomen.
 - Grafana toont de laatste 15 minuten.
   Daarin staat ook de geslaagde levering uit de voorbereiding, als gele lijn.
 - Marquez kan ook jobs met een oude naam tonen, omdat de stack oude lineage bewaart.
@@ -169,6 +219,7 @@ Controleer dat met `docker ps -a --filter name=srdp-uc3-replay`.
 Ondertitel 17 is na de opname gecorrigeerd in het `.srt`-bestand en in `ondertitels.md`.
 De eerste tekst noemde een onjuiste duur voor de vijf pogingen.
 De beelden zijn ongewijzigd.
+Deze opname toont nog de scène ML-1, en de schema's en kaders komen in de volgende opname.
 
 ![Begin, midden en einde van video 1](images/video-1.jpg)
 
@@ -177,6 +228,11 @@ De beelden zijn ongewijzigd.
 Het bestand heet `video-2-platform-ovhcloud`.
 De video toont de Entra-login, de startpagina, de laatste run van de HR-keten en een antwoord van de API.
 Daarna toont hij dat het beheeradres van Dagster zonder de mesh niet bestaat, en met de mesh wel.
+De video begint met een schema met de HR-keten, de weg van een gebruiker en de weg van een beheerder.
+Elk deel begint met dat schema: inloggen, de HR-keten, gegevens opvragen en beheren via de mesh.
+Vóór de foutmelding zonder mesh waarschuwt het beeld dat die met opzet komt.
+Daarna komt het schema nog een keer, vóór de stap met de mesh.
+De video eindigt met het schema, met alle onderdelen in oranje.
 De HR-keten draait op dev, en de video noemt dat in de ondertitels.
 De video knipt het invullen van het e-mailadres en het wachtwoord weg.
 
@@ -241,12 +297,16 @@ Neem dan opnieuw op wanneer de machine rustig is.
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
 | OVHcloud dev, chart `0.1.0-rc.5` | `1659cd67` | 2026-12-25 | 96,1 s | `video-2-platform-ovhcloud.webm` en `.srt` |
+| OVHcloud dev na de herbouw op `platform.cefero.nl` (#358), chart `0.1.0-rc.15` | `058615de` | 2026-12-27 | 144,5 s | `video-2-platform-ovhcloud.webm` en `.srt` |
+
+De opname van 27 december toont het schema en de aankondiging van de foutmelding.
+De afbeelding hieronder komt uit de opname van 25 december.
 
 ![Begin, midden en einde van video 2](images/video-2.jpg)
 
 ## Een video in stappen opnemen
 
-De video's 3, 4, 5, 6 en 7 volgen werk met lange wachttijden, soms van uren.
+De video's 3, 4, 5, 6, 7 en 8 volgen werk met lange wachttijden, soms van uren.
 De opname filmt daarom per aanroep één stap en sluit daarna af.
 De opname leest alleen, en de beheerder doet zelf elke stap die iets wijzigt.
 Video 7 is de uitzondering, want haar stappen `uc3` en `soap` draaien zelf een controle op dev.
@@ -263,6 +323,7 @@ Video 7 is de uitzondering, want haar stappen `uc3` en `soap` draaien zelf een c
   De oude beelden van die stap verdwijnen pas als de nieuwe klaar zijn.
 - De opname weigert de log van een recept dat vóór haar eerste stap startte.
 - `finish` maakt de video en weigert dat zolang er een stap ontbreekt.
+  Een optionele stap, zoals `cluster` van video 8, mag ontbreken, en `finish` meldt dat in de log.
   Draai `finish` na een `retake` opnieuw.
   Mislukt een herhaalde `finish`, dan kan ook de eerdere video weg zijn.
   De losse beelden blijven dan staan.
@@ -283,6 +344,11 @@ Het bestand heet `video-3-pr-tot-platform`.
 De video volgt één pull request op dev.
 Hij toont eerst de oude intervallen van Flux op het cluster, en daarna de wijziging en het plan van Atlantis.
 Dan volgen de apply, de merge en de nieuwe intervallen op het cluster.
+De video begint met een schema van vijf stappen: voorstel, plan, uitvoeren, samenvoegen en bijgewerkt.
+Elke stap begint met dat schema.
+Vóór het plan noemt de ondertitel de tijd sinds het voorstel.
+Het slot noemt de totale tijd van voorstel tot bijgewerkt platform.
+Het schema van het slot noemt per stap de tijd sinds het voorstel.
 
 De pull request wijzigt twee bestanden.
 
@@ -315,6 +381,8 @@ Geef elke stap met een nummer hetzelfde nummer, want de opname controleert dat n
    ```
 
 2. Open de pull request met de twee wijzigingen uit de tabel.
+   Merge hem in stap 6 binnen ongeveer een uur na het openen.
+   De video toont de totale tijd namelijk in hele minuten.
 3. Wacht op het plan van Atlantis en film de wijziging met het plan.
    Atlantis moet `Plan: 0 to add, 2 to change, 0 to destroy.` antwoorden.
 
@@ -376,21 +444,24 @@ De toegevoegde regels, de getoonde comments en het label `Merged` controleert de
 | Merge-commit | Kustomization `apps` staat op de merge-commit en op `1m`, en is `Ready`. |
 | Nieuwe controle | `external-dns-ingress` staat op `10m` en is `Ready`. |
 
-De lengte van elke knip komt uit de tijden van GitHub en Flux.
+Elke tijd komt uit GitHub en Flux, en telt vanaf het openen van de pull request.
 
-| Knip | Van | Tot |
+| Tijd | Tot | Waar in de video |
 |---|---|---|
-| Plan | Het openen van de pull request | De comment met het plan |
-| Apply | De comment met het plan | Het antwoord op de apply |
-| Merge | Het antwoord op de apply | De merge |
-| Merge-commit | De merge | De eerste geslaagde run van `apps` met de merge-commit, uit `status.history` |
+| Plan | De comment met het plan | De ondertitel vóór het plan en het schema van het slot |
+| Uitvoeren | Het antwoord op de apply | Het schema van het slot |
+| Samenvoegen | De merge | Het schema van het slot |
+| Bijgewerkt | De eerste geslaagde run van `apps` met de merge-commit, uit `status.history` | Het schema en de ondertitel van het slot |
+
+De stappen `apply` en `after` gebruiken het laatste plan van vóór het antwoord op de apply.
+De opname stopt als het plan, het antwoord op de apply, de merge en de run van `apps` niet in die volgorde liggen.
 
 Flux telt een nieuwe commit bij de vorige run als de manifests van `apps` gelijk bleven.
 De eerste run ligt dan vóór de merge, en de stap `after` stopt.
 
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
-- Het platform draait bij OVHcloud, en alle gegevens zijn verzonnen.
+- Het platform draait bij OVHcloud, en alle gegevens zijn fictief.
 - Flux haalt de code op en controleert de onderdelen op het genoemde interval.
   De opname leest alleen de instelling.
 - Flux controleert elk onderdeel van het platform.
@@ -407,7 +478,8 @@ Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
   De opname haalt de rest van de pagina weg, vergroot de letters en zet een kader om de regel uit de ondertitel.
 - De scènes met een commando tonen een nagemaakte terminalpagina.
   De tabel bevat alleen de naam, het interval, de status en de eerste 8 tekens van de revisie.
-- Het wachten tussen de stappen is geknipt, en de ondertitels noemen de echte duur.
+- Het wachten tussen de stappen is geknipt.
+  De video noemt de tijden sinds het voorstel en niet de lengte van elke knip.
 - De scènes met het commando en met `Merged` tonen de openbare GitHub-naam van wie het commando geeft en merget.
   De scan zoekt niet naar namen.
 
@@ -438,6 +510,7 @@ Zet beide intervallen terug, ook als de opname is mislukt.
 De video toont pull request [#500](https://github.com/ceferonl/polder/pull/500).
 De volgorde van de ondertitels bij de vier knippen is na de opname gecorrigeerd in het `.srt`-bestand en in `ondertitels.md`.
 De beelden zijn ongewijzigd.
+Deze opname noemt nog de lengte van de knippen, en het schema en de tijden komen in de volgende opname.
 
 ![Begin, midden en einde van video 3](images/video-3.jpg)
 
@@ -631,7 +704,7 @@ De beheerder beslist of de stap een `retake` nodig heeft.
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 - Het cluster draait bij OVHcloud, in de regio van de titelpagina.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Eén commando maakt de onderdelen in de cloud.
 - Het platform kwam na het cluster.
 - Elk onderdeel draait apart.
@@ -804,7 +877,7 @@ Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 - De dienst draait in de regio van de titelpagina.
   Een test vergelijkt die regio wel met de code van OpenTofu.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - OVHcloud beheert de dienst.
 - Het programma Debezium maakt het bericht.
 - Het testprogramma verhoogt de teller elke seconde.
@@ -1008,7 +1081,7 @@ Sla `probe-start` dan over, want dat recept weigert een tweede start.
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
 - Het cluster draait bij OVHcloud, in de regio van de titelpagina.
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Strimzi beheert de brokers.
 - Het testprogramma verhoogt de teller elke seconde.
 
@@ -1104,7 +1177,7 @@ Doe stap 5 ook als de opname is mislukt, want Kafka kost geld zolang hij bestaat
 
 Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 
-- Alle gegevens zijn verzonnen.
+- Alle gegevens zijn fictief.
 - Het nieuwe bestand komt door de gewijzigde achternaam, zoals de slotpagina en de laatste ondertitel zeggen.
 - De vier programma's vormen samen de keten.
 - Het SOAP-bericht is ondertekend, en het nieuwe bericht op Kafka komt van dat bericht.
@@ -1120,6 +1193,130 @@ De opnamecode zelf stond toen nog niet in een commit.
 De stap `soap` is gefilmd vóór de stap `uc3`, terwijl de video ze andersom toont.
 
 ![Begin, midden en einde van video 7](images/video-7.jpg)
+
+## Video 8: dev afbreken via Atlantis
+
+Het bestand heet `video-8-destroy-via-atlantis`.
+De video toont eerst het draaiende dev, met de Entra-login, de startpagina en een antwoord van de API.
+Daarna toont hij de destroy-PR met het bestand `DESTROY`, het plan van Atlantis en de uitkomst van `atlantis apply`.
+
+### Voorwaarden
+
+- Dev draait nog volledig bij de stap `before`.
+- `~/.config/platform/entra-user.secrets` bestaat met mode 600, en het account voldoet aan de voorwaarden van [video 2](#video-2-het-platform-bij-ovhcloud-gebruiken).
+- `gh` is ingelogd en mag de repository lezen.
+- De stap `cluster` vraagt een open Kubernetes-API en `~/.config/platform/kubeconfig-padc-dev.yaml`.
+  Zet `SRDP_KUBECONFIG` als het bestand ergens anders staat.
+- `uv`, `just`, `ffmpeg`, `ffprobe`, `certutil`, `git` en `gh` staan geïnstalleerd, en `kubectl` voor de stap `cluster`.
+- De variabelen `DEBUG` en `PWDEBUG` zijn leeg.
+- Het recept leest de hostnaam uit `padc_zone` in de `Justfile`.
+  Film elke stap daarom vanaf een werkkopie waarin `padc_zone` nog de zone van het draaiende dev is.
+
+### Opnemen
+
+De opname wijzigt niets.
+In de voorbeelden is `<pr>` het nummer van de destroy-PR.
+
+1. Film het draaiende dev, vóór elke afbraakstap.
+
+   ```bash
+   just demo-record-destroy before
+   ```
+
+2. Film de servers als de Kubernetes-API open is.
+   Deze stap is optioneel.
+
+   ```bash
+   just demo-record-destroy cluster
+   ```
+
+3. Volg [Destroy through Atlantis](../06-deployment.md#destroy-through-atlantis) tot het plan in de destroy-PR staat.
+4. Film het bestand en het plan.
+
+   ```bash
+   just demo-record-destroy plan <pr>
+   ```
+
+5. Lees het plan en geef het commando `atlantis apply -d deploy/opentofu/ovhcloud/lakehouse/envs/dev` in een comment.
+6. Wacht op het antwoord van Atlantis en film de uitkomst.
+
+   ```bash
+   just demo-record-destroy apply <pr>
+   ```
+
+7. Film dat het adres van de startpagina niet meer bestaat.
+   Deze stap is optioneel.
+
+   ```bash
+   just demo-record-destroy gone <pr>
+   ```
+
+8. Maak de video en bekijk hem.
+
+   ```bash
+   just demo-record-destroy finish
+   ```
+
+Stopte Atlantis met een fout, en heb je de resterende onderdelen met de hand verwijderd?
+Geef de stappen `apply` en `gone` dan het aantal van die onderdelen als vierde argument.
+Zonder dat aantal weigeren beide stappen een mislukte apply, en met dat aantal weigeren ze een geslaagde.
+
+```bash
+just demo-record-destroy apply <pr> "" <aantal>
+just demo-record-destroy gone <pr> "" <aantal>
+```
+
+Zet `retake` op de plaats van het lege argument om zo'n stap opnieuw te filmen.
+Draai `gone` pas als de laatste onderdelen weg zijn.
+
+Film een stap opnieuw met `retake` als derde argument, zoals `just demo-record-destroy plan <pr> retake`.
+De stappen `before` en `cluster` hebben geen nummer, dus geef daar een leeg tweede argument.
+
+```bash
+just demo-record-destroy before "" retake
+```
+
+Een `retake` van `before` of `cluster` kan niet meer nadat dev is afgebroken.
+Een `retake` van `plan` kan niet meer als er na de apply een mislukt plan in de pull request staat.
+
+### Controles per scène
+
+| Scène | Controle |
+|---|---|
+| Login, startpagina en API | Dezelfde controles als bij video 2. |
+| Servers | Het cluster heeft minstens één node, en elke node is `Ready`. De tabel toont een nummer in plaats van de naam. |
+| Bestand | De pull request voegt alleen `DESTROY` van dev toe, en is geopend na de start van de opname. |
+| Plan | Het nieuwste antwoord op een plan gaat alleen over dev, bevat geen fout en noemt 0 toevoegingen, 0 wijzigingen en minstens 1 verwijdering. Het aantal in de ondertitel komt uit dat antwoord. |
+| Geslaagde apply | Hetzelfde als bij video 3, en het laatste plan vóór dat antwoord is het destroy-plan. |
+| Gestopte apply | Het nieuwste antwoord op een apply gaat alleen over dev en bevat `Apply Error` en `padc-run: apply of dev failed`. Het totaal in de ondertitel komt uit het destroy-plan ervoor, en dat is groter dan het opgegeven aantal. |
+| Adres weg | De controle van de apply slaagt, en de browser meldt `ERR_NAME_NOT_RESOLVED`. |
+
+Van de twee antwoorden van Atlantis blijft alleen de gecontroleerde regel op de pagina staan.
+De opname haalt de rest van de comment weg, want daar kunnen project-ID's, IP-adressen of URN's in staan.
+
+Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
+
+- Alle gegevens zijn fictief.
+- Het platform draait op de getoonde servers.
+- De ontwikkelomgeving is afgebroken, zoals de slotpagina zegt.
+  Na een geslaagde apply volgt dat uit het antwoord van Atlantis.
+- Na een gestopte apply bleef het opgegeven aantal onderdelen over, en dat is met de hand verwijderd.
+  Atlantis noemt alleen de fout, dus controleer dat aantal zelf in de state.
+- Het adres verdwijnt door de destroy.
+  `just padc-down dev` verwijdert de DNS-records al vóór de destroy.
+
+De scène met het commando toont de openbare GitHub-naam van wie het commando geeft.
+
+### Opnames
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud dev, chart `0.1.0-rc.14` | `dd38446a`, laatste vier scènes `6edf6516` | 2026-12-27 | 116,9 s | `video-8-destroy-via-atlantis.webm` en `.srt` |
+
+![Begin, midden en einde van video 8](images/video-8.jpg)
+
+In deze opname stopte de apply van Atlantis met een fout nadat 47 van de 50 onderdelen weg waren.
+De laatste drie zijn met de hand verwijderd, en de video zegt dat.
 
 ## De video van de hersteltest
 
@@ -1155,7 +1352,7 @@ Bij het samenvoegen meet de opname de bestanden van beide delen op dezelfde mani
 
 De ondertitels en de pagina's in beeld bevatten ook uitspraken zonder controle:
 
-- De data is verzonnen.
+- De data is fictief.
 - Het platform draait bij OVHcloud.
 - De back-up staat buiten het cluster en bleef bewaard.
 - Het wachtwoord is hetzelfde als vóór het verlies.

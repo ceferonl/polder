@@ -52,7 +52,7 @@ def _write(lake: "IcebergLake", conn: duckdb.DuckDBPyConnection, *frames: pl.Dat
     lake.writer.ensure_schema(conn, "platinum")
     for frame in frames:
         conn.register("_data", frame)
-        lake.writer.replace_table(conn, "ducklake.platinum.fte_per_ou", "_data")
+        lake.writer.replace_table(conn, "ducklake.platinum.fte_per_ou", "_data", "silver/orders")
 
 
 def _report(lake: "IcebergLake") -> Report:

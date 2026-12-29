@@ -18,7 +18,8 @@ Het commando `just --evaluate domain` toont het domein.
 
 Voor dev is `<domein>` de waarde van `global.domain` in `deploy/gitops/clusters/ovhcloud/dev/apps/srdp-values.yaml`.
 Daar zijn `https://gateway.<domein>` en `https://portal.<domein>` ingesteld als adressen van de gateway en de portal.
-Beide adressen werkten op 25 december 2026 in een test op dev, met een geldig certificaat.
+De ingang werkte op 25 december 2026 in een test op dev, met een geldig certificaat en nog op de vorige hostnamen.
+Op de nieuwe hostnamen is hij niet getest.
 De [resultaten van die test](../reference/integratielaag-op-dev.md#test-van-de-publieke-ingang-op-25-december-2026) noemen de metingen.
 De lijst [Niet getest](../reference/integratielaag-op-dev.md#niet-getest) noemt wat niet getest is.
 De router staat daar op `https://api.<domein>`.
@@ -99,10 +100,10 @@ Het dashboard heeft zes panels.
 |---|---|
 | `API calls` | het aantal aanroepen per seconde op de API-poort van de gateway |
 | `API response time (mean)` | de gemiddelde responstijd van die aanroepen |
-| `API errors per status code` | het aantal 4xx- en 5xx-antwoorden over 5 minuten, per statuscode |
-| `UC3 deliveries` | het aantal leveringen van UC3 over 5 minuten, per uitkomst (`succeeded` en `failed`) |
+| `API errors per status code` | het aantal 4xx- en 5xx-antwoorden over 5 minuten, per statuscode, in tinten rood |
+| `UC3 deliveries` | het aantal leveringen van UC3 over 5 minuten, per uitkomst (`succeeded` in groen en `failed` in rood) |
 | `UC3 delivery time (mean)` | de gemiddelde doorlooptijd van een levering over 5 minuten |
-| `UC3 dead letters` | het totaal aan dead letters sinds de start van `uc3-camel` |
+| `UC3 dead letters` | het totaal aan dead letters sinds de start van `uc3-camel`, in rood |
 
 De betekenis van de drie UC3-panels staat in `docs/demo/uc3.md`, in de sectie "Monitoring".
 
@@ -113,7 +114,7 @@ De drie panels kiezen poort 8082, zodat de scrape op poort 18082 niet meetelt.
 Het dashboard splitst niet per API-versie, want de gateway heeft geen label voor de API.
 Een label met het pad of de methode geeft een nieuwe reeks voor elke waarde die een bezoeker verzint (#567).
 Een filter op onbekende paden in Traefik lost dat niet op.
-Op 2026-12-25 gaven 20 verzonnen paden onder `/v2/oeapi/persons/` op Gravitee 4.14.17 ook 20 extra reeksen met het padlabel.
+Op 2026-12-25 gaven 20 zelfbedachte paden onder `/v2/oeapi/persons/` op Gravitee 4.14.17 ook 20 extra reeksen met het padlabel.
 De metrics hebben daarom geen label met het pad, en het dashboard kan onbekende paden niet weglaten.
 Aanroepen naar een onbekend pad tellen dus mee, met statuscode 404.
 

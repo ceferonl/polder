@@ -34,7 +34,7 @@ Maak de gebruiker dan aan met dit commando.
 just demo-host-run demo-record-viewer
 ```
 
-Het recept maakt de gebruiker zonder rol en zonder beheerrechten.
+Het recept geeft de gebruiker de rol `platform-admin` en geen beheerrechten in Zitadel.
 Het schrijft login en wachtwoord naar `~/.config/platform/demo-viewer.secrets` met mode 600.
 De keys heten `VIEWER_LOGIN_NAME` en `VIEWER_PASSWORD`.
 Een bestaande gebruiker `demo-viewer` blijft bestaan.
@@ -63,9 +63,9 @@ Het recept `demo-record` wist de demodata.
    ```
 
 2. Controleer in Dagster dat geen run zonder proces actief is.
-   Compose heeft geen run monitoring van Dagster.
-   Een uitrol tijdens een ketenrun kan daarom een run op `Started` achterlaten zonder proces.
-   `demo-host-up` zet zo'n run op `Failure` ([#215](https://github.com/ceferonl/polder/issues/215)).
+   Een uitrol tijdens een ketenrun kan een run op `Started` of `Starting` achterlaten zonder proces.
+   Dagster zet een run op `Starting` na drie minuten zelf op `Failure`, en stopt een run op `Started` pas na zes uur.
+   `demo-host-up` zet een run op `Started` daarom meteen op `Failure` ([#215](https://github.com/ceferonl/polder/issues/215)).
    Controleer het toch, want zonder deze controle wacht `demo-record` 600 seconden en stopt het daarna.
    De melding is dan `run <id> of job chain_job is still active`.
    1. Open `https://dagster.<domein>` en open de lijst met runs.

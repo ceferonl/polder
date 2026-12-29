@@ -42,7 +42,7 @@ INTEGRATION_CHART = REPO_ROOT / "deploy" / "kubernetes" / "integration-chart"
 INTEGRATION_VALUES = "deploy/kubernetes/integration-in-cluster/values.yaml"
 UP = "azure-integration-up"
 SWITCH = "TF_VAR_integration_enabled="
-PLATFORM_VERSION = "0.1.0-rc.9"
+PLATFORM_VERSION = "0.1.0-rc.18"
 KEY_READS = 3
 ROLE_JOB_APPLY = f"kubectl apply -f {ROLE_JOB.relative_to(REPO_ROOT)}"
 STRIMZI_INSTALL = "helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.4.0"
@@ -403,6 +403,9 @@ def test_integration_up_runs_in_order(cluster: Stubs) -> None:
         f"{SEED} cdc-reset",
         f"rollout restart deployment/{HR}",
         f"rollout status deployment/{HR}",
+        "rollout restart deployment/srdp-dagster-webserver deployment/srdp-dagster-webserver-read-only",
+        "rollout status deployment/srdp-dagster-webserver ",
+        "rollout status deployment/srdp-dagster-webserver-read-only",
     ]
     indexes = [first_index(lines, step) for step in steps]
     assert indexes == sorted(indexes)

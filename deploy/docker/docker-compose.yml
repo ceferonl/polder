@@ -109,7 +109,7 @@ services:
   # ---------------------------------------------
   postgres:
     restart: always
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: srdp-postgres
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
@@ -264,7 +264,7 @@ services:
   zitadel-init:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    image: '${ZITADEL_IMAGE:-ghcr.io/zitadel/zitadel:v4.11.1@sha256:a9f1ed98e0ab7f98cadecab90a47226b735ffad3ed0f318abd7817839518fb1a}'
+    image: '${ZITADEL_IMAGE:-ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323}'
     container_name: srdp-zitadel-init
     command: init zitadel
     depends_on:
@@ -301,7 +301,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
-    image: 'ghcr.io/zitadel/zitadel-login:v4.11.1@sha256:8f9bae123fc63179c4afe4fb49d720aaaeb05f13ef4f9eb5e3b6d5da590c7b28'
+    image: 'ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf'
     container_name: srdp-zitadel-login
     environment:
       - ZITADEL_API_URL=https://zitadel:8080
@@ -324,7 +324,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.13.0@sha256:56e3daedf765c7a1eea6e366fbe684be7d3084830ade14b6174570d3c7960954
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
     container_name: srdp-oauth2-proxy
     restart: unless-stopped
     networks:
@@ -495,6 +495,12 @@ services:
       context: ../../
       dockerfile: projects/cbs-example/notebooks/Dockerfile
     container_name: srdp-marimo
+    # The command of the image, plus the only origin from which marimo accepts a WebSocket.
+    command:
+      [
+        "marimo", "run", "notebooks/app.py", "--host", "0.0.0.0", "--port", "8000",
+        "--allow-origins", "https://marimo.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}",
+      ]
     environment:
       DUCKLAKE_PG_HOST: postgres
       DUCKLAKE_PG_USER: ducklake_reader
@@ -520,6 +526,8 @@ services:
       dockerfile: projects/cbs-example/streamlit/Dockerfile
     container_name: srdp-streamlit
     environment:
+      # This check needs a cookie, and an app gets none.
+      STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION: "false"
       DUCKLAKE_PG_HOST: postgres
       DUCKLAKE_PG_USER: ducklake_reader
       DUCKLAKE_PG_PASSWORD: "${DUCKLAKE_PG_READER_PASSWORD}"
@@ -858,7 +866,7 @@ services:
   grafana:
     profiles: [monitoring]
     <<: *hardened
-    image: dhi.io/grafana:13.4.0@sha256:ff2ab6c569f08e33901de8ecb0976b27889db7705d8f86279f0d940a649ed83c
+    image: dhi.io/grafana:13.4.1@sha256:7c80e1318ff28c08e59ccfba2330cf0881c1e9f3930b02bc4b93832d0606b8d5
     container_name: srdp-grafana
     # Grafana 13 uses about 250 MiB when idle. GOMEMLIMIT makes the Go runtime
     # collect garbage before the cgroup limit, so the kernel does not swap it.

@@ -64,6 +64,20 @@ def s3(tmp_path: Path) -> dict[str, Any]:
     )
 
 
+def test_marimo_accepts_its_public_origin(tmp_path: Path) -> None:
+    """Marimo refuses a WebSocket from an origin that it does not know, and then the page stays empty."""
+    command = render(tmp_path, {})["marimo"]["command"]
+    assert command[command.index("--allow-origins") + 1] == f"https://marimo.{DOMAIN}"
+
+
+def test_marimo_starts_as_in_its_image(tmp_path: Path) -> None:
+    """The Compose command is the command of the image plus the public origin."""
+    command = render(tmp_path, {})["marimo"]["command"]
+    dockerfile = (REPO_ROOT / "projects/cbs-example/notebooks/Dockerfile").read_text()
+    image_command = json.loads(dockerfile.rsplit("CMD ", 1)[1])
+    assert command[: command.index("--allow-origins")] == image_command
+
+
 @pytest.mark.parametrize("name", READERS)
 def test_s3_apps_get_only_the_read_only_key(s3: dict[str, Any], name: str) -> None:
     env = s3[name]["environment"]

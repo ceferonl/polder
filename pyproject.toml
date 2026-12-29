@@ -55,7 +55,7 @@ azure = [
 ]
 dbt = [
     "dagster-dbt>=0.29.20",
-    "dbt-duckdb>=1.11.0",
+    "dbt-duckdb>=1.12.0",
 ]
 platform = [
     "confluent-kafka>=2.16.2",
@@ -87,7 +87,6 @@ dev = [
     { include-group = "lint" },
     { include-group = "test" },
     { include-group = "projects" },
-    { include-group = "security" },
     { include-group = "streamlit" },
 ]
 # The extras that the project tests import, so a bare `uv run pytest` works. The group
@@ -109,9 +108,6 @@ test = [
     "pytest-xdist>=3.8.0",
     "pyyaml>=6.0",
     { include-group = "recording" },
-]
-security = [
-    "uv-secure>=0.15.4",
 ]
 # For the recipes that drive a browser, such as `demo-record`. Part of test, because the tests of `e2e/` import it.
 recording = [

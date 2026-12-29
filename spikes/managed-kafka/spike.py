@@ -36,7 +36,7 @@ PRODUCE_INTERVAL_S = 0.1
 POLL_TIMEOUT_S = 1.0
 EVENT_SPEC_VERSION = "1.0"
 EVENT_SOURCE = "/srdp/kafka-spike"
-EVENT_TYPE = "nl.hhs.kafka-spike.check"
+EVENT_TYPE = "org.example.kafka-spike.check"
 CONTENT_TYPE = "application/json"
 SUMMARY_LINES = 2
 

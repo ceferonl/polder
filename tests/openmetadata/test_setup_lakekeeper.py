@@ -16,7 +16,7 @@ def test_new_connection_reads_real_columns(iceberg_lake):
         conn.register("_data", frame)
         for schema in ("platinum", "gold"):
             iceberg_lake.writer.ensure_schema(conn, schema)
-            iceberg_lake.writer.replace_table(conn, f"ducklake.{schema}.fte_per_ou", "_data")
+            iceberg_lake.writer.replace_table(conn, f"ducklake.{schema}.fte_per_ou", "_data", "silver/orders")
 
     assert lake_columns(iceberg_lake.reader) == [
         SourceColumn(schema_name=schema, table_name="fte_per_ou", column_name=name, data_type=data_type)

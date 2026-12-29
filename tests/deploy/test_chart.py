@@ -53,7 +53,7 @@ PADC_SCALARS = (
     "ducklakeStorage.s3.endpoint=s3.example.internal",
     "ducklakeStorage.s3.region=gra",
     "ducklakeStorage.s3.bucket=lake-example",
-    "global.domain=dev.hhs.example.test",
+    "global.domain=dev.example.test",
 )
 CHART_VALUES_NAME = "srdp-chart-values"
 NO_SLASH = "srdp-no-encoded-slash@kubernetescrd"
@@ -379,6 +379,15 @@ def test_only_setup_gets_the_superuser(values_files: tuple[str, ...]) -> None:
     manifests = render("values.yaml", *values_files)
     users = {name for name, spec in pod_specs(manifests) if "srdp-postgres" in json.dumps(spec)}
     assert users == {"srdp-setup"}
+
+
+def test_marimo_accepts_its_public_origin() -> None:
+    """Marimo refuses a WebSocket from an origin that it does not know, and then the page stays empty."""
+    manifests = render("values.yaml", "values-local.yaml", set_values=("global.domain=dev.example.test",))
+    [container] = find(manifests, "Deployment", "marimo")["spec"]["template"]["spec"]["containers"]
+    dockerfile = (REPO_ROOT / "projects/cbs-example/notebooks/Dockerfile").read_text()
+    image_command = json.loads(dockerfile.rsplit("CMD ", 1)[1])
+    assert container["args"] == [*image_command, "--allow-origins", "https://marimo.dev.example.test"]
 
 
 def test_setup_job_sets_the_consumer_passwords(local: list[Manifest]) -> None:
@@ -1197,7 +1206,7 @@ def test_postgres_exporter_needs_external_db() -> None:
 def test_monitoring_grafana_behind_login(local_monitoring: list[Manifest]) -> None:
     ingress = find(local_monitoring, "Ingress", "monitoring-grafana-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd,{NO_COOKIES}"
     [rule] = ingress["spec"]["rules"]
     assert rule["host"] == "srdp.localhost"
     [path] = rule["http"]["paths"]
@@ -1529,7 +1538,6 @@ def chart_app_version() -> str:
         "values-hr.yaml",
         "values-ovhcloud-hr.yaml",
         "values-external-postgres.example.yaml",
-        "values-padc.yaml",
         "values-iceberg.yaml",
     ],
 )
@@ -1928,14 +1936,14 @@ def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
     compose = {
         name
         for name, r in routes["routers"].items()
-        if with_token & set(r.get("middlewares", [])) and r["middlewares"][-1] != "strip-access-token"
+        if with_token & set(r.get("middlewares", [])) and "strip-access-token" not in r["middlewares"]
     }
     chart = {
         m["metadata"]["name"]
         for m in local
         if m["kind"] == "Ingress"
         and "oauth-auth-token@" in (chain := m["metadata"].get("annotations", {}).get(MIDDLEWARES, ""))
-        and not chain.endswith("srdp-strip-access-token@kubernetescrd")
+        and "srdp-strip-access-token@kubernetescrd" not in chain
     }
     assert compose == {"api"}
     assert chart == {"api-ingress"}
@@ -2376,6 +2384,7 @@ MIDDLEWARES = "traefik.ingress.kubernetes.io/router.middlewares"
 
 
 ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
+NO_COOKIES = "srdp-no-cookies@kubernetescrd"
 LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
 
 
@@ -2390,7 +2399,7 @@ LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
 )
 def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chain: str) -> None:
     """Dagster and the SQL console ask for platform-admin after the login."""
-    assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain}"
+    assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain},{NO_COOKIES}"
 
 
 @pytest.mark.parametrize(
@@ -2405,7 +2414,7 @@ def test_dashboard_role_is_a_setting(role: str, chain: str) -> None:
     """streamlit.requiredRole adds the role check to the dashboard."""
     manifests = render("values.yaml", set_values=(f"streamlit.requiredRole={role}",))
     assert find(manifests, "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES] == (
-        f"{NO_SLASH},{chain}"
+        f"{NO_SLASH},{chain},{NO_COOKIES}"
     )
 
 
@@ -2482,7 +2491,7 @@ def test_other_api_paths_keep_login() -> None:
     assert ingress["spec"]["ingressClassName"] == "srdp-traefik"
     assert [p["path"] for p in ingress["spec"]["rules"][0]["http"]["paths"]] == ["/"]
     middlewares = ingress["metadata"]["annotations"][MIDDLEWARES]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd,{NO_COOKIES}"
 
 
 def test_oeapi_route_serves_tls() -> None:
@@ -2680,7 +2689,7 @@ def test_external_postgres_uses_no_default_port(external: list[Manifest]) -> Non
         if isinstance(s, dict) and "postgres_db" in s.get("config", {})
     ]
     assert {db["port"] for db in dbs} == {int(EXTERNAL_PORT)}
-    assert f"{EXTERNAL_HOST}:{EXTERNAL_PORT}" in yaml.safe_dump(find(external, "Deployment", "srdp-zitadel"))
+    assert zitadel["Database"]["Postgres"]["Host"] == EXTERNAL_HOST
     for name in ("srdp-dagster-webserver", "srdp-dagster-daemon"):
         assert f"-p {EXTERNAL_PORT} " in yaml.safe_dump(find(external, "Deployment", name))
 
@@ -3173,8 +3182,8 @@ def _secret_reads(node: object) -> set[tuple[str, bool]]:
 def chart_made_secrets(manifests: list[Manifest]) -> set[str]:
     """Return the Secrets the chart renders or that one of its Jobs creates with kubectl."""
     rendered = {m["metadata"]["name"] for m in manifests if m["kind"] == "Secret"}
-    jobs = yaml.safe_dump_all([m for m in manifests if m["kind"] == "Job"])
-    return rendered | set(re.findall(r"kubectl .*create secret generic ([a-z0-9-]+)", jobs))
+    jobs = yaml.safe_dump_all([m for m in manifests if m["kind"] == "Job"], width=float("inf"))
+    return rendered | set(re.findall(r"kubectl .*?create secret generic ([a-z0-9-]+)", jobs))
 
 
 def azure_delivered_secrets() -> set[str]:
@@ -3660,6 +3669,55 @@ def test_s3_key_secret_of_one_app(local_s3: list[Manifest]) -> None:
     assert [name for name, other in pod_specs(changed) if other != before[name]] == ["api"]
 
 
+PADC_RELEASE = "9.9.9-rc.1"
+PADC_PROJECT_WORKLOADS = {
+    "srdp-dagster-webserver": "dagster-webserver",
+    "srdp-dagster-webserver-read-only": "dagster-webserver",
+    "srdp-dagster-daemon": "dagster-webserver",
+    "marimo": "marimo",
+    CODE_LOCATION: "cbs-example",
+    HR_LOCATION: "hr",
+}
+
+
+@pytest.fixture(scope="module")
+def padc_release(tmp_path_factory: pytest.TempPathFactory) -> list[Manifest]:
+    """Render pad C from a chart copy that is pinned and versioned like platform-release.yml does."""
+    chart = tmp_path_factory.mktemp("release") / "srdp-chart"
+    shutil.copytree(CHART_DIR, chart)
+    metadata = yaml.safe_load((chart / "Chart.yaml").read_text())
+    (chart / "Chart.yaml").write_text(yaml.safe_dump({**metadata, "version": PADC_RELEASE}))
+    script = REPO_ROOT / "scripts" / "platform_release.py"
+    for values_file in ("values-hr.yaml", "values-padc.yaml"):
+        # Fixed argv, no shell: every argument comes from this test module.
+        subprocess.run(  # noqa: S603
+            [sys.executable, str(script), "pin-chart", str(chart / values_file), PADC_RELEASE], check=True
+        )
+    return render(*PADC_FILES, set_values=PADC_SCALARS, chart=chart)
+
+
+@pytest.mark.parametrize(("name", "image"), PADC_PROJECT_WORKLOADS.items())
+def test_padc_runs_images_of_the_release(padc_release: list[Manifest], name: str, image: str) -> None:
+    """Every Dagster part and marimo run the image of the same platform release."""
+    spec = find(padc_release, "Deployment", name)["spec"]["template"]["spec"]
+    assert spec["containers"][0]["image"] == f"ghcr.io/ceferonl/{image}:9.9.9-rc.1"
+
+
+def test_padc_takes_only_the_sql_console_from_srdp(padc_release: list[Manifest]) -> None:
+    """The SQL console, which dev turns off, is the only image of an SRDP release on pad C."""
+    images = manifest_images(padc_release)
+    assert {image_name(i) for i in images if i.startswith(f"{PLATFORM_REGISTRY}/")} == {"duckdb-ui"}
+
+
+def test_padc_project_images_are_published(padc_release: list[Manifest]) -> None:
+    """A platform release publishes every project image that pad C pulls."""
+    workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "platform-release.yml").read_text())
+    published = {entry["name"] for entry in workflow["jobs"]["build"]["strategy"]["matrix"]["include"]}
+    pulled = {image_name(i) for i in manifest_images(padc_release) if i.startswith(f"{PROJECT_REGISTRY}/")}
+    assert pulled
+    assert pulled <= published, pulled - published
+
+
 @pytest.mark.parametrize("app", ["api", "duckdbUi", "marimo", "streamlit"])
 def test_empty_s3_key_secret_fails_the_render(app: str) -> None:
     """An empty keySecrets entry stops the render instead of naming an empty Secret."""
@@ -4005,3 +4063,33 @@ def test_helm_recipes_apply_traefik_crds() -> None:
         calls = re.search(r"_traefik-crds", recipe)
         assert calls, recipe
         assert calls.start() < re.search(r"helm upgrade (--install )?srdp ", recipe).start(), recipe
+
+
+def test_both_targets_have_the_same_run_limit(local: list[Manifest]) -> None:
+    """A run that died with its worker frees its queue slot at this limit."""
+    instance = yaml.safe_load(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    compose = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
+    for monitoring in (instance["run_monitoring"], compose["run_monitoring"]):
+        assert monitoring["enabled"] is True
+        assert monitoring["max_runtime_seconds"] == 21600
+
+
+@pytest.mark.parametrize("layers", ["local", "local-monitoring"])
+def test_no_app_receives_the_login_cookie(layers: str) -> None:
+    """The last middleware of every Ingress with a login check removes all cookies."""
+    values_files, set_values = RENDERS[layers]
+    manifests = render(*values_files, set_values=set_values)
+    chains = [m["metadata"].get("annotations", {}).get(MIDDLEWARES, "") for m in manifests if m["kind"] == "Ingress"]
+    checked = [chain for chain in chains if "oauth-auth" in chain]
+    assert checked
+    assert all(chain.endswith(f",{NO_COOKIES}") for chain in checked)
+    assert find(manifests, "Middleware", "no-cookies")["spec"] == {"headers": {"customRequestHeaders": {"Cookie": ""}}}
+
+
+def test_streamlit_uploads_need_no_cookie(local: list[Manifest]) -> None:
+    """Streamlit's own cookie check is off on both targets, because Traefik removes every cookie."""
+    name = "STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION"
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert compose["streamlit"]["environment"][name] == "false"
+    [container] = find(local, "Deployment", "streamlit")["spec"]["template"]["spec"]["containers"]
+    assert {"name": name, "value": "false"} in container["env"]

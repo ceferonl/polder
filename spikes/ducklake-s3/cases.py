@@ -16,7 +16,7 @@ Label = Literal["lock", "newest"]
 
 KEY_PLACEHOLDER = "<key>"
 OVH_KEY_ID = re.compile(r"[0-9a-f]{32}")
-SPIKE_BUCKET_PREFIX = "srdp-hhs-ducklake-s3-spike-"
+SPIKE_BUCKET_PREFIX = "platform-ducklake-s3-spike-"
 PYTHON_VERSION = "3.13"
 RETRIED_PREFIX = "retried: "
 QUOTE_LENGTH = 200
@@ -61,10 +61,10 @@ def _rows(client: ClientName, lock: tuple[str, ...], newest: tuple[str, ...], *,
 
 
 CLIENT_MATRIX: tuple[ClientRow, ...] = (
-    *_rows("dlt-s3fs", ("dlt[filesystem,parquet]==1.33.0", "s3fs"), ("dlt[filesystem,parquet]", "s3fs"), both=True),
+    *_rows("dlt-s3fs", ("dlt[filesystem,parquet]==1.34.0", "s3fs"), ("dlt[filesystem,parquet]", "s3fs"), both=True),
     *_rows("boto3", ("boto3==1.43.117",), ("boto3",), both=True),
-    *_rows("duckdb-httpfs", ("duckdb==2.0.0",), ("duckdb",), both=False),
-    *_rows("polars", ("polars==2.1.0",), ("polars",), both=False),
+    *_rows("duckdb-httpfs", ("duckdb==2.0.1",), ("duckdb",), both=False),
+    *_rows("polars", ("polars==2.2.0",), ("polars",), both=False),
 )
 
 

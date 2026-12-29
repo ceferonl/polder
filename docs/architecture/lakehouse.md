@@ -194,6 +194,9 @@ Deze vergelijking komt uit #446, met 24 december 2026 als peildatum, en geen van
   Versie 1.0 is het moment om opnieuw te kijken.
 - Afhankelijk worden van datavloot valt af, omdat het project jong en klein is en zich op een kleiner team richt.
   Samenwerken past beter in SRDP, waar beide op bouwen.
+- [Composable Data Stack](../reference/eu-cloud-checks.md#composable-data-stack) v0.16.0 nemen we niet over om Compose en Kubernetes gelijk te houden, na een vergelijking op papier voor #619 op 27 december 2026.
+  Het hulpmiddel vergelijkt geen bestaande Compose-bestanden met een bestaande chart, dus wij moeten dan elke dienst als module herschrijven.
+  Een eigen test die de diensten en images van beide vergelijkt, kan hetzelfde signaal geven en is nog niet gebouwd.
 
 [De roadmap](../reference/roadmap.md#6-er-komt-een-nieuwe-manier-om-het-lake-te-lezen-of-te-beheren) noemt twee producten die wel een spike verdienen, met het moment waarop die zinvol wordt.
 
@@ -248,15 +251,16 @@ Deze aanpakken vielen af in #382.
 
 - Valt op DuckLake het antwoord op een `COMMIT` weg, dan wist DuckLake de databestanden van die transactie en is de tabel onleesbaar.
   Bij een load van dlt naar brons kan de run in Dagster dan toch slagen.
-  De fout ([duckdb/ducklake#1985](https://github.com/duckdb/ducklake/issues/1985)) treft DuckDB 2.0.0 uit `uv.lock` en ook 2.0.1, en [#449](https://github.com/ceferonl/polder/issues/449) staat er nog voor open.
+  De fout ([duckdb/ducklake#1985](https://github.com/duckdb/ducklake/issues/1985)) treft DuckDB 2.0.0 en ook 2.0.1 uit `uv.lock`, en [#449](https://github.com/ceferonl/polder/issues/449) staat er nog voor open.
   `tests/io/test_commit_reply_lost.py` speelt de fout na en staat op `xfail`.
   [Databestanden weg na een verloren antwoord op `COMMIT`](../reference/srdp.md#databestanden-weg-na-een-verloren-antwoord-op-commit) beschrijft hoe je de schade herkent.
 - Twee schrijvers op dezelfde tabel kunnen botsen, en DuckLake weigert dan een van de commits, zoals [Twee schrijvers](../reference/lake-op-objectopslag.md#twee-schrijvers) laat zien.
   Het platform dwingt één schrijver per tabel niet af, want `config/dagster/dagster.yaml` staat drie runs tegelijk toe en heeft geen pool.
   `chain_schedule` wacht alleen op een lopende run van `chain_job`, dus een handmatige materialisatie van losse assets kan er nog tegelijk mee schrijven.
-  Een pool per tabel is het advies voor later, en die moet ook de plekken van afgebroken runs vrijgeven.
+  Een pool per tabel is het advies voor later, en Dagster stopt een run nu na zes uur, zodat een verloren run zijn plek vrijgeeft.
 - Een snapshot draagt geen run-id, dus de catalogus vertelt niet welke run in Dagster een versie schreef.
 - `LakeIOManager` vervangt altijd de hele tabel, terwijl [ADR-0004](../adr/0004-data-organization-and-ingestion.md) ook `append` en `merge` noemt.
+  Hij weigert daarom een asset met partities, en ook een asset die de tabel van een andere asset zou vervangen.
 
 ### Onderhoud en versies
 
@@ -264,6 +268,8 @@ Deze aanpakken vielen af in #382.
 - Samenvoegen en snapshots laten verlopen wissen zelf geen objecten in de opslag, zoals [Opruimen op DuckLake](../reference/lake-op-objectopslag.md#opruimen-op-ducklake) toont.
   Alleen de laatste twee stappen van het onderhoud wissen bestanden.
   Ze houden daarbij een marge van twee dagen aan, dus de opslag krimpt pas dagen na het verlopen.
+- Het onderhoud ruimt een afgebroken multipart upload niet op, en het platform zet geen lifecycle-regel op de bucket.
+  OVHcloud voert zo'n regel wel uit, zoals [Afgebroken uploads](../reference/lake-op-objectopslag.md#afgebroken-uploads) laat zien.
 - Het HR-rapport telt in versies, en het onderhoud ruimt op naar leeftijd.
   Het rapport kijkt hooguit 144 versies terug, en dat is minstens 24 uur bij een run per tien minuten.
   De termijn van zeven dagen dekt dat alleen zolang de keten draait, en daarom bewaart het onderhoud ook altijd de nieuwste 145 versies van `platinum.fte_per_ou`.
@@ -281,10 +287,11 @@ Deze aanpakken vielen af in #382.
 - OpenMetadata werkt de kolommen van een bestaande tabel niet bij uit een event.
   Draai daarom na een wijziging in kolommen de setup opnieuw, met `just openmetadata-setup` in Compose of `just padc-openmetadata-setup <env>` op pad C.
 - dbt werkt alleen op DuckLake, en de dbt-plugin stopt op Iceberg met een foutmelding.
-- Op Iceberg kan DuckDB geen nieuwe of gewijzigde geneste kolom toevoegen aan een bestaande tabel, dus zo'n asset faalt.
+  Vanaf `dbt-duckdb` 1.12.0 herkent dbt zelf dat de catalogus van DuckLake is, dus die versie is de ondergrens.
 - De parameter `writer` van `LakeCatalog.connect` beperkt geen toegang, want de inloggegevens bepalen wat een verbinding mag.
 - De IO-managers van de bronsassets en van `gold_ods` kunnen niets laden.
   Een asset die brons leest, zet daarom zelf `input_manager_key`, zoals `src/srdp/cdc.py` doet.
+- Bij een upgrade naar PostgreSQL 18.7 vragen vier indexen van Lakekeeper een `REINDEX`, zoals [Upgrade to PostgreSQL 18.7](../06-deployment.md#upgrade-to-postgresql-187) beschrijft.
 - Een nieuwe installatie op Iceberg start eerst op DuckLake, zoals [Troubleshooting](../07-troubleshooting.md#a-fresh-install-on-iceberg) beschrijft.
 - Op DuckLake leest de rol `ducklake_reader` elke laag, want `src/srdp/setup/catalog.py` geeft die rol `GRANT SELECT ON ALL TABLES` op de catalogus.
   De catalogus bevat per kolom ook de laagste en hoogste waarde.

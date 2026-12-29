@@ -95,8 +95,7 @@ Dit profiel draait alle controles van het profiel `lakehouse` en daarnaast de vo
 Op Azure draait `just azure-testset integratie` dit profiel.
 Op Scaleway draait `just scaleway-testset integratie` dit profiel.
 Beide recepten openen een port-forward naar de gateway en zetten `SRDP_TESTSET_GATEWAY_URL`.
-Het profiel op target `kubernetes` is alleen offline getest.
-De live run op Azure staat in #523 en die op Scaleway in #541.
+Op 27 december 2026 was het profiel live groen op Azure ([uitkomst](testrun-azure.md#uitkomst-van-de-testrun-van-27-december-2026)) en op Scaleway ([uitkomst](testrun-scaleway.md#uitkomst-van-de-testrun-van-27-december-2026)).
 
 | Onderdeel | Controle | Commando | Op een cloud |
 |---|---|---|---|
@@ -119,11 +118,9 @@ De controle op Kafka-toegang heeft twee varianten.
 De Job verdwijnt na afloop.
 De recepten `azure-integration-up` en `scaleway-integration-up` maken het Secret `kafka-subscriber` in de namespace van de release.
 De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 komen.
-`azure_platform_version` staat nu op `0.1.0-rc.9` en `scaleway_platform_version` op `0.1.0-rc.14`.
-Release `0.1.0-rc.14` heeft de controle met mTLS, en `0.1.0-rc.9` nog niet.
+`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.18`, en die release voldoet.
 De controlemodule is tegen een lokale broker gedraaid.
-Op Azure en Scaleway is de Job alleen offline getest.
-De live run op Azure staat in #523 en die op Scaleway in #541.
+De Job slaagde op 27 december 2026 live op Azure (#523) en op Scaleway (#541).
 
 Het profiel `integratie` op target `kubernetes` heeft het Secret `kafka-subscriber` nodig.
 Op OVHcloud synchroniseert `just padd-kafka-up dev` dat Secret, samen met de andere Kafka-Secrets.
@@ -149,8 +146,8 @@ De variabele staat standaard uit.
 De uitvoer van de testset meldt de overgeslagen controle met een regel die begint met `NOT RUN: SKIP foreign_group_is_denied`.
 Het overslaan neemt de zwakte van dit platform niet weg.
 
-Release `0.1.0-rc.14` kent de instelling nog niet.
-Met die release blijft de controle op OVHcloud rood en stopt de testset daar, tot een release met #552.
+Release `0.1.0-rc.15` is de eerste met deze instelling.
+Met een oudere release blijft de controle op OVHcloud rood en stopt de testset daar.
 De overgeslagen controle is alleen offline getest.
 
 ## Demo-video van de run

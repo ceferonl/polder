@@ -6,7 +6,7 @@ namespace := "srdp"
 # deploy recipes pass it to the chart as global.srdpRegistry and as the Dagster
 # code location's repository, a subchart value the chart cannot template.
 registry := `uv run --no-project python -c 'import sys, tomllib; sys.stdout.write(tomllib.load(open("srdp.toml", "rb"))["deploy"]["registry"])'`
-# Registry of the project images (hr, srdp-oeapi-api, srdp-hr-dashboard, srdp-platform-setup), from srdp.toml [deploy]. The chart reads it as global.projectRegistry.
+# Registry of the project images, which platform-release.yml publishes, from srdp.toml [deploy]. The chart reads it as global.projectRegistry.
 project_registry := `uv run --no-project python -c 'import sys, tomllib; sys.stdout.write(tomllib.load(open("srdp.toml", "rb"))["deploy"]["project_registry"])'`
 # Registry of the platform images SRDP publishes, the chart's global.platformRegistry.
 platform_registry := "ghcr.io/srdp-hub"
@@ -498,7 +498,7 @@ testset domain profile target="compose" ca="":
 	  fi
 	fi
 
-# Create the Zitadel user demo-viewer for demo-record, without admin rights. Run it through demo-host-run.
+# Create the Zitadel user demo-viewer for demo-record, with platform-admin and without admin rights in Zitadel. Run it through demo-host-run.
 # Only Python gets the stack CA, so that uv keeps the system trust store for PyPI.
 demo-record-viewer:
 	PYTHONPATH=projects/hr/src:e2e uv run env SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" SRDP_DOMAIN='{{domain}}' python e2e/record_viewer.py
@@ -514,7 +514,7 @@ demo-record-full:
 	SRDP_DOMAIN='{{domain}}' PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && export SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" && exec python e2e/record_full.py'
 
 # Log in as demo-user through the Microsoft button, check hr-reader in the token and GET /catalog/tables. Run it through demo-host-run, see docs/reference/zitadel-entra.md.
-# The env is demo-host (default, mkcert CA), dev, stage or prod. A pad C env uses <env>.hhs.<padc_zone> and sets no CA, so Python trusts the system store.
+# The env is demo-host (default, mkcert CA), dev, stage or prod. A pad C env uses <env>.<padc_zone> and sets no CA, so Python trusts the system store.
 # Only Python gets the stack CA, so that uv and the Chromium download keep the system trust store.
 entra-check env="demo-host":
 	#!/usr/bin/env bash
@@ -522,7 +522,7 @@ entra-check env="demo-host":
 	env={{quote(env)}}
 	case "$env" in
 	  demo-host) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem" ;;
-	  dev|stage|prod) domain="$env.hhs.{{padc_zone}}"; ca="" ;;
+	  dev|stage|prod) domain="$env.{{padc_zone}}"; ca="" ;;
 	  *) echo "unknown env '$env', use demo-host, dev, stage or prod" >&2; exit 1 ;;
 	esac
 	unset SSL_CERT_FILE
@@ -536,7 +536,7 @@ demo-record-platform env="dev":
 	env={{quote(env)}}
 	[ "$env" = dev ] || { echo "cannot film env '$env', use dev" >&2; exit 2; }
 	unset SSL_CERT_FILE
-	export SRDP_DOMAIN="$env.hhs.{{padc_zone}}" SRDP_RECORD_ENV="$env" PYTHONPATH=projects/hr/src:e2e
+	export SRDP_DOMAIN="$env.{{padc_zone}}" SRDP_RECORD_ENV="$env" PYTHONPATH=projects/hr/src:e2e
 	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
 	uv run "${extras[@]}" playwright install chromium
 	exec scripts/padc-mesh-session.sh "$env" uv run --no-sync "${extras[@]}" python e2e/record_platform.py
@@ -560,6 +560,30 @@ demo-record-change stage pr="" retake="":
 	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
 	uv run "${extras[@]}" playwright install chromium
 	exec uv run --no-sync "${extras[@]}" python e2e/record_change.py "$stage" ${retake:+"$retake"}
+
+# Film one stage of the destroy of dev through Atlantis as video 8: before, cluster (optional), plan, apply or gone (optional), and then finish.
+# Give the number of the destroy pull request as second argument to plan, apply and gone. Give retake as third argument to film a stage again, so a retake of before is `just demo-record-destroy before "" retake`.
+# When the apply stopped with an error, give apply and gone the number of objects that you deleted by hand as fourth argument, such as `just demo-record-destroy apply <pr> "" 3`.
+# The recorder only reads, so run padc-down and give the apply comment yourself, as docs/demo/videos.md describes.
+demo-record-destroy stage pr="" retake="" left="":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	stage={{quote(stage)}}
+	pr={{quote(pr)}}
+	retake={{quote(retake)}}
+	case "$stage" in
+	  before|cluster|finish) numbers='^([1-9][0-9]*)?$' ;;
+	  *) numbers='^[1-9][0-9]*$' ;;
+	esac
+	[[ "$pr" =~ $numbers ]] || { echo "'$pr' is no number of a pull request, use: just demo-record-destroy <stage> <pr> [retake]" >&2; exit 2; }
+	left={{quote(left)}}
+	case "$stage" in apply|gone) lefts='^([1-9][0-9]*)?$' ;; *) lefts='^$' ;; esac
+	[[ "$left" =~ $lefts ]] || { echo "'$left' is no number of objects for stage $stage, use: just demo-record-destroy <apply|gone> <pr> <retake or \"\"> [number]" >&2; exit 2; }
+	unset SSL_CERT_FILE
+	export SRDP_PR="$pr" SRDP_LEFT="${left:-0}" SRDP_DOMAIN="dev.{{padc_zone}}" PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	exec uv run --no-sync "${extras[@]}" python e2e/record_destroy.py "$stage" ${retake:+"$retake"}
 
 # Film one stage of a fresh installation on OVHcloud as video 4: empty, cluster, platform, login, chain or answers, and then finish.
 # Give retake as second argument to film a stage again. The recorder only reads, so run each prod recipe yourself before its stage.
@@ -605,6 +629,77 @@ demo-record-integration stage retake="":
 	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
 	uv run "${extras[@]}" playwright install chromium
 	exec uv run --no-sync "${extras[@]}" python e2e/record_integration.py "$stage" ${retake:+"$retake"}
+
+# Film one stage of the video of the integration layer on Scaleway: platform, change, and then finish. Give retake as second argument to film a stage again.
+# Run it after the test set and before scaleway-down. The stage change edits one surname in the HR source, and loads the demo data again when the test set deleted that person.
+demo-record-scaleway stage retake="":
+	#!/usr/bin/env bash
+	{{_scaleway_prelude}}
+	stage={{quote(stage)}}
+	retake={{quote(retake)}}
+	if [ ! -s "$kubeconfig_file" ]; then echo "kubeconfig not found or empty, run 'just scaleway-up' first" >&2; exit 1; fi
+	export KUBECONFIG="$kubeconfig_file"
+	operator_ip_optional=yes
+	{{_scaleway_env}}
+	init_stack || { echo "cannot open the state of the stack, see the error above. Without a stack, run 'just scaleway-up' first" >&2; exit 1; }
+	update_acl
+	SRDP_DOMAIN="$(cd "$stack" && tofu output -json domain | jq -er .)" || { echo "no domain in the state, run 'just scaleway-up' first" >&2; exit 1; }
+	SRDP_PROJECT_ID="$(kubectl --namespace {{namespace}} get configmap srdp-oeapi -o jsonpath='{.data.project-id}')"
+	export SRDP_DOMAIN SRDP_PROJECT_ID DEMO_CLIENTS_FILE="$accounts"
+	export SRDP_TESTSET_TARGET=kubernetes SRDP_TESTSET_NAMESPACE={{namespace}} SRDP_TESTSET_GATEWAY_URL=http://127.0.0.1:18082
+	unset SSL_CERT_FILE
+	export PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	forward_log="$(mktemp)"
+	kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 > "$forward_log" 2>&1 &
+	forward=$!
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" 2>/dev/null || true; rm -f "$forward_log"' EXIT
+	waited=0
+	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
+		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
+		sleep 2; waited=$((waited + 2))
+	done
+	uv run --no-sync "${extras[@]}" python e2e/record_scaleway.py "$stage" ${retake:+"$retake"}
+
+# Film one stage of the video of the integration layer on Azure: platform, change, and then finish. Give retake as second argument to film a stage again.
+# Run it after the test set and before azure-down. The stage change edits one surname in the HR source, and loads the demo data again when the test set deleted that person.
+demo-record-azure stage retake="":
+	#!/usr/bin/env bash
+	{{_azure_prelude}}
+	stage={{quote(stage)}}
+	retake={{quote(retake)}}
+	if [ ! -s "$kubeconfig_file" ]; then echo "kubeconfig not found or empty, run 'just azure-up' first" >&2; exit 1; fi
+	export KUBECONFIG="$kubeconfig_file"
+	SRDP_DOMAIN="$({{_self_just}} _azure-tofu output -json domain | jq -er .)" || { echo "no domain in the state, run 'just azure-up' first" >&2; exit 1; }
+	SRDP_PROJECT_ID="$(kubectl --namespace {{namespace}} get configmap srdp-oeapi -o jsonpath='{.data.project-id}')"
+	export SRDP_DOMAIN SRDP_PROJECT_ID DEMO_CLIENTS_FILE="$cfg/azure/zitadel-service-accounts-kind.secrets"
+	export SRDP_TESTSET_TARGET=kubernetes SRDP_TESTSET_NAMESPACE={{namespace}} SRDP_TESTSET_GATEWAY_URL=http://127.0.0.1:18082
+	unset SSL_CERT_FILE
+	export PYTHONPATH=projects/hr/src:e2e
+	extras=(--group recording --extra api --extra ducklake --extra platform --extra openlineage)
+	uv run "${extras[@]}" playwright install chromium
+	forward_log="$(mktemp)"
+	# kubectl loses an idle connection while the chain runs, so this starts the forward again until the recipe ends.
+	keep_forward() {
+		local child
+		trap 'kill "$child" 2>/dev/null; wait "$child"; exit 0' TERM
+		while true; do
+			kubectl port-forward --namespace integration svc/gravitee-apim-gateway 18082:82 >> "$forward_log" 2>&1 & child=$!
+			wait "$child" || true
+			echo "the forward to the gateway ended, starting it again" >&2
+			sleep 1
+		done
+	}
+	keep_forward &
+	forward=$!
+	trap 'kill "$forward" 2>/dev/null || true; wait "$forward" || true; rm -f "$forward_log"' EXIT
+	waited=0
+	until grep -q '^Forwarding from 127.0.0.1:18082 ' "$forward_log"; do
+		if ! kill -0 "$forward" 2>/dev/null || [ "$waited" -ge 60 ]; then echo "the forward to the gateway failed:" >&2; cat "$forward_log" >&2; exit 1; fi
+		sleep 2; waited=$((waited + 2))
+	done
+	uv run --no-sync "${extras[@]}" python e2e/record_azure.py "$stage" ${retake:+"$retake"}
 
 # Pack demo/presentatie with a recording into presentatie.zip next to the video. Pass the demo date as YYYY-MM-DD, or nothing.
 demo-presentation video date="":
@@ -758,25 +853,28 @@ demo-host-release:
 demo-host-status:
 	{{demo_host_stack}} status
 
-# Settings of the Strix pentest. The image is pinned by digest and the sandbox joins the host network to reach the loopback ports of Traefik.
+# Settings of the Strix pentest. The sandbox joins the Compose network of Traefik. deploy/pentest/Dockerfile pins the base image by digest.
 strix_secrets := home_directory() / ".config" / "platform" / "strix.secrets"
 strix_home := home_directory() / ".local" / "state" / "platform" / "strix"
-strix_image := "ghcr.io/usestrix/strix-sandbox:1.4.2@sha256:278421f85a204e4c406e4924277624607bf57eb9cd540ec8ca5ce3eb6011f759"
-strix_network := "host"
+strix_image := "localhost/platform-strix-sandbox:1.4.2"
+strix_network := "srdp-app"
 strix_quick_turns := "30"
 strix_deep_turns := "300"
 strix_deep_budget := "25"
 # Subdomains of the targets. The empty entry is the root domain.
 strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
 
-# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick or deep. See deploy/pentest/strix-instructions.md.
-demo-host-pentest mode='quick':
+# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick, deep or resume <run>. See deploy/pentest/strix-instructions.md.
+demo-host-pentest mode='quick' run='':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	case {{quote(mode)}} in
 		quick) limits=(--max-turns {{strix_quick_turns}} --max-budget 2) ;;
 		deep) limits=(--max-turns {{strix_deep_turns}} --max-budget {{strix_deep_budget}}) ;;
-		*) echo "unknown mode '{{mode}}': use quick or deep" >&2; exit 2 ;;
+		resume)
+			limits=(--max-turns {{strix_deep_turns}} --max-budget {{strix_deep_budget}})
+			if [ -z {{quote(run)}} ]; then echo "resume needs a run name: just demo-host-pentest resume <run>" >&2; exit 2; fi ;;
+		*) echo "unknown mode '{{mode}}': use quick, deep or resume" >&2; exit 2 ;;
 	esac
 	secrets={{quote(strix_secrets)}}
 	if [ ! -f "$secrets" ] || [ -z "$(find "$secrets" -perm 600)" ]; then
@@ -790,18 +888,26 @@ demo-host-pentest mode='quick':
 	set +a
 	export SRDP_DOMAIN={{quote(domain)}}
 	if [ -z "${DOCKER_HOST:-}" ] && [ -S "/run/user/$(id -u)/podman/podman.sock" ]; then export DOCKER_HOST="unix:///run/user/$(id -u)/podman/podman.sock"; fi
+	SRDP_PROJECT_ID="$(docker inspect --format '{{{{range .Config.Env}}{{{{println .}}{{{{end}}' srdp-api | sed -n 's/^OEAPI_PROJECT_ID=//p' | head -n1)"
+	if [ -z "$SRDP_PROJECT_ID" ]; then echo "cannot read OEAPI_PROJECT_ID from the srdp-api container; is the stack up?" >&2; exit 1; fi
+	export SRDP_PROJECT_ID
 	home={{quote(strix_home)}}
 	mkdir -p "$home"
 	chmod 700 "$home"
 	instructions="$home/instructions-{{mode}}.md"
-	(umask 077; envsubst '$SRDP_DOMAIN $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
+	(umask 077; envsubst '$SRDP_DOMAIN $SRDP_PROJECT_ID $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
 	targets=()
 	for h in {{strix_hosts}}; do targets+=(--target "https://${h:+$h.}{{domain}}"); done
+	docker build --quiet --load --tag {{quote(strix_image)}} deploy/pentest
 	log="$home/run-{{mode}}-$(date -u +%Y%m%dT%H%M%SZ).log"
 	export STRIX_IMAGE={{quote(strix_image)}} STRIX_DOCKER_SANDBOX_NETWORK={{quote(strix_network)}} STRIX_TELEMETRY=false
 	cd "$home"
 	rc=0
-	(umask 077; strix -n -m {{quote(mode)}} "${limits[@]}" --instruction-file "$instructions" "${targets[@]}" > "$log" 2>&1) || rc=$?
+	if [ {{quote(mode)}} = resume ]; then
+		(umask 077; strix -n -r {{quote(run)}} "${limits[@]}" > "$log" 2>&1) || rc=$?
+	else
+		(umask 077; strix -n -m {{quote(mode)}} "${limits[@]}" --instruction-file "$instructions" "${targets[@]}" > "$log" 2>&1) || rc=$?
+	fi
 	echo "log: $log"
 	echo "results: $home/strix_runs/"
 	case "$rc" in
@@ -1581,7 +1687,23 @@ spike-openlakeforge-down:
 spike_access_secrets := home_directory() / ".config" / "platform" / "storage-access-spike.secrets"
 
 # Command prefix that stops a command after a number of seconds, such as `{{_limit}} 60 docker wait x`. macOS has no `timeout`.
-_limit := 'perl -e "alarm shift; exec @ARGV"'
+# The command runs as a child, because a Go program such as kubectl catches SIGALRM. After the limit, or after INT, TERM or HUP to the prefix, the child gets TERM and 2 seconds later KILL.
+# The exit code is the one of the command. After the limit it is 142 (SIGALRM), without the command 127.
+# The text has no single quote, because a recipe can use it inside one. The 1 of waitpid is WNOHANG, and polling leaves no moment in which a signal gets lost.
+_limit := replace('''perl -e "
+\$s = 0; \$t = shift;
+\$SIG{\$_} eq q(IGNORE) or \$SIG{\$_} = sub { \$s ||= shift } for qw(INT TERM HUP);
+\$SIG{ALRM} = sub { \$s ||= q(ALRM) };
+\$SIG{CHLD} = sub {};
+defined(\$p = fork) or die q(cannot fork);
+if (!\$p) { exec { \$ARGV[0] } @ARGV; print STDERR qq(cannot run \$ARGV[0]: \$!\n); exit 127 }
+alarm \$t;
+sub nap { select undef, undef, undef, 0.05 }
+until ((\$r = waitpid(\$p, 1)) or \$s) { nap() }
+if (\$r) { \$s = 0 if \$s eq q(ALRM); \$s ||= \$? & 127 }
+else { kill TERM => \$p; for (1..40) { last if \$r = waitpid(\$p, 1); nap() } \$r or kill(KILL => \$p), waitpid(\$p, 0) }
+if (\$s) { \$SIG{\$_} = q(DEFAULT) for qw(INT TERM HUP ALRM); kill \$s, \$\$; exit 142 }
+exit(\$? >> 8)"''', "\n", " ")
 
 # Shell functions that change the file "$secrets" of the caller. The suffix of sed works on Linux and macOS.
 _secrets_edit := '''
@@ -1589,6 +1711,16 @@ _secrets_edit := '''
 edit_secrets() ( trap 'rm -f "$secrets.bak"' EXIT; sed -i.bak "$@" "$secrets" )
 # Replace one KEY=value line and keep every other line of the secrets file.
 put() { touch "$secrets"; chmod 600 "$secrets"; edit_secrets "/^$1=/d"; printf '%s=%s\n' "$1" "$2" >> "$secrets"; }
+'''
+
+# Shell functions login and api for the v1 API of OVHcloud. The bearer header goes to the private file $hdr.
+_ovh_api_lib := '''
+hdr=$(mktemp)
+trap 'rm -f "$hdr"' EXIT
+# Write the bearer header of an OAuth2 client to a private file. printf is a builtin, so no secret reaches an argument list.
+login() { local tok; tok=$(printf 'grant_type=client_credentials&scope=all&client_id=%s&client_secret=%s' "$1" "$2" | curl -sS --fail -d @- https://www.ovh.com/auth/oauth2/token | jq -r .access_token); if [ -z "$tok" ] || [ "$tok" = null ]; then echo "login failed: no access token" >&2; return 1; fi; printf 'Authorization: Bearer %s\n' "$tok" > "$hdr"; }
+# api METHOD PATH [BODY]: a BODY of - reads the body from stdin, so a secret stays out of the argument list.
+api() { if [ "${3:-}" = "-" ]; then curl -sS --fail-with-body -X "$1" -H @"$hdr" -H 'Content-Type: application/json' -d @- "https://eu.api.ovh.com/v1$2"; else curl -sS --fail-with-body -X "$1" -H @"$hdr" -H 'Content-Type: application/json' ${3:+-d "$3"} "https://eu.api.ovh.com/v1$2"; fi; }
 '''
 
 # Shell prelude of the access recipes: apply account of platform-dev, refuse the demo project, define put, get and put_layer_keys.
@@ -1726,12 +1858,918 @@ spike-access-run part: _spike-access-secret
 spike-access-down:
 	{{_spike_cube_docker}}; cd spikes/storage-access && STORAGE_ACCESS_SPIKE_PG_PASSWORD=unused STORAGE_ACCESS_SPIKE_LAKEKEEPER_ENCRYPTION_KEY=unused docker compose --profile run down -v --remove-orphans
 
+# ─── Spike EU cloud checks (#619, separate Compose project) ──────────────────
+
+# Compose file of the spike with the service runner.
+spike_eu_cloud_compose := "spikes/eu-cloud-checks/compose.yml"
+# Results, logs and marks of the runners. The Compose file mounts the same directory.
+spike_eu_cloud_data := justfile_directory() / ".data" / "eu-cloud-spike"
+
+# Shell prelude of the EU cloud recipes: the checks and the apply account of the access recipes, the API functions, and the secrets file, states and redact of this spike.
+_spike_eu_cloud_prelude := _spike_access_prelude + _ovh_api_lib + '''
+secrets="$cfg/eu-cloud-spike.secrets"
+# Compose prefers a variable of the caller over the secrets file, and the runner must empty the buckets of the file.
+unset "${!EU_CLOUD_SPIKE_@}"
+trap 'rm -f "$hdr" "$hdr".*' EXIT
+# Hide the project ID, S3 keys, client IDs, tokens, the account, email addresses, every IP address and the hosts of a cluster or a database.
+redact() { sed -E -e 's/[A-Za-z0-9.-]+\.(k8s|database\.cloud)\.ovh\.net/<host>/g' -e "s/$TF_VAR_service_name/<project-id>/g" -e 's/[0-9a-f]{32}/<key>/g' -e 's/EU\.[0-9a-f]{16}/<client-id>/g' -e 's/eyJ[A-Za-z0-9_.-]+/<token>/g' -e 's/[a-z]{2}[0-9]+-ovh/<account>/g' -e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<email>/g' -e 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g' -e 's/([0-9A-Fa-f]{0,4}:){3,}[0-9A-Fa-f]{0,4}/<ip>/g'; }
+# Switch to the account admin. Call it in a subshell only, so the apply account of dev stays in use elsewhere.
+use_admin() { local project="$TF_VAR_service_name" admin="$cfg/ovhcloud-admin.secrets"; [ -f "$admin" ] || { echo "$admin not found" >&2; return 1; }; set -a; . "$admin"; set +a; export TF_VAR_service_name="$project"; hdr="$hdr.admin"; }
+# api_v2 METHOD PATH [CURSOR]: one call to the v2 API. The response headers go to $hdr.page.
+api_v2() { curl -sS --fail-with-body -X "$1" -H @"$hdr" ${3:+-H "X-Pagination-Cursor: $3"} -D "$hdr.page" "https://eu.api.ovh.com/v2$2"; }
+# list_v2 PATH: print every page of a v2 list as one JSON array. A page that is no array is an error.
+list_v2() {
+	local cursor="" next page all='[]'
+	while :; do
+		page=$(api_v2 GET "$1" "$cursor") || { printf '%s' "$page"; return 1; }
+		all=$(printf '%s\n%s' "$all" "$page" | jq -cs 'if length == 2 and all(.[]; type == "array") then add else error("a page is no list") end') || return 1
+		next=$(sed -n 's/^[Xx]-[Pp]agination-[Cc]ursor-[Nn]ext:[[:space:]]*//p' "$hdr.page" | tr -d '\r') || return 1
+		[ -n "$next" ] || break
+		[ "$next" != "$cursor" ] || { echo "the cursor of $1 does not move" >&2; return 1; }
+		cursor=$next
+	done
+	printf '%s' "$all"
+}
+# Kubeconfig of the cluster in Paris. Every kubectl call of the spike names this file, so the current context of the host stays out of use.
+paris_kubeconfig="$cfg/eu-cloud-spike/kubeconfig"
+# put_kubeconfig: write the kubeconfig from stdin with mode 600.
+put_kubeconfig() { mkdir -p "$cfg/eu-cloud-spike" && chmod 700 "$cfg/eu-cloud-spike" && rm -f "$paris_kubeconfig.new" && cat > "$paris_kubeconfig.new" && mv "$paris_kubeconfig.new" "$paris_kubeconfig"; }
+# held ROOT TYPE: print how many resources of one type the local state of a root holds.
+held() { local state="$cfg/ovhcloud-eu-cloud-spike-$1.tfstate"; [ -s "$state" ] || { echo 0; return 0; }; jq --arg type "$2" '[.resources[] | select(.mode == "managed" and .type == $type) | .instances[]] | length' "$state" || { echo "cannot read $state" >&2; return 1; }; }
+# managed ROOT: print how many resources the local state of a root holds. An unreadable state is an error.
+managed() { local state="$cfg/ovhcloud-eu-cloud-spike-$1.tfstate"; [ -s "$state" ] || { echo 0; return 0; }; jq '[.resources[] | select(.mode == "managed") | .instances[]] | length' "$state" || { echo "cannot read $state" >&2; return 1; }; }
+# This file exists from the first apply of root access until someone removes it after a check by hand. The state is no proof, because an order can succeed after tofu lost it.
+access_marker="$cfg/eu-cloud-spike/access-apply-ran"
+'''
+
+# Shell functions of a recipe that changes the allowed range of root storage. The own address comes back at the exit, also after an error or a signal.
+# The recipe sets address to own_address, and sets away=1 before it changes the range.
+_spike_eu_cloud_address := '''
+apply() { just _spike-eu-cloud-tofu storage apply -auto-approve -input=false; }
+own_address() {
+	local answer octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+	answer=$(curl -4 -sSf --max-time 10 https://api.ipify.org) || answer=""
+	[[ "$answer" =~ ^($octet\.){3}$octet$ ]] || { echo "the service for the own address gave no IPv4 address" >&2; return 1; }
+	printf '%s' "$answer"
+}
+# away is 1 while the policy can hold another range than the own address.
+away=0
+# restore: put the own address back and apply. An apply can fail for a moment, so try it three times.
+restore() {
+	local attempt
+	put EU_CLOUD_SPIKE_ALLOWED_CIDRS "$address/32"
+	for attempt in 1 2 3; do
+		if apply; then away=0; return 0; fi
+		[ "$attempt" = 3 ] || sleep 30
+	done
+	# The message below is the last word, so the exit trap does not try again.
+	away=0
+	echo "the policy can still refuse the own address, run: just _spike-eu-cloud-tofu storage apply -auto-approve -input=false" >&2
+	return 1
+}
+finish() {
+	local rc=$1
+	trap '' INT TERM HUP
+	if [ "$away" = 1 ]; then restore || rc=1; fi
+	rm -f "$hdr" "$hdr".*
+	exit "$rc"
+}
+trap 'finish $?' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+'''
+
+# Create the secrets file of the EU cloud spike with mode 600. A last line without a newline would merge with the next one.
+_spike-eu-cloud-secret:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	umask 077
+	f="$HOME/.config/platform/eu-cloud-spike.secrets"
+	mkdir -p "$(dirname "$f")"
+	touch "$f"
+	chmod 600 "$f"
+	if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then echo >> "$f"; fi
+
+# Spike #619: run tofu in the root access, storage or paris. Owner recipe of every tofu call of the spike.
+# Root storage takes allowed_cidrs and proxy_generations from the comma lists EU_CLOUD_SPIKE_ALLOWED_CIDRS and EU_CLOUD_SPIKE_PROXY_GENERATIONS, so change those lines before an apply.
+# Root paris takes client_cidr, okms_id and secret_generation from EU_CLOUD_SPIKE_CLIENT_CIDR, EU_CLOUD_SPIKE_OKMS_ID and EU_CLOUD_SPIKE_SECRET_GENERATION in the same way. Its apply also writes the kubeconfig, and its destroy removes it.
+# An apply runs the budget check first, and writes the outputs of the root to eu-cloud-spike.secrets.
+[positional-arguments]
+_spike-eu-cloud-tofu root *args: _spike-eu-cloud-secret
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	root=$1
+	shift
+	case "$root" in access|storage|paris) ;; *) echo "root must be access, storage or paris" >&2; exit 2;; esac
+	dir="deploy/opentofu/ovhcloud/eu-cloud-checks-spike/$root"
+	# An option in front of the command would hide an apply from the budget check.
+	case "${1:-}" in ""|-*) echo "give the tofu command first, then its options" >&2; exit 2;; esac
+	[ "$1" != apply ] || just spike-eu-cloud-budget
+	json_list() { jq -cn --arg v "$1" '$v | split(",")'; }
+	case "$root" in
+	access)
+		export TF_VAR_apply_client_id="$OVH_CLIENT_ID"
+		;;
+	storage)
+		case "$*" in *allowed_cidrs=*|*proxy_generations=*) echo "refuse: put EU_CLOUD_SPIKE_ALLOWED_CIDRS or EU_CLOUD_SPIKE_PROXY_GENERATIONS in $secrets, because the next apply forgets a -var" >&2; exit 1;; esac
+		cidrs=$(get EU_CLOUD_SPIKE_ALLOWED_CIDRS)
+		generations=$(get EU_CLOUD_SPIKE_PROXY_GENERATIONS)
+		if [ "$1" = destroy ]; then
+			# Destroy reads the resources from the state, so any valid value does when a line is lost.
+			cidrs=${cidrs:-192.0.2.10/32}
+			generations=${generations:-1}
+		fi
+		[ -n "$cidrs" ] || { echo "EU_CLOUD_SPIKE_ALLOWED_CIDRS missing in $secrets" >&2; exit 1; }
+		if [ -z "$generations" ]; then
+			count=$(managed storage)
+			[ "$count" = 0 ] || { echo "EU_CLOUD_SPIKE_PROXY_GENERATIONS missing in $secrets, and the state has resources" >&2; exit 1; }
+			generations=1
+			put EU_CLOUD_SPIKE_PROXY_GENERATIONS "$generations"
+		fi
+		TF_VAR_allowed_cidrs=$(json_list "$cidrs")
+		TF_VAR_proxy_generations=$(json_list "$generations")
+		export TF_VAR_allowed_cidrs TF_VAR_proxy_generations
+		;;
+	paris)
+		case "$*" in *client_cidr=*|*okms_id=*|*secret_generation=*) echo "refuse: put EU_CLOUD_SPIKE_CLIENT_CIDR, EU_CLOUD_SPIKE_OKMS_ID or EU_CLOUD_SPIKE_SECRET_GENERATION in $secrets, because the next apply forgets a -var" >&2; exit 1;; esac
+		# The secrets file of dev sets TF_VAR_okms_id to the domain of dev, and the spike must never write there.
+		unset TF_VAR_client_cidr TF_VAR_okms_id TF_VAR_secret_generation
+		cidr=$(get EU_CLOUD_SPIKE_CLIENT_CIDR)
+		okms=$(get EU_CLOUD_SPIKE_OKMS_ID)
+		generation=$(get EU_CLOUD_SPIKE_SECRET_GENERATION)
+		case "$1" in
+		destroy|state)
+			# These commands read the resources from the state, so any valid value does when a line is lost.
+			cidr=${cidr:-192.0.2.10/32}
+			generation=${generation:-0}
+			;;
+		*)
+			[ -n "$cidr" ] || { echo "EU_CLOUD_SPIKE_CLIENT_CIDR missing in $secrets" >&2; exit 1; }
+			if [ -z "$generation" ]; then
+				count=$(managed paris)
+				[ "$count" = 0 ] || { echo "EU_CLOUD_SPIKE_SECRET_GENERATION missing in $secrets, and the state has resources" >&2; exit 1; }
+				generation=0
+				put EU_CLOUD_SPIKE_SECRET_GENERATION "$generation"
+			fi
+			if [ -z "$okms" ]; then
+				count=$(held paris ovh_okms_secret)
+				[ "$count" = 0 ] || { echo "EU_CLOUD_SPIKE_OKMS_ID missing in $secrets, and the state has a secret" >&2; exit 1; }
+				echo "EU_CLOUD_SPIKE_OKMS_ID missing in $secrets, so this run has no secret with an end" >&2
+			fi
+			;;
+		esac
+		export TF_VAR_client_cidr="$cidr" TF_VAR_secret_generation="$generation"
+		[ -z "$okms" ] || export TF_VAR_okms_id="$okms"
+		;;
+	esac
+	# put_lines: read KEY and value, split by a tab, and write each line. An empty value is an error.
+	put_lines() { local key value; while IFS=$'\t' read -r key value; do [ -n "$value" ] || { echo "no value for $key" >&2; return 1; }; put "EU_CLOUD_SPIKE_$key" "$value"; done; }
+	write_outputs() {
+		local outputs lines
+		outputs=$(tofu output -json)
+		case "$root" in
+		access)
+			lines=$(printf '%s' "$outputs" | jq -er '["okms_id", "okms_rest_endpoint", "okms_key_id", "eso_okms_token"][] as $k | [($k | ascii_upcase), (.[$k].value | strings // error("no output " + $k))] | @tsv')
+			;;
+		storage)
+			lines=$(printf '%s' "$outputs" | jq -er '
+				(["S3_ENDPOINT", .s3_endpoint.value], ["S3_REGION", .s3_region.value],
+				(.buckets.value | to_entries[] | [(.key | ascii_upcase) + "_BUCKET", .value]),
+				(.user_keys.value | to_entries[] | (.key | ascii_upcase) as $u | [$u + "_ACCESS_KEY_ID", .value.access_key_id], [$u + "_SECRET_ACCESS_KEY", .value.secret_access_key])) | @tsv')
+			# A removed generation leaves no key behind.
+			edit_secrets -E -e '/^EU_CLOUD_SPIKE_PROXY_[0-9]+_/d'
+			;;
+		paris)
+			printf '%s' "$outputs" | jq -er '.kubeconfig.value | strings | select(length > 0)' | put_kubeconfig || { echo "no kubeconfig in the outputs" >&2; return 1; }
+			lines=$(printf '%s' "$outputs" | jq -er '
+				(["kube_id", "gateway_ip", "database_id"][] as $k | [$k, (.[$k].value | strings // error("no output " + $k))]),
+				(.secret_path.value // empty | ["secret_path", .])
+				| ["PARIS_" + (.[0] | ascii_upcase), .[1]] | @tsv')
+			# Without a domain there is no path, and an old one must not stay.
+			edit_secrets -e '/^EU_CLOUD_SPIKE_PARIS_/d'
+			;;
+		esac
+		printf '%s\n' "$lines" | put_lines
+	}
+	# main runs in the subshell of the pipe below, so the admin account stays in there.
+	main() {
+		if [ "$root" = access ]; then use_admin; fi
+		cd "$dir"
+		tofu init -reconfigure -input=false -backend-config="path=$cfg/ovhcloud-eu-cloud-spike-$root.tfstate"
+		if [ "$root $1" = "access apply" ]; then mkdir -p "$cfg/eu-cloud-spike"; chmod 700 "$cfg/eu-cloud-spike"; touch "$access_marker"; fi
+		tofu "$@"
+		case "$root $1" in
+		*" apply") write_outputs;;
+		# The IDs of a removed domain must not reach a later run.
+		"access destroy") edit_secrets -E -e '/^EU_CLOUD_SPIKE_(OKMS|ESO)_/d';;
+		"paris destroy")
+			edit_secrets -e '/^EU_CLOUD_SPIKE_PARIS_/d'
+			rm -f "$paris_kubeconfig"
+			;;
+		esac
+	}
+	main "$@" 2>&1 | redact
+
+# Spike #619: check that the project of dev has a budget alert, and create one of 100 euro per month when it has none. Every failure is exit 1.
+spike-eu-cloud-budget:
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	path="/cloud/project/$TF_VAR_service_name/alerting"
+	fail() { echo "budget alert failed: $1" | redact >&2; exit 1; }
+	login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET" || fail "the apply account of dev cannot log in"
+	alerts=$(api GET "$path") || fail "cannot read the alerts: $alerts"
+	count=$(printf '%s' "$alerts" | jq -e 'if type == "array" then length else error("no list") end') || fail "the answer is no list of alerts"
+	if [ "$count" != 0 ]; then echo "budget alert exists: $alerts" | redact; exit 0; fi
+	# Only the account admin can read the address of the account.
+	email=$(use_admin && login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET" && api GET /me | jq -er '.email | strings') || fail "cannot read the address of the account"
+	alert=$(jq -n --arg email "$email" '{delay: 3600, email: $email, monthlyThreshold: 100}' | api POST "$path" -) || fail "cannot create the alert: $alert"
+	printf '%s' "$alert" | jq -ce '{id: (.id | strings), monthlyThreshold}' || fail "the answer holds no alert"
+
+# Spike #619: run one part, proxy, storage or paris, after the budget check.
+# Part storage has the steps access-log-start, source-ip, encryption, access-log-check, logging-off and empty. Without a step it runs all but the last two.
+# Part proxy has the steps versity, multistore, s3sentinel and all. A step such as versity:duckdb runs one test and prints no RESULT line.
+# The follow-up tests are versity:lakekeeper, versity:long-run, versity:throughput, versity:outage and versity:rotation. Run rotation last, because it applies root storage and removes the key that the proxy had. After it, storage access-log-start stops until a destroy and a new apply.
+# Part paris has the steps check, up, network-policy, volume, egress-ip, database-zones and hubble. Without a step it runs all but the first two, so run up first. It takes about half an hour.
+spike-eu-cloud-run part step="all":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	part={{quote(part)}}
+	step={{quote(step)}}
+	case "$part" in proxy|storage|paris) ;; *) echo "part must be proxy, storage or paris" >&2; exit 2;; esac
+	case "$part $step" in
+	"storage all"|"storage access-log-start"|"storage access-log-check"|"storage source-ip"|"storage encryption"|"storage logging-off"|"storage empty") ;;
+	"storage "*) echo "step of storage must be access-log-start, source-ip, encryption, access-log-check, logging-off or empty" >&2; exit 2;;
+	"paris all"|"paris check"|"paris up"|"paris network-policy"|"paris volume"|"paris egress-ip"|"paris database-zones"|"paris hubble") ;;
+	"paris "*) echo "step of paris must be check, up, network-policy, volume, egress-ip, database-zones or hubble" >&2; exit 2;;
+	esac
+	if [ "$part" = proxy ]; then
+		case "$step" in
+		all|versity|multistore|s3sentinel) ;;
+		versity:lakekeeper|versity:long-run|versity:throughput|versity:outage|versity:rotation) ;;
+		versity:*|multistore:*|s3sentinel:*)
+			case "${step#*:}" in duckdb|ducklake|layers|forged-signature|expiry) ;; *) echo "test of proxy must be duckdb, ducklake, layers, forged-signature or expiry, and for versity also lakekeeper, long-run, throughput, outage or rotation" >&2; exit 2;; esac
+			;;
+		*) echo "step of proxy must be versity, multistore, s3sentinel or all, or <candidate>:<test>" >&2; exit 2;;
+		esac
+	fi
+	just spike-eu-cloud-budget
+	if [ "$part" = storage ]; then exec just _spike-eu-cloud-storage "$step"; fi
+	if [ "$part" = proxy ]; then exec just _spike-eu-cloud-proxy "$step"; fi
+	exec just _spike-eu-cloud-paris "$step"
+
+# Run one step of storage.py, or all of them without the clean-up. A failed step does not stop the next one.
+# Each measuring step first puts the own IPv4 address in EU_CLOUD_SPIKE_ALLOWED_CIDRS and applies root storage. It does not apply root access.
+# source-ip changes the policy to 192.0.2.10/32 and back. The own address also comes back after an error or a signal.
+_spike-eu-cloud-storage step: _spike-eu-cloud-secret
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	{{_spike_cube_docker}}
+	step={{quote(step)}}
+	compose=(docker compose -p srdp-eu-cloud-spike -f {{quote(spike_eu_cloud_compose)}} --env-file "$secrets")
+	# The phases of source-ip share a control file, and one of an earlier run must not count.
+	export EU_CLOUD_SPIKE_RUN; EU_CLOUD_SPIKE_RUN="$(date -u +%Y%m%d-%H%M%S)-$$"
+	runner() { "${compose[@]}" run --rm -T runner storage "$@" 2>&1 | redact; }
+	{{_spike_eu_cloud_address}}
+	# A function behind || does not stop at an error, so each command here handles its own.
+	source_ip() {
+		local failed=0
+		runner source-ip allowed || failed=1
+		away=1
+		put EU_CLOUD_SPIKE_ALLOWED_CIDRS 192.0.2.10/32
+		if apply; then
+			export EU_CLOUD_SPIKE_CHANGED_AT; EU_CLOUD_SPIKE_CHANGED_AT=$(date +%s)
+			runner source-ip denied || failed=1
+		else
+			echo "the policy did not change, so the refusal is not measured" >&2
+			failed=1
+		fi
+		restore || return 1
+		export EU_CLOUD_SPIKE_CHANGED_AT; EU_CLOUD_SPIKE_CHANGED_AT=$(date +%s)
+		runner source-ip restored || failed=1
+		return "$failed"
+	}
+	case "$step" in
+	all|access-log-start)
+		case ",$(get EU_CLOUD_SPIKE_PROXY_GENERATIONS)," in
+		,,|*,1,*) ;;
+		*) echo "access-log-start needs the user proxy_1, which versity:rotation removed, so run just spike-eu-cloud-destroy and start again" >&2; exit 1;;
+		esac
+		;;
+	esac
+	case "$step" in
+	access-log-check|logging-off|empty) ;;
+	*)
+		address=$(own_address)
+		# The runner hides this value in every line.
+		export EU_CLOUD_SPIKE_OWN_ADDRESS="$address"
+		put EU_CLOUD_SPIKE_ALLOWED_CIDRS "$address/32"
+		apply
+		;;
+	esac
+	steps=("$step")
+	[ "$step" != all ] || steps=(access-log-start source-ip encryption access-log-check)
+	rc=0
+	for name in "${steps[@]}"; do
+		if [ "$name" = source-ip ]; then source_ip; else runner "$name"; fi || { echo "step $name failed" >&2; rc=1; }
+	done
+	[ "$step" != all ] || echo "the first access logs take about an hour, run: just spike-eu-cloud-run storage access-log-check"
+	exit "$rc"
+
+# Run the knockout tests of one S3 proxy, or of all three in turn, against the bucket proxy of root storage. Only versity:rotation applies root storage.
+# A step such as versity:duckdb runs one test. A failed candidate does not stop the next one, and at the end the containers go and the volumes stay.
+_spike-eu-cloud-proxy step: _spike-eu-cloud-secret
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	{{_spike_cube_docker}}
+	step={{quote(step)}}
+	data={{quote(spike_eu_cloud_data)}}
+	mkdir -p "$data"
+	# The first generation is the active one. A second one exists only halfway a rotation.
+	generation=$(get EU_CLOUD_SPIKE_PROXY_GENERATIONS)
+	generation=${generation%%,*}
+	generation=${generation:-1}
+	for name in S3_ENDPOINT S3_REGION PROXY_BUCKET "PROXY_${generation}_ACCESS_KEY_ID" "PROXY_${generation}_SECRET_ACCESS_KEY"; do
+		[ -n "$(get "EU_CLOUD_SPIKE_$name")" ] || { echo "EU_CLOUD_SPIKE_$name is missing, so root storage is not applied" >&2; exit 1; }
+	done
+	# make NAME VALUE: write a generated secret when it is missing. The volumes of Zitadel hold on to the first value.
+	make() { [ -n "$(get "EU_CLOUD_SPIKE_$1")" ] || put "EU_CLOUD_SPIKE_$1" "$2"; }
+	# A master key of Zitadel has exactly 32 characters.
+	make ZITADEL_MASTERKEY "$(openssl rand -hex 16)"
+	make ZITADEL_PG_PASSWORD "$(openssl rand -hex 24)"
+	make ZITADEL_DB_PASSWORD "$(openssl rand -hex 24)"
+	make ZITADEL_ADMIN_PASSWORD "Aa1!$(openssl rand -hex 16)"
+	make VERSITY_ROOT_ACCESS_KEY_ID "ROOT$(openssl rand -hex 8)"
+	make VERSITY_ROOT_SECRET_ACCESS_KEY "$(openssl rand -hex 24)"
+	make MULTISTORE_TOKEN_KEY "$(openssl rand -base64 32)"
+	make S3SENTINEL_TOKEN_SECRET "$(openssl rand -hex 32)"
+	make LAKEKEEPER_PG_PASSWORD "$(openssl rand -hex 24)"
+	make LAKEKEEPER_ENCRYPTION_KEY "$(openssl rand -hex 24)"
+
+	compose=(docker compose -p srdp-eu-cloud-spike -f {{quote(spike_eu_cloud_compose)}} --env-file "$secrets")
+	private=()
+	for name in ZITADEL_MASTERKEY ZITADEL_PG_PASSWORD ZITADEL_DB_PASSWORD ZITADEL_ADMIN_PASSWORD VERSITY_ROOT_ACCESS_KEY_ID VERSITY_ROOT_SECRET_ACCESS_KEY MULTISTORE_TOKEN_KEY S3SENTINEL_TOKEN_SECRET LAKEKEEPER_PG_PASSWORD LAKEKEEPER_ENCRYPTION_KEY; do
+		private+=("$(get "EU_CLOUD_SPIKE_$name")")
+	done
+	# use_key ID SECRET: give a key to the containers that start after this. Compose prefers these variables over the secrets file.
+	use_key() { export EU_CLOUD_SPIKE_PROXY_ACCESS_KEY_ID="$1" EU_CLOUD_SPIKE_PROXY_SECRET_ACCESS_KEY="$2"; private+=("$1" "$2"); }
+	use_key "$(get "EU_CLOUD_SPIKE_PROXY_${generation}_ACCESS_KEY_ID")" "$(get "EU_CLOUD_SPIKE_PROXY_${generation}_SECRET_ACCESS_KEY")"
+	# hide: replace the values of this part, because redact knows no key by its shape alone. The shell does it, so no value is an argument of a tool.
+	hide() { local line value; while IFS= read -r line || [ -n "$line" ]; do for value in "${private[@]}"; do line=${line//"$value"/<key>}; done; printf '%s\n' "$line"; done; }
+	runner() { "${compose[@]}" run --rm -T proxy-runner proxy "$@" 2>&1 | hide | redact; }
+	followup_stdin() { "${compose[@]}" run --rm -T proxy-runner followup "$@" 2>&1 | hide | redact; }
+	followup() { followup_stdin "$@" < /dev/null; }
+	# whole_log SERVICE...: print the log, and after it the line that tells a test that the log is whole. It is LOG_END in proxy_cases.py.
+	# The log holds temporary keys, so it goes to a runner only, which hides them.
+	whole_log() { "${compose[@]}" logs --no-color "$@" < /dev/null | hide && echo "eu-cloud-spike: end of log"; }
+	stack() { "${compose[@]}" "$@" 2>&1 < /dev/null | hide | redact; }
+	# remove SERVICE...: remove containers by name. `down` would also stop a running step of part storage.
+	remove() { stack rm --stop --force "$@" || echo "cannot remove the containers $*" >&2; }
+	# The process of a test that runs next to the recipe, the process that samples the memory, and the generations that must come back after an error.
+	watcher="" sampler="" settle=""
+	finish() {
+		local rc=$1
+		trap '' INT TERM HUP
+		[ -z "$sampler" ] || kill "$sampler" || true
+		[ -z "$watcher" ] || end_watch || rc=1
+		if [ -n "$settle" ]; then settle_generations "$settle" || rc=1; fi
+		remove versity versity-iam multistore s3sentinel opa lakekeeper lakekeeper-migrate lakekeeper-db traefik zitadel-app zitadel-db certs
+		rm -f "$hdr" "$hdr".*
+		exit "$rc"
+	}
+	trap 'finish $?' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	# A function behind || does not stop at an error, so each command here handles its own.
+	# The marks tell a test in the background what happens to the services. The time of a file is the time of its step.
+	marks="$data/marks"
+	mark() { : > "$marks/$1"; }
+	clear_marks() { rm -rf "$marks" && mkdir -p "$marks"; }
+	# await_mark MARK: wait until the test in the background writes a mark.
+	await_mark() {
+		local left=300
+		while [ ! -e "$marks/$1" ]; do
+			kill -0 "$watcher" 2>/dev/null || { echo "the test stopped before mark $1" >&2; return 1; }
+			[ "$left" -gt 0 ] || { echo "the test did not write mark $1 in time" >&2; return 1; }
+			left=$((left - 1))
+			sleep 1
+		done
+	}
+	# start_watch TEST: start a test that repeats requests, and wait for its first answers.
+	start_watch() {
+		followup "$1" &
+		watcher=$!
+		await_mark ready
+	}
+	# end_watch: let the test judge what it saw, and return its exit code.
+	end_watch() { local pid=$watcher; watcher=""; mark stop; wait "$pid"; }
+	# outage SERVICE TEST: kill a service, because a crash gives no time to say goodbye, and start it again after its cache is long empty.
+	outage() {
+		local failed=0
+		clear_marks || return 1
+		if start_watch "$2"; then
+			mark down-before
+			if stack kill "$1"; then
+				mark down-after
+				sleep 40
+				mark up-before
+				# Without this mark the test knows that the start failed, and not the service.
+				if stack up -d --no-deps --wait "$1"; then
+					mark up-after
+					sleep 20
+				else
+					failed=1
+				fi
+			else
+				failed=1
+			fi
+		else
+			failed=1
+		fi
+		end_watch || failed=1
+		return "$failed"
+	}
+	sample_memory() {
+		local service id used
+		while :; do
+			for service in versity versity-iam; do
+				id=$("${compose[@]}" ps -q "$service") && used=$(docker stats --no-stream --format '{{{{.MemUsage}}' "$id") && printf '%s %s %s\n' "$(date +%s)" "$service" "$used" >> "$data/versity-memory.log"
+			done
+			sleep 1
+		done
+	}
+	throughput() {
+		local failed=0
+		rm -f "$data/versity-memory.log"
+		sample_memory &
+		sampler=$!
+		followup throughput || failed=1
+		kill "$sampler" || true
+		sampler=""
+		return "$failed"
+	}
+	apply() { just _spike-eu-cloud-tofu storage apply -auto-approve -input=false; }
+	# settle_generations LIST: write the generations that must exist, and apply them. An apply can fail for a moment, so try it three times.
+	settle_generations() {
+		local attempt
+		put EU_CLOUD_SPIKE_PROXY_GENERATIONS "$1" || return 1
+		for attempt in 1 2 3; do
+			if apply; then settle=""; return 0; fi
+			[ "$attempt" = 3 ] || sleep 30
+		done
+		# The message below is the last word, so the exit trap does not try again.
+		settle=""
+		echo "EU_CLOUD_SPIKE_PROXY_GENERATIONS is $1, but the cloud can still hold another generation, run: just _spike-eu-cloud-tofu storage apply -auto-approve -input=false" >&2
+		return 1
+	}
+	# rotation: make the next key, give it to the proxy during a series of writes, and remove the old one.
+	# An error before the removal brings back the old generation only. After the start of the removal only the new one can stay.
+	rotation() {
+		local old=$generation new=$((generation + 1)) old_id=$EU_CLOUD_SPIKE_PROXY_ACCESS_KEY_ID old_secret=$EU_CLOUD_SPIKE_PROXY_SECRET_ACCESS_KEY new_id new_secret
+		[ -n "$(get EU_CLOUD_SPIKE_ALLOWED_CIDRS)" ] || { echo "EU_CLOUD_SPIKE_ALLOWED_CIDRS is missing, so root storage cannot be applied" >&2; return 1; }
+		clear_marks || return 1
+		settle=$old
+		put EU_CLOUD_SPIKE_PROXY_GENERATIONS "$old,$new" || return 1
+		apply || return 1
+		new_id=$(get "EU_CLOUD_SPIKE_PROXY_${new}_ACCESS_KEY_ID") && new_secret=$(get "EU_CLOUD_SPIKE_PROXY_${new}_SECRET_ACCESS_KEY") || return 1
+		[ -n "$new_id" ] && [ -n "$new_secret" ] || { echo "the apply gave no key for generation $new" >&2; return 1; }
+		use_key "$new_id" "$new_secret"
+		followup key-ready || return 1
+		start_watch rotation || return 1
+		mark swap-before
+		stack up -d --no-deps --wait versity || return 1
+		mark swap-after
+		# A healthy proxy does not prove that its key works, so wait for a series of good writes.
+		await_mark proxy-good || return 1
+		sleep 15
+		settle=$new
+		mark remove-before
+		settle_generations "$new" || return 1
+		mark removed
+		use_key "$old_id" "$old_secret"
+		followup old-refused || return 1
+		sleep 15
+		end_watch
+	}
+	# follow_up TEST: run one of the tests for the proxy that passed the knockout.
+	follow_up() {
+		local failed=0
+		case "$1" in
+		lakekeeper)
+			stack up -d --wait lakekeeper || return 1
+			followup lakekeeper || failed=1
+			whole_log versity | followup_stdin lakekeeper-log || failed=1
+			return "$failed"
+			;;
+		long-run) followup long-run;;
+		throughput) throughput;;
+		outage)
+			outage versity outage-proxy || failed=1
+			outage versity-iam outage-iam || failed=1
+			return "$failed"
+			;;
+		rotation) rotation;;
+		esac
+	}
+	run_candidate() {
+		local candidate=$1 test=$2 failed=0 services
+		case "$candidate" in
+		versity) services=(versity versity-iam);;
+		multistore) services=(multistore);;
+		s3sentinel) services=(s3sentinel opa);;
+		esac
+		remove "${services[@]}"
+		case "$candidate" in
+		# The setup makes the roles in this service.
+		versity) stack up -d --wait versity-iam || return 1;;
+		*) stack build --quiet "$candidate" || return 1;;
+		esac
+		runner setup "$candidate" < /dev/null || return 1
+		stack up -d "${services[@]}" || return 1
+		if [ -n "$test" ]; then
+			case "$test" in
+			lakekeeper|long-run|throughput|outage|rotation) follow_up "$test" || failed=1;;
+			*) runner "$test" "$candidate" < /dev/null || failed=1;;
+			esac
+		else
+			runner knockout "$candidate" < /dev/null || failed=1
+			whole_log "${services[@]}" | runner audit "$candidate" || failed=1
+		fi
+		remove "${services[@]}"
+		return "$failed"
+	}
+	stack up -d --wait traefik
+	candidates=("${step%%:*}")
+	[ "$step" != all ] || candidates=(versity multistore s3sentinel)
+	case "$step" in *:*) test=${step#*:};; *) test="";; esac
+	rc=0
+	for name in "${candidates[@]}"; do
+		run_candidate "$name" "$test" || { echo "candidate $name has a test without a conclusion, or its setup failed" >&2; rc=1; }
+	done
+	exit "$rc"
+
+# Run one step of part paris. `up` makes the cluster and the database, and every other step measures and can run again.
+# The state of root paris gives the kubeconfig and the IDs, also after an apply that failed halfway.
+# egress-ip changes the policy of root storage to the address of the gateway, to 192.0.2.10/32, and back to the own address, also after an error or a signal.
+_spike-eu-cloud-paris step: _spike-eu-cloud-secret
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	{{_spike_eu_cloud_address}}
+	step={{quote(step)}}
+	state="$cfg/ovhcloud-eu-cloud-spike-paris.tfstate"
+	base="/cloud/project/$TF_VAR_service_name"
+	# Every line passes through redact. The clean-up of the script runs before its output, so a signal that ends redact does not stop it.
+	runner() { PYTHONDONTWRITEBYTECODE=1 uv run --no-project python spikes/eu-cloud-checks/paris.py "$@" 2>&1 | redact; }
+	# from_state TYPE FIELD: print a field of the resource of that type in the state of root paris, or nothing.
+	from_state() { [ -s "$state" ] || return 0; jq -r --arg type "$1" "[.resources[] | select(.mode == \"managed\" and .type == \$type) | .instances[].attributes | $2 // empty][0] // empty" "$state"; }
+	# ask PATH: GET on the v1 API, or name the call that failed.
+	ask() { local out; out=$(api GET "$base$1") || { echo "cannot read $1: $out" | redact >&2; return 1; }; printf '%s' "$out"; }
+	# check: read whether an apply can work, and make nothing. Callers test it, so every step returns itself.
+	check() {
+		local answer held
+		login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET" || return 1
+		answer=$(ask /vrack) || { echo "no vRack is linked to the project, so do not link one and report the probes as not measured" >&2; return 1; }
+		jq -e '.id | strings | length > 0' <<< "$answer" > /dev/null || { echo "the project has no vRack" >&2; return 1; }
+		answer=$(ask /network/private) || return 1
+		jq -e 'arrays | all(.[]; .vlanId != 619 or .name == "platform-eu-cloud-spike")' <<< "$answer" > /dev/null || { echo "VLAN 619 is in use, or the list of networks is not readable" >&2; return 1; }
+		answer=$(ask /capabilities/kube/regions) || return 1
+		jq -e 'arrays | index("EU-WEST-PAR") != null' <<< "$answer" > /dev/null || { echo "MKS does not name EU-WEST-PAR" >&2; return 1; }
+		held=$(managed paris) || return 1
+		if [ "$held" = 0 ]; then
+			answer=$(ask /quota) || return 1
+			jq -e 'arrays | any(.[]; .region == "EU-WEST-PAR" and .instance.maxInstances - .instance.usedInstances >= 1 and .instance.maxCores - .instance.usedCores >= 2)' <<< "$answer" > /dev/null || { echo "the quota of EU-WEST-PAR has no room for 1 instance with 2 cores" >&2; return 1; }
+		fi
+		echo "vRack, VLAN 619, MKS region and quota are fine"
+	}
+	# measure CIDR PHASE: give the policy this range and run a phase. Without a change time the script reports that the apply failed.
+	measure() {
+		put EU_CLOUD_SPIKE_ALLOWED_CIDRS "$1"
+		export EU_CLOUD_SPIKE_CHANGED_AT=""
+		if apply; then EU_CLOUD_SPIKE_CHANGED_AT=$(date +%s); fi
+		runner egress-ip "$2"
+	}
+	# A function behind || does not stop at an error, so each command here handles its own.
+	egress_ip() {
+		local failed=0
+		runner egress-ip control || { echo "the control failed, so the policy does not change" >&2; return 1; }
+		away=1
+		measure "$EU_CLOUD_SPIKE_GATEWAY_IP/32" allowed || failed=1
+		measure 192.0.2.10/32 denied || failed=1
+		restore || return 1
+		return "$failed"
+	}
+	# The answer of the API goes to the script as it is, also when it is an error message.
+	database_zones() {
+		{ [ -z "$EU_CLOUD_SPIKE_DATABASE_ID" ] || { login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET" && api_v2 GET "/publicCloud/project/$TF_VAR_service_name/managedDatabase/postgresql/$EU_CLOUD_SPIKE_DATABASE_ID"; }; } | runner database-zones
+	}
+	volume() {
+		export EU_CLOUD_SPIKE_API_HEADER=""
+		if login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET"; then EU_CLOUD_SPIKE_API_HEADER="$hdr"; fi
+		runner volume
+	}
+	case "$step" in
+	check)
+		check || exit 1
+		exit 0
+		;;
+	up)
+		check || exit 1
+		address=$(own_address)
+		put EU_CLOUD_SPIKE_CLIENT_CIDR "$address/32"
+		just _spike-eu-cloud-tofu paris apply -auto-approve -input=false
+		exit 0
+		;;
+	esac
+	kubeconfig=$(from_state ovh_cloud_project_kube .kubeconfig)
+	export EU_CLOUD_SPIKE_KUBECONFIG=""
+	if [ -n "$kubeconfig" ]; then
+		printf '%s\n' "$kubeconfig" | put_kubeconfig
+		EU_CLOUD_SPIKE_KUBECONFIG="$paris_kubeconfig"
+	fi
+	EU_CLOUD_SPIKE_KUBE_ID=$(from_state ovh_cloud_project_kube .id)
+	EU_CLOUD_SPIKE_GATEWAY_IP=$(from_state ovh_cloud_gateway .current_state.external_ip)
+	EU_CLOUD_SPIKE_DATABASE_ID=$(from_state ovh_cloud_project_database .id)
+	export EU_CLOUD_SPIKE_KUBE_ID EU_CLOUD_SPIKE_GATEWAY_IP EU_CLOUD_SPIKE_DATABASE_ID
+	export EU_CLOUD_SPIKE_PROJECT="$TF_VAR_service_name" EU_CLOUD_SPIKE_EGRESS_PROOF="$hdr.egress"
+	for name in S3_ENDPOINT S3_REGION DATA_BUCKET READER_{A,B}_ACCESS_KEY_ID READER_{A,B}_SECRET_ACCESS_KEY; do
+		export "EU_CLOUD_SPIKE_$name=$(get "EU_CLOUD_SPIKE_$name")"
+	done
+	steps=("$step")
+	# Hubble restarts the network of the cluster, so it goes last.
+	[ "$step" != all ] || steps=(network-policy volume egress-ip database-zones hubble)
+	for name in "${steps[@]}"; do [ "$name" != egress-ip ] || address=$(own_address); done
+	rc=0
+	for name in "${steps[@]}"; do
+		case "$name" in
+		egress-ip) egress_ip;;
+		database-zones) database_zones;;
+		volume) volume;;
+		*) runner "$name";;
+		esac || { echo "step $name failed" >&2; rc=1; }
+	done
+	exit "$rc"
+
+# Destroy root paris: record the volumes of the cluster, delete the namespace spike with its PVCs, wait until every PV is gone, and run tofu destroy.
+# MKS leaves the volumes of a PVC when the cluster goes. A cluster that is absent or does not answer is no reason to stop, because the leftover check finds the volumes.
+# The state alone decides which cluster this recipe reaches.
+_spike-eu-cloud-paris-down: _spike-eu-cloud-secret
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	volumes="$cfg/eu-cloud-spike/pv-volumes.txt"
+	state="$cfg/ovhcloud-eu-cloud-spike-paris.tfstate"
+	# kube SECONDS ARGUMENT...: kubectl on the cluster of the spike, stopped after a number of seconds.
+	kube() { local seconds=$1; shift; {{_limit}} "$seconds" kubectl --kubeconfig "$paris_kubeconfig" "$@"; }
+	# read_pvs: set pv_count, and add the volume IDs of the PVs to the recorded ones. Callers test it, so errexit is off and every step returns itself.
+	read_pvs() {
+		local pvs ids
+		pvs=$(kube 30 get pv -o json) || return 1
+		pv_count=$(jq -er '.items | arrays | length' <<< "$pvs") || return 1
+		ids=$(jq -r '.items[].spec.csi.volumeHandle // empty' <<< "$pvs") || return 1
+		[ -n "$ids" ] || return 0
+		touch "$volumes" || return 1
+		printf '%s\n' "$ids" | sort -u - "$volumes" > "$volumes.new" && mv "$volumes.new" "$volumes"
+	}
+	reachable() { local try; for try in 1 2 3; do kube 20 get --raw=/readyz > /dev/null && return 0; [ "$try" = 3 ] || sleep 10; done; return 1; }
+	# cluster_down: return 1 when the cluster answers and its volumes are not provably gone.
+	cluster_down() {
+		local waited=0 pv_count
+		[ -s "$paris_kubeconfig" ] || { echo "the state holds no cluster with a kubeconfig, so there are no volumes to delete"; return 0; }
+		reachable || { echo "the cluster does not answer, so the leftover check must find its volumes"; return 0; }
+		read_pvs || echo "cannot record the volumes, they are deleted anyway"
+		kube 60 delete pvc --all -n spike --ignore-not-found --wait=false || echo "delete of the PVCs failed"
+		kube 330 delete namespace spike --ignore-not-found --wait --timeout=300s || echo "delete of namespace spike failed"
+		while [ "$waited" -lt 600 ]; do
+			if read_pvs; then
+				[ "$pv_count" != 0 ] || { echo "every PV is gone"; return 0; }
+			else
+				# A call that hangs takes 30 seconds itself.
+				waited=$((waited + 30))
+			fi
+			sleep 10
+			waited=$((waited + 10))
+		done
+		echo "PVs are still there or cannot be read after 10 minutes, the cluster goes anyway"
+		return 1
+	}
+
+	left=$(managed paris)
+	if [ "$left" = 0 ]; then rm -f "$paris_kubeconfig"; exit 0; fi
+	jq -r '[.resources[] | select(.mode == "managed" and .type == "ovh_cloud_project_kube") | .instances[].attributes.kubeconfig // empty][0] // empty' "$state" | put_kubeconfig
+	cluster_rc=0
+	cluster_down 2>&1 | redact || cluster_rc=1
+	# A destroyed domain took the secret and the rights on it along, and tofu would stop on a secret that it cannot read.
+	if [ "$(managed access)" = 0 ] && [ "$(held paris ovh_okms_secret)" != 0 ]; then
+		just _spike-eu-cloud-tofu paris state rm ovh_okms_secret.expiry || echo "cannot forget the secret of the destroyed domain, the destroy runs anyway" >&2
+	fi
+	just _spike-eu-cloud-tofu paris destroy -auto-approve -input=false
+	left=$(managed paris)
+	[ "$left" = 0 ] || { echo "the paris state is not empty after destroy" >&2; exit 1; }
+	[ "$cluster_rc" = 0 ] || { echo "the volumes of the cluster were not provably gone before its destroy" >&2; exit 1; }
+
+# Spike #619: destroy everything of the spike and fail when something is left. Without a state or key lines it skips that part, so a second run is safe.
+spike-eu-cloud-destroy: _spike-eu-cloud-secret
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	{{_spike_cube_docker}}
+	compose_file={{quote(spike_eu_cloud_compose)}}
+	compose=(docker compose -p srdp-eu-cloud-spike -f "$compose_file" --env-file "$secrets")
+	runner() { "${compose[@]}" run --rm -T runner storage "$1" 2>&1 | redact; }
+	# put_state_keys: write the owner key and the buckets that the state still holds. A failed apply has no outputs, and an earlier round can have removed a bucket.
+	put_state_keys() {
+		local lines kind a b c
+		lines=$(jq -r '.resources[] | select(.mode == "managed") | .type as $t | .name as $n | .instances[]
+			| if $t == "ovh_cloud_storage_object_bucket" then ["bucket", .index_key, .attributes.name, .attributes.region]
+			elif $t == "ovh_cloud_project_user_s3_credential" and $n == "owner" then ["owner", .attributes.access_key_id, .attributes.secret_access_key, "-"]
+			else empty end | @tsv' "$state")
+		grep -q '^owner' <<< "$lines" || { echo "the storage state holds buckets and no owner key" >&2; exit 1; }
+		edit_secrets -E -e '/^EU_CLOUD_SPIKE_[A-Z_]+_BUCKET=/d'
+		while IFS=$'\t' read -r kind a b c; do
+			case "$kind" in
+			owner)
+				put EU_CLOUD_SPIKE_OWNER_ACCESS_KEY_ID "$a"
+				put EU_CLOUD_SPIKE_OWNER_SECRET_ACCESS_KEY "$b"
+				;;
+			bucket)
+				case "$b" in platform-eu-cloud-spike-?*) ;; *) echo "refuse: bucket $b in the state is not of this spike" >&2; exit 1;; esac
+				c=$(printf '%s' "$c" | tr '[:upper:]' '[:lower:]')
+				put EU_CLOUD_SPIKE_S3_REGION "$c"
+				put EU_CLOUD_SPIKE_S3_ENDPOINT "https://s3.$c.io.cloud.ovh.net"
+				put "EU_CLOUD_SPIKE_$(printf '%s' "$a" | tr 'a-z-' 'A-Z_')_BUCKET" "$b"
+				;;
+			esac
+		done <<< "$lines"
+	}
+	# count_buckets: set buckets to the number of buckets in the storage state.
+	count_buckets() { buckets=0; [ ! -s "$state" ] || buckets=$(jq '[.resources[] | select(.type == "ovh_cloud_storage_object_bucket") | .instances[]] | length' "$state"); }
+
+	# Paris costs the most, so it goes first. A failure there must not keep the other roots alive.
+	paris_rc=0
+	just _spike-eu-cloud-paris-down || paris_rc=$?
+	[ "$paris_rc" = 0 ] || echo "the teardown of Paris failed (rc $paris_rc), the other roots are destroyed anyway" >&2
+
+	compose_rc=0
+	if [ -f "$compose_file" ]; then
+		"${compose[@]}" --profile '*' down -v --remove-orphans 2>&1 | redact || compose_rc=$?
+		[ "$compose_rc" = 0 ] || echo "docker compose down failed (rc $compose_rc), the cloud teardown runs anyway" >&2
+	fi
+
+	state="$cfg/ovhcloud-eu-cloud-spike-storage.tfstate"
+	left=$(managed storage)
+	count_buckets
+	if [ "$buckets" != 0 ]; then
+		[ -f "$compose_file" ] || { echo "the storage state holds buckets, and the runner that empties them is absent: $compose_file" >&2; exit 1; }
+		put_state_keys
+		runner logging-off || echo "access logging is not off, the buckets are emptied anyway" >&2
+	fi
+	waited=0
+	while [ "$left" != 0 ]; do
+		count_buckets
+		if [ "$buckets" != 0 ]; then
+			put_state_keys
+			runner empty
+		fi
+		rc=0
+		out=$(just _spike-eu-cloud-tofu storage destroy -auto-approve -input=false -no-color 2>&1) || rc=$?
+		printf '%s\n' "$out"
+		if [ "$rc" = 0 ]; then
+			left=$(managed storage)
+			[ "$left" = 0 ] || { echo "the storage state is not empty after destroy" >&2; exit 1; }
+			break
+		fi
+		# tofu wraps its messages, so join the lines before the match.
+		joined=$(printf '%s' "$out" | tr '\n' ' ')
+		grep -Eiq 'BucketNotEmpty|not[^[:alpha:]]+empty' <<< "$joined" || { echo "the destroy of root storage failed" >&2; exit 1; }
+		[ "$waited" -lt 5400 ] || { echo "a bucket is still not empty after 90 minutes" >&2; exit 1; }
+		echo "a bucket got new objects, empty it again in 5 minutes"
+		sleep 300
+		waited=$((waited + 300))
+	done
+
+	left=$(managed access)
+	if [ "$left" != 0 ]; then
+		just _spike-eu-cloud-tofu access destroy -auto-approve -input=false
+		left=$(managed access)
+		[ "$left" = 0 ] || { echo "the access state is not empty after destroy" >&2; exit 1; }
+	fi
+
+	edit_secrets -e '/^EU_CLOUD_SPIKE_/d'
+	# Every failure gets its message before the exit. The recorded volumes stay when the check fails.
+	leftovers_rc=0
+	just _spike-eu-cloud-leftovers || leftovers_rc=$?
+	[ "$leftovers_rc" != 0 ] || rm -f "$cfg/eu-cloud-spike/pv-volumes.txt"
+	[ "$paris_rc" = 0 ] || echo "the teardown of Paris failed (rc $paris_rc), run this recipe again" >&2
+	[ "$compose_rc" = 0 ] || echo "docker compose down failed (rc $compose_rc)" >&2
+	[ "$leftovers_rc" = 0 ] || echo "the leftover check failed (rc $leftovers_rc), run this recipe again" >&2
+	[ "$paris_rc$compose_rc$leftovers_rc" = 000 ] || exit 1
+
+# Spike #619: fail when the project of dev or the account still holds a resource of the spike, or when a list of the project cannot be read. It only reads the cloud.
+# A list of the account that cannot be judged is an error only after an apply of root access. Otherwise the output names that list. The list of IAM policies can never be judged.
+_spike-eu-cloud-leftovers:
+	#!/usr/bin/env bash
+	{{_spike_eu_cloud_prelude}}
+	prefix=platform-eu-cloud-spike
+	# fetch LABEL COMMAND...: print the answer of an API call, or name the call that failed. A command substitution drops errexit, so every step here ends in an explicit exit.
+	fetch() { local label=$1 out; shift; out=$("$@") || { echo "cannot read $label: $out" | redact >&2; return 1; }; printf '%s' "$out"; }
+	# fetch_list LABEL COMMAND...: fetch, and refuse an answer that is no JSON array, also with HTTP 200.
+	fetch_list() { local out; out=$(fetch "$@") || return 1; jq -en 'input | type == "array"' <<< "$out" > /dev/null 2>&1 || { echo "cannot read $1: the answer is no list" >&2; return 1; }; printf '%s' "$out"; }
+	# fetch_named LABEL FIELD COMMAND...: fetch one resource, and refuse an answer in which FIELD is no text or empty.
+	fetch_named() { local label=$1 field=$2 out; shift 2; out=$(fetch "$label" "$@") || return 1; jq -en "input | $field | strings | length > 0" <<< "$out" > /dev/null 2>&1 || { echo "cannot read $label: the answer has no $field" >&2; return 1; }; printf '%s' "$out"; }
+	# own KIND FIELD: read a JSON array and print one line per resource whose FIELD starts with the prefix. Any other answer, or none, is an error.
+	own() { jq -rn --arg kind "$1" --arg p "$prefix" "input | if type == \"array\" then .[] else error(\"no list\") end | [$2] as \$names | select(any(\$names[]; (. // \"\") | startswith(\$p))) | \"\(\$kind) \(if type == \"object\" then .id else . end) \(\$names[0] // \$names[1])\""; }
+	login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET" || { echo "cannot read the project: login failed" >&2; exit 1; }
+	base="/cloud/project/$TF_VAR_service_name"
+	left=""
+	# add LINES: add the lines of one list to the leftovers.
+	add() { [ -z "$1" ] || left+="$1"$'\n'; }
+
+	list=$(fetch_list instances api GET "$base/instance")
+	found=$(printf '%s' "$list" | own instance .name)
+	add "$found"
+	list=$(fetch_list users api GET "$base/user")
+	found=$(printf '%s' "$list" | own user .description)
+	add "$found"
+	for pair in "kube .name" "database/service .description"; do
+		read -r path field <<< "$pair"
+		list=$(fetch_list "$path" api GET "$base/$path")
+		ids=$(printf '%s' "$list" | jq -r '.[]')
+		for id in $ids; do
+			item=$(fetch_named "$path/$id" "$field" api GET "$base/$path/$id")
+			found=$(printf '%s' "$item" | jq -s . | own "$path" "$field")
+			add "$found"
+		done
+	done
+	for path in network gateway storage/object/bucket; do
+		list=$(fetch_list "$path" list_v2 "/publicCloud/project/$TF_VAR_service_name/$path")
+		found=$(printf '%s' "$list" | own "$path" ".currentState.name, .targetSpec.name")
+		add "$found"
+	done
+
+	# These can have any name, and in this project only the spike uses Paris. A resource without a region makes the list unreliable.
+	for path in loadbalancer publicIp/floating; do
+		list=$(fetch_list "$path" list_v2 "/publicCloud/project/$TF_VAR_service_name/$path")
+		found=$(printf '%s' "$list" | jq -r --arg kind "$path" '.[] | (.currentState.location.region // .targetSpec.location.region // error("a \($kind) has no region")) as $region | select($region | startswith("EU-WEST-PAR")) | "\($kind) \(.currentState.id // .id) \(.currentState.name // .targetSpec.name // "-") \($region)"')
+		add "$found"
+	done
+
+	list=$(fetch_list volumes api GET "$base/volume")
+	recorded=""
+	[ ! -f "$cfg/eu-cloud-spike/pv-volumes.txt" ] || recorded=$(cat "$cfg/eu-cloud-spike/pv-volumes.txt")
+	# The CSI driver names its volumes pvc-* or ovh-managed-kubernetes-<id>-pvc-*, and MKS leaves them when the cluster goes. In this project only the spike uses Paris.
+	found=$(printf '%s' "$list" | jq -r --arg p "$prefix" --arg recorded "$recorded" '($recorded | split("\n") | map(select(length > 0))) as $ids | .[] | (.name // "") as $n | select(($n | startswith($p)) or (.id as $v | any($ids[]; . == $v)) or ((($n | startswith("pvc-")) or ($n | test("^ovh-managed-kubernetes-[a-z0-9]+-pvc-"))) and (.region | startswith("EU-WEST-PAR")))) | "volume \(.id) \($n) \(.region)"')
+	add "$found"
+
+	# The apply account of dev has no rights on the account, so the admin reads these lists.
+	# account_list LABEL KIND FIELD COMMAND...: print "hit", a tab and a line per leftover, or "unread", a tab, the label, a tab and the reason when the list cannot be judged.
+	account_list() {
+		local label=$1 kind=$2 field=$3 out hits line
+		shift 3
+		unread() { printf 'unread\t%s\t%s\n' "$label" "$(printf '%s' "$1" | redact | tr '\n\t' '  ' | cut -c1-300)"; }
+		[ -z "$login_error" ] || { unread "$login_error"; return 0; }
+		out=$("$@") || { unread "cannot read it: $out"; return 0; }
+		hits=$(printf '%s' "$out" | own "$kind" "$field" 2> /dev/null) || { unread "the answer is no list"; return 0; }
+		while IFS= read -r line; do [ -z "$line" ] || printf 'hit\t%s\n' "$line"; done <<< "$hits"
+		# Without rights the API gives a short list and no error. The domain of dev must be in the first list, and nothing proves that the list of policies is complete.
+		[ "$kind" != okms ] || printf '%s' "$out" | jq -e 'any(.[]; .iam.displayName == "platform-dev")' > /dev/null || unread "the list is not reliable: platform-dev is not in it"
+		[ "$kind" != policy ] || unread "a list without rights is short and gives no error"
+	}
+	account_left() {
+		local login_error=""
+		{ use_admin && login "$OVH_CLIENT_ID" "$OVH_CLIENT_SECRET"; } || login_error="the login of the account admin failed"
+		account_list "OKMS domains" okms .iam.displayName list_v2 /okms/resource
+		account_list "IAM policies" policy .name list_v2 /iam/policy
+		account_list "local users" identity-user . api GET /me/identity/user
+		account_list "local groups" identity-group . api GET /me/identity/group
+	}
+	account=$(account_left)
+	unchecked=""
+	failed=0
+	while IFS=$'\t' read -r kind first reason; do
+		case "$kind" in
+		hit) add "$first" ;;
+		unread)
+			if [ -e "$access_marker" ]; then
+				echo "cannot check $first: $reason; an apply of root access ran earlier, so look for it by hand and remove $access_marker when nothing is left" >&2
+				failed=1
+			else
+				echo "not checked: $first, $reason; no record that root access made an OVHcloud resource"
+				unchecked+="${unchecked:+, }$first"
+			fi
+			;;
+		esac
+	done <<< "$account"
+
+	if [ -n "$left" ]; then
+		{ echo "leftovers of the spike:"; printf '%s' "$left"; } | redact >&2
+		failed=1
+	fi
+	[ "$failed" = 0 ] || exit 1
+	echo "no leftovers in the project, account lists not checked: $unchecked"
+
 # ─── Spike DuckLake on S3 (#368, separate Compose project) ───────────────────
 
 # Secret file of the spike: the keys of the bucket recipe and the Postgres password of the Compose project.
 spike_ducklake_secrets := home_directory() / ".config" / "platform" / "ducklake-s3-spike.secrets"
 
-# Spike #368: create the bucket and one S3 user in srdp-hhs-dev and write their keys to the spike secret file.
+# Spike #368: create the bucket and one S3 user in platform-dev and write their keys to the spike secret file.
 spike-ducklake-bucket:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -1787,7 +2825,7 @@ spike-ducklake:
 	just spike-ducklake-run restore
 	just spike-ducklake-run clients
 
-# Spike #368: empty the bucket, destroy everything of the root in srdp-hhs-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
+# Spike #368: empty the bucket, destroy everything of the root in platform-dev, check that its state is empty, and remove its lines from the spike secret file. The Postgres password stays.
 spike-ducklake-destroy:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -2776,7 +3814,7 @@ padc-oidc env:
 	export OVH_CLIENT_ID="${OVH_APPLY_CLIENT_ID:?OVH_APPLY_CLIENT_ID missing in $secrets, run padc-access}" OVH_CLIENT_SECRET="${OVH_APPLY_CLIENT_SECRET:?OVH_APPLY_CLIENT_SECRET missing in $secrets, run padc-access}"
 	unset OVH_PLAN_CLIENT_ID OVH_PLAN_CLIENT_SECRET OVH_APPLY_CLIENT_ID OVH_APPLY_CLIENT_SECRET PADC_PLAN_S3_ACCESS_KEY_ID PADC_PLAN_S3_SECRET_ACCESS_KEY PADC_APPLY_S3_ACCESS_KEY_ID PADC_APPLY_S3_SECRET_ACCESS_KEY TF_VAR_eso_okms_token TF_VAR_integration_eso_okms_token
 	export KUBECONFIG="$cfg/kubeconfig-padc-$env.yaml"
-	domain="$env.hhs.{{padc_zone}}"
+	domain="$env.{{padc_zone}}"
 	# Zitadel fails on a TLS error at once, so wait until auth.<domain> has a valid certificate.
 	cert_wait=900
 	deadline=$((SECONDS + cert_wait))
@@ -2865,7 +3903,7 @@ padd-netcheck env:
 			|| { echo "cannot read the nodes of the data cluster with $padc: use the mesh or the break-glass /32" >&2; exit 1; }
 	fi
 	[ -n "$data_node_ip" ] || { echo "no InternalIP found for the data cluster node" >&2; exit 1; }
-	targets="$(jq -cn --arg api "https://api.$env.hhs.{{padc_zone}}/persons" --arg node "$data_node_ip" --arg lb "$ops_lb_ip" --arg server "$data_api_url" --arg port "$nodeport" \
+	targets="$(jq -cn --arg api "https://api.$env.{{padc_zone}}/persons" --arg node "$data_node_ip" --arg lb "$ops_lb_ip" --arg server "$data_api_url" --arg port "$nodeport" \
 		'{api_url: $api, data_node_ip: $node, ops_lb_ip: $lb, data_api_url: $server, traefik_nodeport: (if $port == "" then null else ($port | tonumber) end), kafka_bootstrap: null}')"
 	pod=padd-netcheck
 	k() { kubectl --kubeconfig "$padd" -n integration "$@"; }
@@ -3553,13 +4591,7 @@ dev_project=$(set -a; . "$cfg/ovhcloud-dev.secrets" 2>/dev/null; printf '%s' "${
 if [ -z "$dev_project" ] || [ "$dev_project" = "$TF_VAR_service_name" ]; then echo "refuse: the spike project is the dev project, or ovhcloud-dev.secrets has no TF_VAR_service_name" >&2; exit 1; fi
 # Hide the project ID, the own IP, database hosts and every password or secret field.
 redact() { local ip; ip=$(printf '%s' "${TF_VAR_client_cidr%/32}" | sed 's/\./\\./g'); sed -E -e "s/$TF_VAR_service_name/platform-demo/g" -e "s/$ip/<client-ip>/g" -e 's/[A-Za-z0-9-]+\.database\.cloud\.ovh\.net/<host>.database.cloud.ovh.net/g' -e 's/("[^"]*(password|secret)[^"]*"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"<redacted>"/Ig'; }
-hdr=$(mktemp)
-trap 'rm -f "$hdr"' EXIT
-# Write the bearer header of an OAuth2 client to a private file. printf is a builtin, so no secret reaches an argument list.
-login() { local tok; tok=$(printf 'grant_type=client_credentials&scope=all&client_id=%s&client_secret=%s' "$1" "$2" | curl -sS --fail -d @- https://www.ovh.com/auth/oauth2/token | jq -r .access_token); if [ -z "$tok" ] || [ "$tok" = null ]; then echo "login failed: no access token" >&2; return 1; fi; printf 'Authorization: Bearer %s\n' "$tok" > "$hdr"; }
-# api METHOD PATH [BODY]: a BODY of - reads the body from stdin, so a secret stays out of the argument list.
-api() { if [ "${3:-}" = "-" ]; then curl -sS --fail-with-body -X "$1" -H @"$hdr" -H 'Content-Type: application/json' -d @- "https://eu.api.ovh.com/v1$2"; else curl -sS --fail-with-body -X "$1" -H @"$hdr" -H 'Content-Type: application/json' ${3:+-d "$3"} "https://eu.api.ovh.com/v1$2"; fi; }
-''' + _secrets_edit
+''' + _ovh_api_lib + _secrets_edit
 
 # Kafka spike (#165): create the temporary OAuth2 client and its policy with the admin account, write its keys to ovhcloud-kafka-spike.secrets and set a budget alert on platform-demo.
 kafka-spike-access:
@@ -4750,7 +5782,7 @@ restore-test-restore mode="full":
 restore-test-check:
 	PYTHONPATH=src uv run --extra ducklake --extra platform --with boto3==1.43.117 python spikes/restore-test/run.py check
 
-# Recovery test (#383): film the test. Run it with part=before after restore-test-backup, and with part=after after restore-test-check. The second call joins both parts into ~/.local/share/platform/opname/<time>/hersteltest-platform.webm with its .srt. Do both before restore-test-down.
+# Recovery test (#383): film the test. Run it with part=before after restore-test-backup, and with part=after after restore-test-check. The second call joins both parts into ~/.local/share/platform/opname/<time>/hersteltest-platform.webm with its .srt and player page .html. Do both before restore-test-down.
 restore-test-film part:
 	PYTHONPATH=src uv run --extra ducklake --extra platform --with boto3==1.43.117 python spikes/restore-test/run.py film {{quote(part)}}
 
@@ -4892,8 +5924,8 @@ delta-spike-clean:
 delta-spike-down:
 	cd spikes/delta-duckdb && docker compose --env-file "$HOME/.config/platform/iceberg-spike.secrets" --profile local --profile run down -v
 
-# Pad C DNS zone (#123): a test domain for now, platform.cefero.nl later. The environments are <env>.hhs.<padc_zone>.
-padc_zone := "demo-platform.eu"
+# Pad C DNS zone (#358), delegated from another DNS provider. The environments are <env>.<padc_zone>.
+padc_zone := "platform.cefero.nl"
 
 # Pad C hub (#123): plan the DNS zones and keys, and save the plan for review before padc-hub-apply
 padc-hub-plan *args:
@@ -4954,7 +5986,7 @@ padc-mesh-probe env:
 	set -euo pipefail
 	env={{quote(env)}}
 	case "$env" in dev|stage|prod) ;; *) echo "env must be dev, stage or prod" >&2; exit 2;; esac
-	export SRDP_DOMAIN="$env.hhs.{{padc_zone}}"
+	export SRDP_DOMAIN="$env.{{padc_zone}}"
 	exec scripts/padc-mesh-session.sh "$env" just _padc-mesh-probe-checks "$env"
 
 # The checks of padc-mesh-probe. They run inside scripts/padc-mesh-session.sh, which sets the MESH_ variables and cleans up.
@@ -5068,7 +6100,7 @@ padc-atlantis-probe server:
 		prod) zone_env=prod ;;
 		*) echo "server must be nonprod or prod" >&2; exit 2 ;;
 	esac
-	host="atlantis.$zone_env.hhs.{{padc_zone}}"
+	host="atlantis.$zone_env.{{padc_zone}}"
 	cfg="$HOME/.config/platform"
 	hub=deploy/opentofu/ovhcloud/lakehouse/hub
 	tmp="$(mktemp -d)"
@@ -5250,8 +6282,8 @@ padc-dns-key-check:
 		echo "$2 with its own key: HTTP $code (expected 200)"
 		if [ "$code" != 200 ]; then status=1; fi
 	}
-	control STAGE stage.hhs.{{padc_zone}}
-	control PROD prod.hhs.{{padc_zone}}
+	control STAGE stage.{{padc_zone}}
+	control PROD prod.{{padc_zone}}
 	token=$(get_token DEV)
 	attempt() {
 		zone="$1"; sub="$2"; expected="$3"
@@ -5261,15 +6293,15 @@ padc-dns-key-check:
 		if [ "$code" = 200 ]; then record_id=$(jq -r .id "$tmp"); fi
 		if [ "$code" != "$expected" ]; then status=1; fi
 	}
-	attempt dev.hhs.{{padc_zone}} _srdp-key-check 200
+	attempt dev.{{padc_zone}} _srdp-key-check 200
 	if [ -n "$record_id" ]; then
-		curl -sS -o /dev/null --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") -X DELETE "https://eu.api.ovh.com/v1/domain/zone/dev.hhs.{{padc_zone}}/record/$record_id"
+		curl -sS -o /dev/null --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") -X DELETE "https://eu.api.ovh.com/v1/domain/zone/dev.{{padc_zone}}/record/$record_id"
 		record_id=""
-		curl -sS -o /dev/null --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") -X POST "https://eu.api.ovh.com/v1/domain/zone/dev.hhs.{{padc_zone}}/refresh"
+		curl -sS -o /dev/null --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") -X POST "https://eu.api.ovh.com/v1/domain/zone/dev.{{padc_zone}}/refresh"
 	fi
-	attempt stage.hhs.{{padc_zone}} _srdp-key-check 404
-	attempt prod.hhs.{{padc_zone}} _srdp-key-check 404
-	attempt {{padc_zone}} _srdp-key-check.dev.hhs 404
+	attempt stage.{{padc_zone}} _srdp-key-check 404
+	attempt prod.{{padc_zone}} _srdp-key-check 404
+	attempt {{padc_zone}} _srdp-key-check.dev 404
 	exit "$status"
 
 # Pad C: build one environment, or finish a build that stopped. With a mesh router it stops on a hub change, for review. See docs/06-deployment.md.
@@ -5322,7 +6354,7 @@ padc-down env:
 	fi
 	just padc-use-kubeconfig "$env"
 	export KUBECONFIG="$cfg/kubeconfig-padc-$env.yaml"
-	PYTHONPATH=src uv run --no-project python -m srdp.setup.padc_env drain "$env" "$env.hhs.{{padc_zone}}" "$cfg/ovhcloud-padc-dns.secrets"
+	PYTHONPATH=src uv run --no-project python -m srdp.setup.padc_env drain "$env" "$env.{{padc_zone}}" "$cfg/ovhcloud-padc-dns.secrets"
 	just _padc-destroy "$env"
 
 # Owner recipe of padc-down: open the destroy PR of lakehouse/envs/<env> for Atlantis (#337).
@@ -5522,7 +6554,7 @@ prod-uninstall:
 # ─── Scaleway lakehouse testrun (#349) ────────────────────────────────────────
 
 # Platform release of the Scaleway testrun, the same version as deploy/gitops/srdp/base/helmchart.yaml.
-scaleway_platform_version := "0.1.0-rc.14"
+scaleway_platform_version := "0.1.0-rc.18"
 
 # Shell prelude of the Scaleway recipes: drop ambient credentials, read scaleway.secrets, set the paths, define the shared checks and state functions.
 _scaleway_prelude := '''
@@ -5646,8 +6678,9 @@ scaleway-up:
 	uv run --no-project python src/srdp/setup/local_secrets.py kind srdp
 	echo "== HelmRelease srdp"
 	# The install failed without the generated Secrets. forceAt with the same value as requestedAt makes helm-controller run it again.
+	# Flux removes an annotation of kubectl, unless it has the field manager flux-client-side-apply.
 	requested="$(date +%s)"
-	kubectl -n srdp annotate --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
+	kubectl -n srdp annotate --field-manager=flux-client-side-apply --overwrite helmrelease.helm.toolkit.fluxcd.io/srdp "reconcile.fluxcd.io/requestedAt=$requested" "reconcile.fluxcd.io/forceAt=$requested"
 	# A Ready from before the request does not count, so also wait until helm-controller has handled this request.
 	hr_wait=1200
 	deadline=$((SECONDS + hr_wait))
@@ -5893,6 +6926,10 @@ test:
 		echo "warning: no tests/ found, skipping."; \
 	fi
 
+# Check the packages in uv.lock for known vulnerabilities
+audit:
+	uv audit --frozen
+
 # Run lint + typecheck + test
 ci: lint typecheck test
 
@@ -6008,6 +7045,12 @@ _cluster-integration-up kubeconfig overlay domain accounts version:
 	# hr reads the Kafka Secrets only at its start.
 	kubectl rollout restart "$hr" --namespace {{namespace}}
 	kubectl rollout status "$hr" --namespace {{namespace}} --timeout=600s
+	# A webserver keeps the assets that it read at its start, and the test set asks it for the CDC assets.
+	webservers=(srdp-dagster-webserver srdp-dagster-webserver-read-only)
+	kubectl rollout restart "${webservers[@]/#/deployment/}" --namespace {{namespace}}
+	for name in "${webservers[@]}"; do
+		kubectl rollout status "deployment/$name" --namespace {{namespace}} --timeout=300s
+	done
 
 # Remove the integration layer from a cluster and wait until its volumes are gone. The lakehouse stays, and a second run is safe.
 # It exits 1 when the cluster does not answer or when something is left.
@@ -6188,7 +7231,7 @@ azure_layers := "values.yaml values-prod.example.yaml values-platform.yaml value
 # Chart version of External Secrets Operator, the same pin as deploy/gitops/platform/base/helmrelease.yaml.
 azure_eso_version := "2.15.0"
 # Platform release that publishes the project images of the Azure testrun, see platform-release.yml.
-azure_platform_version := "0.1.0-rc.9"
+azure_platform_version := "0.1.0-rc.18"
 
 # Shell prelude of the Azure recipes: umask 077, the paths in ~/.config/platform, and exit 2 when a setting is missing.
 _azure_prelude := '''
@@ -6286,7 +7329,7 @@ azure-up: chart-deps
 	for layer in {{azure_layers}}; do layer_args+=(-f "$chart_dir/srdp-chart/$layer"); done
 	annotation='traefik.service.annotations.service\.beta\.kubernetes\.io'
 	{{_self_just}} _traefik-crds "$chart_dir/srdp-chart-{{azure_platform_version}}.tgz"
-	helm upgrade --install srdp "$chart_dir/srdp-chart-{{azure_platform_version}}.tgz" --namespace {{namespace}} --timeout 15m "${layer_args[@]}" {{registry_args}} "${chart_args[@]}" \
+	helm upgrade --install srdp "$chart_dir/srdp-chart-{{azure_platform_version}}.tgz" --namespace {{namespace}} --timeout 15m "${layer_args[@]}" --set-string 'global.srdpRegistry={{registry}}' "${chart_args[@]}" \
 		--set-string "$annotation/azure-pip-name=$pip_name" \
 		--set-string "$annotation/azure-load-balancer-resource-group=$TF_VAR_resource_group_name"
 	# oidc-kind trusts the system store, so wait until Traefik serves the Let's Encrypt certificate and Zitadel answers.

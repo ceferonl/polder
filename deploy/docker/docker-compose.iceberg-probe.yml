@@ -33,7 +33,7 @@ x-lakekeeper-allowall-env: &lakekeeper-allowall-env
 services:
   postgres:
     <<: *hardened
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       POSTGRES_PASSWORD: ${ICEBERG_PROBE_PG_PASSWORD:?run just iceberg-probe-up}
       LAKEKEEPER_DB_PASSWORD: ${ICEBERG_PROBE_LAKEKEEPER_DB_PASSWORD:?run just iceberg-probe-up}
@@ -52,7 +52,7 @@ services:
 
   zitadel:
     <<: *hardened
-    image: ghcr.io/zitadel/zitadel:v4.11.1@sha256:a9f1ed98e0ab7f98cadecab90a47226b735ffad3ed0f318abd7817839518fb1a
+    image: ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323
     # Root inside the rootless Podman namespace is the host user, so the host can read the admin token.
     user: "0:0"
     command: start-from-init --masterkeyFromEnv --tlsMode external
@@ -219,7 +219,7 @@ services:
   # The init script of postgres runs only on an empty volume, so this step also serves a probe that ran before.
   lakekeeper-allowall-db:
     <<: *hardened
-    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     environment:
       PGHOST: postgres
       PGUSER: postgres

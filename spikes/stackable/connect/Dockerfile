@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 # Kafka Connect of spike #176: Debezium as in the demo. The ConfigMap connect-scripts supplies the scripts.
-FROM dhi.io/python:3.13-dev@sha256:5e3256de9b2752db25f3432b7be761cef508fe97e70fed6184bc528100ace7ea AS plugins
+FROM dhi.io/python:3.13-dev@sha256:9dc7b0ec94ae2c1ff7565ba3a483ed50db32e5b7f8b98e3dc6c7b87d2382361d AS plugins
 
 # renovate: datasource=maven depName=io.debezium:debezium-connector-postgres
 ARG DEBEZIUM_VERSION=3.8.0.Final

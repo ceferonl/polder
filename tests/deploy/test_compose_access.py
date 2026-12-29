@@ -41,7 +41,7 @@ def services(path) -> dict:
 )
 def test_router_asks_for_the_role(file: str, router: str, middlewares: list[str]) -> None:
     """The login comes first, then the role, and the app never sees the token."""
-    assert routing(file)["routers"][router]["middlewares"] == ["no-encoded-slash", *middlewares]
+    assert routing(file)["routers"][router]["middlewares"] == ["no-encoded-slash", *middlewares, "no-cookies"]
 
 
 def test_gates_ask_for_the_right_roles() -> None:
@@ -64,6 +64,21 @@ def test_token_is_stripped() -> None:
     """An empty value removes the header in Traefik."""
     headers = routing("srdp.yml")["middlewares"]["strip-access-token"]["headers"]
     assert headers == {"customRequestHeaders": {IDENTITY_HEADER: ""}}
+
+
+@pytest.mark.parametrize("file", ["srdp.yml", "monitoring.yml", "hr-dashboard.yml"])
+def test_no_app_receives_the_login_cookie(file: str) -> None:
+    """The last middleware of every route with a login check removes all cookies."""
+    chains = [router.get("middlewares", []) for router in routing(file)["routers"].values()]
+    checked = [chain for chain in chains if {"zitadel-auth", "zitadel-auth-token"} & set(chain)]
+    assert checked
+    assert all(chain[-1] == "no-cookies" for chain in checked)
+
+
+def test_cookies_are_stripped() -> None:
+    """An empty value removes the header in Traefik."""
+    headers = routing("srdp.yml")["middlewares"]["no-cookies"]["headers"]
+    assert headers == {"customRequestHeaders": {"Cookie": ""}}
 
 
 def test_dashboard_router_wins_but_not_over_login() -> None:

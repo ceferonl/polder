@@ -231,7 +231,7 @@ class _SchemaConnection:
         self.sees_schema = False
 
     def execute(self, query: str) -> None:
-        assert query == "CREATE SCHEMA IF NOT EXISTS ducklake.silver"
+        assert query == 'CREATE SCHEMA IF NOT EXISTS ducklake."silver"'
         if self._errors:
             raise self._errors.pop()
         self.sees_schema = True

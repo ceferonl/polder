@@ -6,10 +6,11 @@ from datetime import datetime
 from typing import NamedTuple
 
 from install_plan import READY, Condition, parse_answer, text_table
+from overview import Lane, Moment, Overview, Part
 from platform_plan import PlatformCheckError, PlatformScene
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
-from recording_plan import RecordingMeta, local_page, title_page
-from stage_film import cut_text
+from recording_plan import RecordingMeta, title_page
+from stage_film import elapsed_text
 
 STAGES = ("before", "plan", "apply", "merge", "after")
 CHANGE_LIMIT_SECONDS = 180
@@ -38,14 +39,28 @@ ANSWERED_COMMAND = re.compile(
 RECONCILED = "ReconciliationSucceeded"
 REVISION_LENGTH = 8
 MIN_CUT_SECONDS = 1
+# The recording replaces this in a subtitle or a heading by a duration.
+ELAPSED = "{elapsed}"
+STEPS = (
+    ("proposal", "Voorstel", "GitHub"),
+    ("plan", "Plan", "Atlantis"),
+    ("apply", "Uitvoeren", "Atlantis"),
+    ("merge", "Samenvoegen", "GitHub"),
+    ("flux", "Bijgewerkt", "Flux"),
+)
 
 CHANGE_SCENES: tuple[PlatformScene, ...] = (
     PlatformScene(
         key="title",
         texts=(
             "Deze video volgt één wijziging, van voorstel tot draaiend platform.",
-            "Dit is de ontwikkelomgeving, en alle gegevens zijn verzonnen.",
+            "Dit is de ontwikkelomgeving, en alle gegevens zijn fictief.",
         ),
+    ),
+    PlatformScene(
+        key="overview",
+        texts=("Een wijziging gaat in vijf stappen van voorstel naar platform.",),
+        moment=Moment(heading="Van voorstel tot platform in vijf stappen"),
     ),
     PlatformScene(
         key="source",
@@ -62,6 +77,11 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-proposal",
+        texts=("De wijziging begint als voorstel op GitHub.",),
+        moment=Moment(heading="Stap 1: het voorstel", active=frozenset({"proposal"})),
+    ),
+    PlatformScene(
         key="diff",
         texts=(
             "Dit voorstel op GitHub laat Flux de code elke minuut ophalen.",
@@ -69,11 +89,21 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         ),
     ),
     PlatformScene(
+        key="part-plan",
+        texts=("Het plan volgt {elapsed} na het voorstel.",),
+        moment=Moment(heading="Stap 2: het plan", active=frozenset({"plan"})),
+    ),
+    PlatformScene(
         key="plan",
         texts=(
             "Het programma Atlantis rekent uit wat er in de cloud verandert.",
             "Dat zijn twee aanpassingen aan Flux: niets komt erbij of gaat weg.",
         ),
+    ),
+    PlatformScene(
+        key="part-apply",
+        texts=("Het plan klopt, dus nu mag Atlantis het uitvoeren.",),
+        moment=Moment(heading="Stap 3: uitvoeren", active=frozenset({"apply"})),
     ),
     PlatformScene(
         key="command",
@@ -88,8 +118,18 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
         texts=("Flux haalt de code nu elke minuut op.",),
     ),
     PlatformScene(
+        key="part-merge",
+        texts=("Daarna gaat het voorstel naar de hoofdversie van de code.",),
+        moment=Moment(heading="Stap 4: samenvoegen", active=frozenset({"merge"})),
+    ),
+    PlatformScene(
         key="merged",
         texts=("Merged betekent dat het voorstel nu in de hoofdversie van de code staat.",),
+    ),
+    PlatformScene(
+        key="part-flux",
+        texts=("Flux brengt de nieuwe code naar het platform.",),
+        moment=Moment(heading="Stap 5: het platform is bijgewerkt", active=frozenset({"flux"})),
     ),
     PlatformScene(
         key="revision",
@@ -104,7 +144,14 @@ CHANGE_SCENES: tuple[PlatformScene, ...] = (
     ),
     PlatformScene(
         key="closing",
-        texts=("Het voorstel, het plan en de uitvoering blijven op GitHub te lezen.",),
+        texts=(
+            "Van voorstel tot bijgewerkt platform duurde het {elapsed}.",
+            "Het voorstel, het plan en de uitvoering blijven op GitHub te lezen.",
+        ),
+        moment=Moment(
+            heading="Van voorstel tot platform in {elapsed}",
+            active=frozenset(key for key, _, _ in STEPS),
+        ),
     ),
 )
 
@@ -225,9 +272,44 @@ def change_title_page(meta: RecordingMeta) -> str:
     return title_page(meta, "Van pull request tot draaiend platform")
 
 
-def change_closing_page() -> str:
-    """Build the closing page."""
-    return local_page("<h1>Eén wijziging, van pull request tot draaiend platform</h1>")
+class StepTimes(NamedTuple):
+    """Seconds from the opening of the pull request to each later step."""
+
+    plan: float
+    apply: float
+    merge: float
+    flux: float
+
+
+def change_overview(times: StepTimes | None = None) -> Overview:
+    """Build the diagram of the steps of a change.
+
+    Args:
+        times: The times of the steps. Without them the boxes name only the program.
+
+    Returns:
+        One row with a box per step.
+    """
+    notes = ("start", *(f"na {elapsed_text(seconds)}" for seconds in times)) if times else ()
+    details = (
+        [f"{program}, {note}" for (_, _, program), note in zip(STEPS, notes, strict=True)]
+        if notes
+        else [program for _, _, program in STEPS]
+    )
+    parts = tuple(
+        Part(key=key, title=title, detail=detail) for (key, title, _), detail in zip(STEPS, details, strict=True)
+    )
+    return Overview(lanes=(Lane(parts=parts),))
+
+
+def fill_elapsed(scene: PlatformScene, seconds: float) -> PlatformScene:
+    """Return the scene with the duration in its subtitles and in the heading of its diagram."""
+    elapsed = elapsed_text(seconds)
+    texts = tuple(text.replace(ELAPSED, elapsed) for text in scene.texts)
+    moment = scene.moment
+    if moment:
+        moment = moment.model_copy(update={"heading": moment.heading.replace(ELAPSED, elapsed)})
+    return scene.model_copy(update={"texts": texts, "moment": moment})
 
 
 def _short(revision: str) -> str:
@@ -335,19 +417,61 @@ def _answers(comment: Comment, command: str) -> bool:
     return command == (found[1] or found[2]).lower()
 
 
-def _newest_answer(comments: Sequence[Comment], command: str, lines: Sequence[str]) -> Answer:
-    """Return the newest answer to a command and the first of the lines that it holds."""
+def newest_attempt(comments: Sequence[Comment], command: str) -> Comment:
+    """Return the newest answer of Atlantis to a command, also when it is an error.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        command: `PLAN` or `APPLY`.
+
+    Returns:
+        The comment.
+
+    Raises:
+        PlatformCheckError: There is no answer.
+    """
     answers = [comment for comment in comments if _answers(comment, command)]
     if not answers:
         msg = f"the pull request has no {command} answer of Atlantis"
         raise PlatformCheckError(msg)
-    comment = answers[-1]
-    if any(failure in comment.body for failure in FAILURES):
-        msg = f"the newest {command} answer of Atlantis is an error"
-        raise PlatformCheckError(msg)
+    return answers[-1]
+
+
+def check_directory(comment: Comment, command: str) -> None:
+    """Check that an answer of Atlantis is for the directory of dev only.
+
+    Raises:
+        PlatformCheckError: The answer is for another directory or for more than one.
+    """
     if not comment.body.startswith(f"Ran {command.capitalize()} for dir: `{PROJECT_DIR}` "):
         msg = f"the newest {command} answer of Atlantis is not for {PROJECT_DIR} only"
         raise PlatformCheckError(msg)
+
+
+def newest_answer(comments: Sequence[Comment], command: str) -> Comment:
+    """Return the newest answer of Atlantis to a command, if it is no error.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        command: `PLAN` or `APPLY`.
+
+    Returns:
+        The comment.
+
+    Raises:
+        PlatformCheckError: There is no answer, or the newest one failed or is for another directory.
+    """
+    comment = newest_attempt(comments, command)
+    if any(failure in comment.body for failure in FAILURES):
+        msg = f"the newest {command} answer of Atlantis is an error"
+        raise PlatformCheckError(msg)
+    check_directory(comment, command)
+    return comment
+
+
+def _newest_with_line(comments: Sequence[Comment], command: str, lines: Sequence[str]) -> Answer:
+    """Return the newest answer to a command and the first of the lines that it holds."""
+    comment = newest_answer(comments, command)
     for line in lines:
         if line in comment.body:
             return Answer(comment, line)
@@ -367,7 +491,7 @@ def plan_answer(comments: Sequence[Comment]) -> Answer:
     Raises:
         PlatformCheckError: There is no plan, or the newest one failed, is for another directory or has other counts.
     """
-    return _newest_answer(comments, PLAN, [PLAN_LINE])
+    return _newest_with_line(comments, PLAN, [PLAN_LINE])
 
 
 def apply_answer(comments: Sequence[Comment]) -> Answer:
@@ -382,7 +506,23 @@ def apply_answer(comments: Sequence[Comment]) -> Answer:
     Raises:
         PlatformCheckError: There is no apply, or the newest one failed, is for another directory or reports no success.
     """
-    return _newest_answer(comments, APPLY, APPLY_LINES)
+    return _newest_with_line(comments, APPLY, APPLY_LINES)
+
+
+def applied_plan(comments: Sequence[Comment], applied: Answer) -> Answer:
+    """Return the newest plan from before an apply.
+
+    Args:
+        comments: Comments of the pull request, oldest first.
+        applied: The answer of Atlantis to the apply.
+
+    Returns:
+        The comment and its line with the counts. A plan from after the apply does not count.
+
+    Raises:
+        PlatformCheckError: There is no earlier plan, or the newest of them is not usable, as in `plan_answer`.
+    """
+    return plan_answer([comment for comment in comments if comment.created_at < applied.comment.created_at])
 
 
 def apply_command(comments: Sequence[Comment], answer: Answer) -> Comment:
@@ -405,13 +545,8 @@ def apply_command(comments: Sequence[Comment], answer: Answer) -> Comment:
     raise PlatformCheckError(msg)
 
 
-def scene_after_cut(scene: PlatformScene, seconds: float) -> PlatformScene:
-    """Return the scene with a first subtitle that names the length of the cut before it."""
-    return scene.model_copy(update={"texts": (cut_text(seconds), *scene.texts)})
-
-
 def cut_seconds(start: datetime, end: datetime) -> float:
-    """Return the length of the part between two steps.
+    """Return the time between two steps, and check their order.
 
     Args:
         start: Moment of the previous step.

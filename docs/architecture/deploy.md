@@ -73,6 +73,8 @@ Zij verhoogt ook het maximum aantal verbindingen van Postgres, en bevat OpenMeta
 De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
 `just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
+Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
+De modus is `quick`, `deep` of `resume <run>`, waarbij `resume` een afgekapte scan voortzet in plaats van opnieuw te beginnen.
 
 De demo-host heeft één stack, die alle worktrees delen.
 Een aparte eigenaar-clone draait de stack, en een lease in een bestand bepaalt welke worktree haar mag wijzigen.
@@ -92,8 +94,7 @@ Op Linux met rootless Podman kiezen de kind-recepten zelf een aanpassing voor `d
 Het cluster luistert dan op poort 80 en 443 van `127.0.0.2`, zodat een Compose-stack op `127.0.0.1` kan blijven draaien.
 Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat van poort 443 zonder poort in de URL.
 Bij Compose is bekend dat [een hogere poort de login breekt](#bekende-valkuilen).
-Op de demo-host stond het aantal sleutelringen van de gebruiker op 82 vóór de proef, met een piek van 144 tijdens `just local-deploy`, bij een limiet van 200.
-[Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening.
+[Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening en de meting van het aantal sleutelringen.
 De integratielaag heeft eigen charts, en [Integratie](integration.md) beschrijft wat die doen.
 
 In pad C draait de integratielaag op een eigen cluster per omgeving, uit [ADR-0022](../adr/0022-integratiecluster-per-omgeving.md).
@@ -108,8 +109,7 @@ OpenTofu maakt de infrastructuur, met een eigen map per cloud onder `deploy/open
 | OVHcloud, pad B | Demo-omgeving op één beheerd cluster, uit [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md). |
 | OVHcloud, pad C | Productieopzet met een project per omgeving, uit [ADR-0021](../adr/0021-ovhcloud-production-deployment.md). |
 | Scaleway | Stack voor testruns; [ADR-0019](../adr/0019-scaleway-reference-deployment.md) koos Scaleway eerder als referentie en is vervangen door ADR-0020. |
-| Azure | Stack voor testruns, zonder eigen ADR. |
-| Google Cloud | OpenTofu-code voor één virtuele machine met Docker Compose, zonder recept in de `Justfile`. Het startscript verwacht de Compose-bestanden nog in de map docker in de root, en past dus niet op de huidige indeling. |
+| Azure | Stack voor testruns, zonder eigen ADR. Het lakehouse draaide live op 24 december 2026, en met de integratielaag erbij op 27 december 2026, zie het [draaiboek](../demo/testrun-azure.md#uitkomst-van-de-testrun-van-27-december-2026). |
 
 In pad C past Atlantis de omgeving toe vanuit een pull request, en een operator past de hub lokaal toe.
 [Lakehouse op OVHcloud](../reference/ovhcloud-lakehouse.md) geeft de redenen achter het netwerk, de secrets, Atlantis en de ingang, met de metingen op dev.
@@ -127,20 +127,23 @@ Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
 
 Pad B en zijn testruns liepen in Gravelines (`GRA11`), met één zone.
-De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors).
-De uitval van een zone of datacenter is niet getest.
+De clusters van pad C staan in Roubaix (`RBX-A`), een regio met [één zone](https://docs.ovhcloud.com/en/guides/public-cloud/containers-orchestration/managed-kubernetes/datacenters-nodes-storage-flavors), en de uitval van een zone of datacenter is niet getest.
+Parijs (`EU-WEST-PAR`) heeft drie zones, en in [een proef daar](../reference/eu-cloud-checks.md#zones-van-de-nodes) stonden de twee nodes van managed PostgreSQL met het plan Production in twee verschillende zones.
+OpenTofu kan die spreiding met provider `ovh/ovh` 2.27.0 niet afdwingen.
 
-Op pad C komt het domein uit `padc_zone` in de `Justfile`.
-Een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
-Een delegatie vanuit een domein bij een andere partij is niet getest ([#171](https://github.com/ceferonl/polder/issues/171)).
+Op pad C komt het domein uit `padc_zone` in de `Justfile`, en een zone en een DNS-sleutel per omgeving zijn getest in [#123](https://github.com/ceferonl/polder/issues/123).
+De zone in `padc_zone` staat bij OVHcloud, en bij Antagonist, de partij van het domein erboven, wijzen twee NS-records haar toe aan `dns17.ovh.net` en `ns17.ovh.net`.
+Die delegatie werkt sinds 25 december 2026 ([#171](https://github.com/ceferonl/polder/issues/171)): `dig NS` op de zone geeft beide nameservers.
+Bij Antagonist moet de waarde van zo'n record op een punt eindigen.
+Dev gebruikt de nieuwe hostnamen pas na het runbook [Pad C: change the domain](../06-deployment.md#pad-c-change-the-domain) ([#358](https://github.com/ceferonl/polder/issues/358)).
+Het vorige testdomein wordt niet verlengd ([#425](https://github.com/ceferonl/polder/issues/425)).
 
 ### Images, code en beschikbaarheid
 
-Images komen uit publieke registries, met onze eigen images op `ghcr.io`.
+Images komen uit publieke registries, met onze eigen images op `ghcr.io`, en in pad C horen daar de images van Dagster, marimo en de voorbeeldcode bij ([#672](https://github.com/ceferonl/polder/issues/672)).
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
-De code staat op GitHub.
-Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
+De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
 
 ### Flux
 
@@ -165,16 +168,19 @@ Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien
 Dev draait de monitoring sinds 25 december 2026, met een agent en node-exporter per cluster ([#378](https://github.com/ceferonl/polder/issues/378)).
 Op de managed Postgres kan `avnadmin` de rol `pg_monitor` niet doorgeven, dus de exporter leest met [een rol zonder `pg_monitor`](../06-deployment.md#postgres-metrics-on-ovhcloud).
 Het [endpoint voor Prometheus van de databasedienst van OVHcloud](https://docs.ovhcloud.com/en/guides/public-cloud/databases/service-metrics-with-prometheus.md) op poort 9273 is alleen uit de gids bekend en niet getest.
+
+OVHcloud biedt geen flow logs, en de netwerkstromen van [Hubble](../reference/eu-cloud-checks.md#netwerkverkeer) in Cilium blijven zonder eigen export alleen in een buffer staan.
+Het [access log van de objectopslag](../reference/eu-cloud-checks.md#access-log-van-de-objectopslag) werkte in een proef in `RBX`, noemt de dienst en geen persoon, en staat in onze code nog niet aan.
+Het voorstel voor [de bewaartermijnen](../reference/eu-cloud-checks.md#bewaartermijn-van-logs) is 12 maanden voor auditlogs, 30 dagen voor applicatielogs en netwerkstromen, en 3 jaar voor een kopie bij een incident.
+
 Er draait geen Alertmanager, en runs en checks staan in Dagster.
 Op 25 december 2026 had het geheugen van de twee nodes van dev een mediaan van 72% en 80%, met een korte piek van 86% als Dagster-runs overlappen ([#577](https://github.com/ceferonl/polder/issues/577)).
 
 ### Back-up en herstel
 
 `src/srdp/backup` kopieert elke nacht een Postgres-dump en de DuckLake-bestanden naar een andere bucket.
-De taak bestaat alleen in de chart en staat standaard uit.
-Zij vraagt DuckLake op S3 en de meegeleverde Postgres.
-De chart weigert deze kopie buiten het cluster bij Iceberg.
-Zonder die kopie gaat de dump van de chart bij verlies van het cluster mee verloren.
+De taak bestaat alleen in de chart, staat standaard uit, en vraagt DuckLake op S3 en de meegeleverde Postgres.
+De chart weigert deze kopie buiten het cluster bij Iceberg, en zonder die kopie gaat de dump van de chart bij verlies van het cluster mee verloren.
 Het herstel is handwerk en staat in [Restore in an empty environment](../06-deployment.md#restore-in-an-empty-environment).
 De [hersteltest](../reference/hersteltest.md) geeft de gemeten tijden en het dataverlies.
 
@@ -189,8 +195,7 @@ De [hersteltest](../reference/hersteltest.md) geeft de gemeten tijden en het dat
 
 De stap draait bij elke uitrol en is herhaalbaar.
 Met `manage_databases` uit maakt hij geen databases, rollen of rechten aan, en controleert hij of de databases bestaan.
-De catalogustabellen van DuckLake maakt hij dan nog wel, als het wachtwoord van de eigenaar is ingesteld.
-Ook de Garage-stap draait dan nog, als die aanstaat.
+De catalogustabellen van DuckLake maakt hij dan nog wel, als het wachtwoord van de eigenaar is ingesteld, en ook de Garage-stap draait dan nog, als die aanstaat.
 
 ### Een omgeving in pad C
 
@@ -269,35 +274,27 @@ Een map zonder manifest is geen bruikbare back-up.
   Het voorstel wijst ook Compose voor alleen ontwikkeling af, omdat productie op één host dan vervalt.
 - [ADR-0021](../adr/0021-ovhcloud-production-deployment.md) wees een zelfbeheerd cluster af, omdat het beheer van etcd en de upgrades dan bij het team komt.
   Eén project met drie VLAN's viel af, omdat een sleutel van dev dan productie kan wijzigen.
-- Een eigen cluster voor pad B viel af, net als een privénetwerk voor een demo.
-  [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md) geeft de redenen.
-- Eén OpenTofu-stack voor pad B en zijn state-bucket kan niet, omdat een state-bucket niet in zijn eigen state kan staan.
-  De bucket komt daarom uit `bootstrap`.
-- Een reservering van de demostack in de controller viel af.
-  Interactieve sessies vallen daar buiten, en de stack is dan bezet van het plan tot het einde.
-- Een Compose-project per worktree viel af.
-  De container- en volumenamen en poort 80 en 443 liggen vast, en elke stack vraagt dan een eigen Zitadel met eigen redirect-URI's.
-- Een gedeelde checkout voor plan en apply in Atlantis viel af.
-  Code uit een plan kan daar een git-hook neerzetten die daarna als `atlantis` draait, en `.git` kan een token bevatten.
-- Een VM per account geeft de sterkste grens, maar viel af.
-  Zij kost twee extra VM's per server en vraagt een tweede pad voor de planbestanden.
+- Een eigen cluster voor pad B viel af, net als een privénetwerk voor een demo, om de redenen in [ADR-0020](../adr/0020-ovhcloud-reference-deployment.md).
+- Eén OpenTofu-stack voor pad B en zijn state-bucket kan niet, omdat een state-bucket niet in zijn eigen state kan staan, dus de bucket komt uit `bootstrap`.
+- Een reservering van de demostack in de controller viel af, omdat interactieve sessies daar buiten vallen en de stack dan bezet is van het plan tot het einde.
+- Een Compose-project per worktree viel af, omdat de container- en volumenamen en poort 80 en 443 vastliggen, en elke stack dan een eigen Zitadel met eigen redirect-URI's vraagt.
+- Een gedeelde checkout voor plan en apply in Atlantis viel af, want code uit een plan kan daar een git-hook neerzetten die daarna als `atlantis` draait, en `.git` kan een token bevatten.
+- Een VM per account geeft de sterkste grens, maar viel af, omdat zij twee extra VM's per server kost en een tweede pad voor de planbestanden vraagt.
 - Een aparte workflow voor het afbreken viel af, omdat een pull request dan [twee signalen voor één bedoeling](../reference/ovhcloud-lakehouse.md#afbreken-met-een-markeerbestand) bevat.
 - Een mesh-router die zelf naar de operatorroute doorstuurt, viel af, omdat [elke nieuwe node](../reference/ovhcloud-lakehouse.md#tijdelijke-operatorroute-van-dev) dan een nieuwe router vraagt.
 
 ## Bekende valkuilen
 
+- Bij een upgrade van Zitadel op Kubernetes kan niemand inloggen tot de Job `srdp-zitadel-setup` klaar is, en teruggaan vraagt een back-up van Postgres van vóór de upgrade.
 - `docker compose down -v` [verwijdert alle data](../07-troubleshooting.md#zitadel-project-and-apps-missing-after-a-restart-docker-compose).
 - Een fout wachtwoord van een databaserol herstel je met [een nieuwe uitrol](../07-troubleshooting.md#dagster-or-zitadel-fails-with-password-authentication-failed), en nooit door het volume te verwijderen.
 - Compose en kind gebruiken allebei [poort 80 en 443](../07-troubleshooting.md#kind-create-cluster-fails-with-port-is-already-allocated).
 - Een load balancer of een bucket met objecten [houdt `tofu destroy` tegen](../07-troubleshooting.md#load-balancer-or-bucket-blocks-tofu-destroy).
 - De status Ready van de HelmRelease zegt niet dat de pods draaien, want Flux wacht daar niet op.
 - De back-up [bevat geen Secrets](../06-deployment.md#what-the-backup-does-not-hold), en de Compose-stack heeft geen back-up.
-- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL.
-  Een hogere poort breekt de login.
+- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login.
   De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
-- De volumes van de demo-host zijn gedeeld.
-  Een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
-- Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker.
-  Volg voor elke hernoeming het [runbook](../06-deployment.md#pad-c-rename-a-cloud-resource).
+- De volumes van de demo-host zijn gedeeld, dus een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
+- Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker, dus volg voor elke hernoeming het [runbook](../06-deployment.md#pad-c-rename-a-cloud-resource).
 - Na een nodewissel in pad C krijgt een nieuwe node pas verkeer na [een nieuwe apply](../06-deployment.md#pad-c-public-load-balancer).
 - `gitleaks dir` geeft exit 0 op een pad dat niet bestaat, dus `scripts/check_docs_patterns.py` controleert elk pad zelf.

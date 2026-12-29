@@ -49,13 +49,13 @@ def test_schedule_looks_at_own_location(location: str, *, skips: bool) -> None:
     job = make_chain_job([])
     defs = dg.Definitions(assets=[orders], jobs=[job], schedules=[make_chain_schedule(job, "hr")])
     origin = InProcessCodeLocationOrigin(LoadableTargetOrigin(module_name="etl.definitions"), location_name=location)
-    with dg.instance_for_test() as instance:
+    with dg.instance_for_test() as instance, dg.build_schedule_context(instance=instance) as context:
         instance.create_run_for_job(
             job_def=defs.resolve_job_def(CHAIN_JOB_NAME),
             status=dg.DagsterRunStatus.STARTED,
             remote_job_origin=RemoteJobOrigin(RemoteRepositoryOrigin(origin, "__repository__"), CHAIN_JOB_NAME),
         )
-        result = defs.resolve_schedule_def(CHAIN_SCHEDULE_NAME)(dg.build_schedule_context(instance=instance))
+        result = defs.resolve_schedule_def(CHAIN_SCHEDULE_NAME)(context)
 
     assert isinstance(result, dg.SkipReason) is skips
 

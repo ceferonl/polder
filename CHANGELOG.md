@@ -23,6 +23,11 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Changed
 
+- marimo starts with `--allow-origins` and its public address on both targets, because marimo 0.26.1 refuses a WebSocket from another origin.
+- Apps behind the login receive no cookies, so an app cannot use cookies of its own. OpenMetadata keeps them, because it stores its session in a cookie.
+- Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
+- The Zitadel subchart is 9.34.1, because older versions check the new login page at an address that no longer exists.
+- `just audit` checks `uv.lock` for known vulnerabilities, and the development dependency `uv-secure` is gone.
 - The chart uses the Traefik chart 43.4.0.
   Rename these keys in `values-prod.yaml` before you upgrade.
 
@@ -118,6 +123,14 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Security
 
+- Zitadel and its login page go from 4.11.1 to 4.23.2, which fixes published critical and high vulnerabilities.
+  Make a backup of Postgres first, because Zitadel changes its database during the upgrade and going back needs that backup.
+  Users must sign in again after the upgrade.
+  On Kubernetes, nobody can sign in until the Job `srdp-zitadel-setup` completes.
+- An existing installation keeps its registration settings.
+  Switch them off as [Who can sign in](docs/security.md#who-can-sign-in) describes.
+- oauth2-proxy goes from 7.13.0 to 7.15.6.
+- New Python and nginx base images fix the known high vulnerabilities in OpenSSL and glibc.
 - Every Traefik of the Compose stack, the Helm chart, pad C and pad D runs v3.8.3 (CVE-2025-66490).
   The Traefik of the Compose stack and the Helm chart, the public and private Traefik of pad C and the edge of pad D refuse encoded characters in the path.
   The update alone refuses nothing, so SRDP sets `encodedCharacters`.
@@ -223,6 +236,12 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Fixed
 
+- A dbt model can be built more than once. Before, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
+- The marimo example shows the age breakdown and the CBS income data again.
+- A partitioned asset that uses the lake IO manager now fails with a clear error. Before, every write replaced the whole table, so only the last partition was kept.
+  Check the tables of partitioned assets that ran on an earlier release.
+- An asset cannot replace the table of another asset any more, such as `raw/eu/orders` and `raw/eu_orders`.
+- A run that lost its worker no longer blocks the queue. Dagster stops every run after 6 hours, and a job that needs more time sets the tag `dagster/max_runtime`, in seconds.
 - A writer connects to DuckLake again when `DUCKLAKE_TARGET_FILE_SIZE` is set (#433).
   The value is a whole number of bytes. The settings refuse any other value and name it in the error.
 - `/ingest/income` works on Kubernetes, because the API and the chart use the same code location name (#103).

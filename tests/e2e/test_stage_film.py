@@ -117,6 +117,26 @@ def test_order_is_fixed(tmp_path: Path) -> None:
     assert [segment.path.stem for segment in segments] == ["a1", "a2", "b", "c"]
 
 
+def test_optional_stage_can_be_absent(tmp_path: Path) -> None:
+    """The order skips an optional stage that is not filmed, and still names the other missing stages."""
+    manifest = _manifest(tmp_path).model_copy(update={"optional": ("apply",)})
+    manifest = add_stage(manifest, "plan", [_segment("plan")])
+
+    with pytest.raises(StageError, match=r"misses the stages: check$"):
+        ordered_segments(manifest)
+
+    segments = ordered_segments(add_stage(manifest, "check", [_segment("check")]))
+    assert [segment.path.stem for segment in segments] == ["plan", "check"]
+
+
+def test_filmed_optional_stage_keeps_its_place(tmp_path: Path) -> None:
+    manifest = _manifest(tmp_path).model_copy(update={"optional": ("apply",)})
+    for stage in ("plan", "check", "apply"):
+        manifest = add_stage(manifest, stage, [_segment(stage)])
+
+    assert [segment.path.stem for segment in ordered_segments(manifest)] == ["plan", "apply", "check"]
+
+
 def test_saved_manifest_is_found(tmp_path: Path) -> None:
     """A saved manifest comes back with its stages and segments."""
     manifest = add_stage(_manifest(tmp_path / "20261225-100000"), "plan", [_segment("plan")])

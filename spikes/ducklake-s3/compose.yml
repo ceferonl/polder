@@ -45,7 +45,7 @@ services:
       - run
       - --no-project
       - --python=3.13
-      - --with=duckdb==2.0.0
+      - --with=duckdb==2.0.1
       - --with=boto3==1.43.117
       - --with=psycopg2-binary==2.9.13
       - --with=pyarrow==24.0.0

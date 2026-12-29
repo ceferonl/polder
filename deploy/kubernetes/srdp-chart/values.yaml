@@ -125,11 +125,11 @@ zitadel-db:
       adminPasswordKey: password
       replicationPasswordKey: replication-password
   # Bitnami publishes only `latest`, so these are pinned by digest. This one is
-  # PostgreSQL 18.6.0, the Compose major. Renovate does not track them, so bump
+  # PostgreSQL 18.7.0, the Compose major. Renovate does not track them, so bump
   # by hand with the subchart and check the major.
   image:
     repository: bitnami/postgresql
-    digest: sha256:ea7edc281ba9f65e6af5cabbd1ade6e1a32ff473aa79395c2ffd8d6aff8b2036
+    digest: sha256:ba3a722cc92ac9117df59b3253734667e805fab90b01f4df50368f7964d44567
   metrics:
     image:
       repository: bitnami/postgres-exporter
@@ -266,7 +266,7 @@ zitadel:
     # Shared by the Deployment and both jobs. Like srdp.waitForDbLogin, but verifies the server.
     initContainers:
       - name: wait-for-zitadel-db
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         resources: *wait-resources
         command:
           - sh
@@ -317,7 +317,7 @@ zitadel:
           name: srdp-zitadel
           key: admin-password
   image:
-    tag: "v4.11.1@sha256:a9f1ed98e0ab7f98cadecab90a47226b735ffad3ed0f318abd7817839518fb1a"
+    tag: "v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323"
 
   ingress:
     enabled: false
@@ -334,7 +334,7 @@ zitadel:
     ingress:
       enabled: false
     image:
-      tag: "v4.11.1@sha256:8f9bae123fc63179c4afe4fb49d720aaaeb05f13ef4f9eb5e3b6d5da590c7b28"
+      tag: "v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf"
     podSecurityContext:
       runAsNonRoot: true
       runAsUser: 1000
@@ -454,7 +454,7 @@ oauth2-proxy:
         - "auth.srdp.localhost"
 
   image:
-    tag: "v7.13.0@sha256:56e3daedf765c7a1eea6e366fbe684be7d3084830ade14b6174570d3c7960954"
+    tag: "v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
 
 # Dagster orchestration
 dagster:
@@ -519,7 +519,7 @@ dagster:
     extraPrependedInitContainers: &wait-for-dagster-db
       # Copy of srdp.waitForDbLogin (_helpers.tpl), the subchart doesn't tpl this.
       - name: wait-for-dagster-db
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
         resources: *wait-resources
         command:
           - sh
@@ -557,7 +557,7 @@ dagster:
     # The subchart's check-db-ready image, the same as the wait containers.
     image:
       repository: library/postgres
-      tag: "18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873"
+      tag: "18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
     postgresqlHost: db-postgresql
     postgresqlUsername: dagster
     postgresqlDatabase: dagster
@@ -601,6 +601,9 @@ dagster:
             - key: workload_kind
               value: backfill
               limit: 1
+    runMonitoring:
+      enabled: true
+      maxRuntimeSeconds: 21600
   runLauncher:
     type: K8sRunLauncher
     config:
@@ -648,7 +651,7 @@ dagster:
             memory: 1536Mi
         initContainers:
           - name: wait-for-ducklake-db
-            image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+            image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
             resources: *wait-resources
             command:
               - sh
@@ -1053,8 +1056,8 @@ monitoring:
         memory: 384Mi
     image:
       repository: dhi.io/grafana
-      tag: "13.4.0"
-      digest: sha256:ff2ab6c569f08e33901de8ecb0976b27889db7705d8f86279f0d940a649ed83c
+      tag: "13.4.1"
+      digest: sha256:7c80e1318ff28c08e59ccfba2330cf0881c1e9f3930b02bc4b93832d0606b8d5
       pullPolicy: IfNotPresent
   # Postgres metrics of an external Postgres, as the monitoring role from the Secret
   # srdp-postgres-monitoring. The bundled Postgres uses zitadel-db.metrics instead.

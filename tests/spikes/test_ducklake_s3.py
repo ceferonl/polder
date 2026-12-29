@@ -143,7 +143,7 @@ def test_orphans_and_dangling() -> None:
 
 def test_empty_refusal_own_bucket() -> None:
     """A bucket with the own prefix may be emptied."""
-    assert cases.empty_refusal("srdp-hhs-ducklake-s3-spike-1a2b3c4d") is None
+    assert cases.empty_refusal("platform-ducklake-s3-spike-1a2b3c4d") is None
 
 
 def test_empty_refusal_foreign_bucket() -> None:
@@ -188,7 +188,7 @@ def test_uv_args_runs_clients_py() -> None:
     args = cases.uv_args(row)
     assert args[:4] == ["uv", "run", "--isolated", "--no-project"]
     assert args[-3:] == ["python", "clients.py", row.client]
-    assert "--with=duckdb==2.0.0" in args
+    assert "--with=duckdb==2.0.1" in args
 
 
 def test_clip_hides_key_in_output() -> None:

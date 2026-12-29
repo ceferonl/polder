@@ -7,6 +7,7 @@
   - `docs/reference/oeapi-v6/`: OEAPI-schema's, tag `v6.0-rc.3`, vastgepind
   - `docs/reference/oeapi-mapping.md`: HR-model naar OEAPI `Person`, `Organisation` en `x-ceda-hr`
   - `docs/reference/datacatalogus.md`: OpenMetadata als opt-in catalogus, met keuzes, beveiliging, de vergelijking met DataHub en wat ontbreekt
+  - `docs/reference/eu-cloud-checks.md`: oordeel en advies per check uit de EU-cloudanalyse van Dataminded, met metingen op OVHcloud aan S3-toegang, S3-proxy's, logs, Hubble en Parijs
   - `docs/reference/hr-model.md`: lagen, entiteiten en HR2Day uit het HR-gold-model
   - `docs/reference/hr-keten-testresultaten.md`: wat op 22 december 2026 op de Compose-stack is getest aan orchestration, lineage en actualiteit van de HR-keten
   - `docs/reference/hersteltest.md`: tijden, dataverlies en geheimen van het herstel van het hele platform
