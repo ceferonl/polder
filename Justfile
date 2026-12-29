@@ -864,7 +864,7 @@ strix_deep_budget := "25"
 # Subdomains of the targets. The empty entry is the root domain.
 strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
 
-# Run one Strix pentest against the Compose stack on the demo-host. Mode is quick, deep or resume <run>. See deploy/pentest/strix-instructions.md.
+# Run one Strix pentest against the Compose stack on the demo-host, with a retest of the draft security advisories. Mode is quick, deep or resume <run>. See deploy/pentest/strix-instructions.md.
 demo-host-pentest mode='quick' run='':
 	#!/usr/bin/env bash
 	set -euo pipefail
@@ -891,11 +891,21 @@ demo-host-pentest mode='quick' run='':
 	SRDP_PROJECT_ID="$(docker inspect --format '{{{{range .Config.Env}}{{{{println .}}{{{{end}}' srdp-api | sed -n 's/^OEAPI_PROJECT_ID=//p' | head -n1)"
 	if [ -z "$SRDP_PROJECT_ID" ]; then echo "cannot read OEAPI_PROJECT_ID from the srdp-api container; is the stack up?" >&2; exit 1; fi
 	export SRDP_PROJECT_ID
+	known=""
+	if [ {{quote(mode)}} != resume ]; then
+		if ! known="$(gh api --paginate 'repos/{owner}/{repo}/security-advisories?state=draft&per_page=100' --jq '.[] | "### \(.ghsa_id): \(.summary)\n\n\(.description)\n"')"; then
+			echo "cannot read the draft security advisories, so the retest would miss them; check gh auth status" >&2
+			exit 1
+		fi
+		echo "known findings: $(grep -c '^### GHSA-' <<< "$known" || true) advisories"
+		if [ -z "$known" ]; then echo "warning: no draft security advisories found; check that your gh account can read them" >&2; fi
+	fi
 	home={{quote(strix_home)}}
 	mkdir -p "$home"
 	chmod 700 "$home"
 	instructions="$home/instructions-{{mode}}.md"
 	(umask 077; envsubst '$SRDP_DOMAIN $SRDP_PROJECT_ID $CLIENT_ID_WITH_ROLE $CLIENT_SECRET_WITH_ROLE $CLIENT_ID_NO_ROLE $CLIENT_SECRET_NO_ROLE $VIEWER_LOGIN_NAME $VIEWER_PASSWORD' < deploy/pentest/strix-instructions.md > "$instructions")
+	printf '\n%s\n' "${known:-None.}" >> "$instructions"
 	targets=()
 	for h in {{strix_hosts}}; do targets+=(--target "https://${h:+$h.}{{domain}}"); done
 	docker build --quiet --load --tag {{quote(strix_image)}} deploy/pentest
