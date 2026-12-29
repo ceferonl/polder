@@ -27,8 +27,11 @@ from srdp.io.lake import (
     LakeFormat,
     LakeLocations,
     LakeLockedError,
+    TableOwnerError,
     TableVersion,
     dlt_s3_access,
+    quoted_ref,
+    transaction,
 )
 from srdp.io.storage import (
     S3StorageBackend,
@@ -42,6 +45,11 @@ from srdp.io.storage import (
 logger = logging.getLogger("srdp.io.ducklake")
 
 _CATALOG_SECRET = "ducklake_catalog"  # noqa: S105  # the name of a DuckDB secret
+_OWNER_PREFIX = "dagster asset: "
+_COMMENT_SQL = (
+    "SELECT comment FROM duckdb_tables() "
+    "WHERE database_name = ? AND lower(schema_name) = lower(?) AND lower(table_name) = lower(?)"
+)
 _SCHEMA_RACE_ERROR = "another transaction has created a schema with this name already"
 PG_POOL_MAX_CONNECTIONS = 64
 _DLT_STATE_COLUMNS = {"_dlt_pipeline_state": "pipeline_name", "_dlt_version": "schema_name"}
@@ -425,21 +433,39 @@ class DuckLakeCatalog(LakeCatalog):
             duckdb.TransactionException: The commit failed on another conflict.
         """
         try:
-            conn.execute(f"CREATE SCHEMA IF NOT EXISTS {LAKE_ALIAS}.{schema}")
+            conn.execute(f"CREATE SCHEMA IF NOT EXISTS {LAKE_ALIAS}.{sql_identifier(schema)}")
         except duckdb.TransactionException as err:
             if _SCHEMA_RACE_ERROR not in str(err):
                 raise
             logger.info("Another step created schema %s first.", schema)
 
-    def replace_table(self, conn: duckdb.DuckDBPyConnection, ref: str, source: str) -> None:
-        """Create or replace the table ``ref`` with the rows of ``source``.
+    def replace_table(self, conn: duckdb.DuckDBPyConnection, ref: str, source: str, owner: str) -> None:
+        """Create or replace the table ``ref`` with the rows of ``source``, with ``owner`` in its comment.
 
         Args:
             conn: A connection with the catalog attached.
             ref: Fully-qualified table reference.
             source: Name of a registered view that holds the rows.
+            owner: Key of the asset that writes the table.
+
+        Raises:
+            TableOwnerError: If another asset wrote the table.
         """
-        conn.execute(f"CREATE OR REPLACE TABLE {ref} AS SELECT * FROM {source}")  # noqa: S608
+        quoted = quoted_ref(ref)
+        with transaction(conn):
+            self._require_owner(conn, ref, owner)
+            conn.execute(f"CREATE OR REPLACE TABLE {quoted} AS SELECT * FROM {source}")  # noqa: S608
+            conn.execute(f"COMMENT ON TABLE {quoted} IS {sql_string(_OWNER_PREFIX + owner)}")
+
+    @staticmethod
+    def _require_owner(conn: duckdb.DuckDBPyConnection, ref: str, owner: str) -> None:
+        """Raise ``TableOwnerError`` when the comment of the table names another asset."""
+        _, schema, table = ref.split(".", 2)
+        row = conn.execute(_COMMENT_SQL, [LAKE_ALIAS, schema, table]).fetchone()
+        comment = (row[0] if row else None) or ""
+        current = comment.removeprefix(_OWNER_PREFIX)
+        if comment.startswith(_OWNER_PREFIX) and current != owner:
+            raise TableOwnerError(ref, current, owner)
 
     def drop_schemas(self, conn: duckdb.DuckDBPyConnection, schemas: Sequence[str]) -> None:
         """Drop ``schemas`` with their tables, if they exist.

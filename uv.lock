@@ -3074,7 +3074,7 @@ requires-dist = [
     { name = "dagster-postgres", marker = "extra == 'dagster-postgres'", specifier = ">=0.28.17" },
     { name = "dagster-postgres", marker = "extra == 'infra'", specifier = ">=0.28.17" },
     { name = "dagster-webserver", marker = "extra == 'infra'", specifier = ">=1.12.17" },
-    { name = "dbt-duckdb", marker = "extra == 'dbt'", specifier = ">=1.11.0" },
+    { name = "dbt-duckdb", marker = "extra == 'dbt'", specifier = ">=1.12.0" },
     { name = "dlt", extras = ["ducklake", "pyiceberg", "s3"], marker = "extra == 'dlt'" },
     { name = "duckdb", marker = "extra == 'ducklake'", specifier = ">=2.0.0" },
     { name = "faker", marker = "extra == 'platform'", specifier = ">=40.83.0" },

@@ -13,6 +13,7 @@ http:
         - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
   services:
     grafana:
       loadBalancer:

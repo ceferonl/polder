@@ -11,6 +11,7 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from srdp.io.iceberg import IcebergCatalog, LakeRegisterError
+from srdp.io.lake import TableOwnerError
 
 if TYPE_CHECKING:
     from tests.lakekeeper import IcebergLake
@@ -32,7 +33,7 @@ def _write(lake: "IcebergLake", conn: duckdb.DuckDBPyConnection, frame: pl.DataF
     """Write a frame the way the IO manager does."""
     lake.writer.ensure_schema(conn, ref.split(".")[1])
     conn.register("_data", frame)
-    lake.writer.replace_table(conn, ref, "_data")
+    lake.writer.replace_table(conn, ref, "_data", "silver/orders")
 
 
 def _rows(conn: duckdb.DuckDBPyConnection, version: int | None = None) -> list[tuple]:
@@ -275,7 +276,7 @@ def test_failed_overwrite_keeps_the_table(iceberg_lake, conn, source, message):
     conn.execute(f"CREATE TEMP VIEW broken AS {source}")
 
     with pytest.raises(duckdb.Error, match=message):
-        iceberg_lake.writer.replace_table(conn, ORDERS, "broken")
+        iceberg_lake.writer.replace_table(conn, ORDERS, "broken", "silver/orders")
 
     assert _columns(conn) == {"id": "BIGINT"}
     assert _rows(conn) == [(1,)]
@@ -308,7 +309,7 @@ def test_lost_commit_race_is_raised(iceberg_lake, conn):
     conn.execute("CREATE TEMP VIEW slow AS SELECT overwrite_first() AS id")
 
     with pytest.raises(duckdb.TransactionException, match="conflicts with a concurrent commit"):
-        iceberg_lake.writer.replace_table(conn, ORDERS, "slow")
+        iceberg_lake.writer.replace_table(conn, ORDERS, "slow", "silver/orders")
 
     _write(iceberg_lake, conn, pl.DataFrame({"id": [3]}))
     assert _rows(conn) == [(3,)]
@@ -405,3 +406,28 @@ def test_drop_schemas_reports_a_refused_delete(iceberg_lake, conn):
 
     with pytest.raises(OSError, match="ACCESS_DENIED"):
         read_only.drop_schemas(conn, ["bronze"])
+
+
+# Owner
+
+
+def test_two_assets_cannot_share_a_table(iceberg_lake, conn):
+    """The table keeps the rows of the asset that wrote it first."""
+    _write(iceberg_lake, conn, pl.DataFrame({"id": [1]}))
+    conn.register("other", pl.DataFrame({"id": [2]}))
+
+    with pytest.raises(TableOwnerError, match="belongs to asset silver/orders"):
+        iceberg_lake.writer.replace_table(conn, ORDERS, "other", "silver/or/ders")
+
+    assert _rows(conn) == [(1,)]
+
+
+def test_a_table_without_an_owner_is_adopted(iceberg_lake, conn):
+    """A table from before the owner was recorded gets the first asset that writes it."""
+    iceberg_lake.writer.ensure_schema(conn, "silver")
+    conn.execute(f"CREATE TABLE {ORDERS} AS SELECT 1 AS id")
+
+    _write(iceberg_lake, conn, pl.DataFrame({"id": [2]}))
+
+    with pytest.raises(TableOwnerError):
+        iceberg_lake.writer.replace_table(conn, ORDERS, "_data", "other")

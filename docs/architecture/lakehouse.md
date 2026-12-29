@@ -257,9 +257,10 @@ Deze aanpakken vielen af in #382.
 - Twee schrijvers op dezelfde tabel kunnen botsen, en DuckLake weigert dan een van de commits, zoals [Twee schrijvers](../reference/lake-op-objectopslag.md#twee-schrijvers) laat zien.
   Het platform dwingt één schrijver per tabel niet af, want `config/dagster/dagster.yaml` staat drie runs tegelijk toe en heeft geen pool.
   `chain_schedule` wacht alleen op een lopende run van `chain_job`, dus een handmatige materialisatie van losse assets kan er nog tegelijk mee schrijven.
-  Een pool per tabel is het advies voor later, en die moet ook de plekken van afgebroken runs vrijgeven.
+  Een pool per tabel is het advies voor later, en Dagster stopt een run nu na zes uur, zodat een verloren run zijn plek vrijgeeft.
 - Een snapshot draagt geen run-id, dus de catalogus vertelt niet welke run in Dagster een versie schreef.
 - `LakeIOManager` vervangt altijd de hele tabel, terwijl [ADR-0004](../adr/0004-data-organization-and-ingestion.md) ook `append` en `merge` noemt.
+  Hij weigert daarom een asset met partities, en ook een asset die de tabel van een andere asset zou vervangen.
 
 ### Onderhoud en versies
 
@@ -286,7 +287,7 @@ Deze aanpakken vielen af in #382.
 - OpenMetadata werkt de kolommen van een bestaande tabel niet bij uit een event.
   Draai daarom na een wijziging in kolommen de setup opnieuw, met `just openmetadata-setup` in Compose of `just padc-openmetadata-setup <env>` op pad C.
 - dbt werkt alleen op DuckLake, en de dbt-plugin stopt op Iceberg met een foutmelding.
-  De plugin meldt de gekoppelde catalogus bij `dbt-duckdb` als DuckLake, want anders vervangt dbt een model met `DROP ... CASCADE`, en dat weigert DuckLake.
+  Vanaf `dbt-duckdb` 1.12.0 herkent dbt zelf dat de catalogus van DuckLake is, dus die versie is de ondergrens.
 - De parameter `writer` van `LakeCatalog.connect` beperkt geen toegang, want de inloggegevens bepalen wat een verbinding mag.
 - De IO-managers van de bronsassets en van `gold_ods` kunnen niets laden.
   Een asset die brons leest, zet daarom zelf `input_manager_key`, zoals `src/srdp/cdc.py` doet.

@@ -1206,7 +1206,7 @@ def test_postgres_exporter_needs_external_db() -> None:
 def test_monitoring_grafana_behind_login(local_monitoring: list[Manifest]) -> None:
     ingress = find(local_monitoring, "Ingress", "monitoring-grafana-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd,{NO_COOKIES}"
     [rule] = ingress["spec"]["rules"]
     assert rule["host"] == "srdp.localhost"
     [path] = rule["http"]["paths"]
@@ -1937,14 +1937,14 @@ def test_only_the_api_gets_the_token(local: list[Manifest]) -> None:
     compose = {
         name
         for name, r in routes["routers"].items()
-        if with_token & set(r.get("middlewares", [])) and r["middlewares"][-1] != "strip-access-token"
+        if with_token & set(r.get("middlewares", [])) and "strip-access-token" not in r["middlewares"]
     }
     chart = {
         m["metadata"]["name"]
         for m in local
         if m["kind"] == "Ingress"
         and "oauth-auth-token@" in (chain := m["metadata"].get("annotations", {}).get(MIDDLEWARES, ""))
-        and not chain.endswith("srdp-strip-access-token@kubernetescrd")
+        and "srdp-strip-access-token@kubernetescrd" not in chain
     }
     assert compose == {"api"}
     assert chart == {"api-ingress"}
@@ -2385,6 +2385,7 @@ MIDDLEWARES = "traefik.ingress.kubernetes.io/router.middlewares"
 
 
 ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
+NO_COOKIES = "srdp-no-cookies@kubernetescrd"
 LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
 
 
@@ -2399,7 +2400,7 @@ LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
 )
 def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chain: str) -> None:
     """Dagster and the SQL console ask for platform-admin after the login."""
-    assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain}"
+    assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain},{NO_COOKIES}"
 
 
 @pytest.mark.parametrize(
@@ -2414,7 +2415,7 @@ def test_dashboard_role_is_a_setting(role: str, chain: str) -> None:
     """streamlit.requiredRole adds the role check to the dashboard."""
     manifests = render("values.yaml", set_values=(f"streamlit.requiredRole={role}",))
     assert find(manifests, "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES] == (
-        f"{NO_SLASH},{chain}"
+        f"{NO_SLASH},{chain},{NO_COOKIES}"
     )
 
 
@@ -2491,7 +2492,7 @@ def test_other_api_paths_keep_login() -> None:
     assert ingress["spec"]["ingressClassName"] == "srdp-traefik"
     assert [p["path"] for p in ingress["spec"]["rules"][0]["http"]["paths"]] == ["/"]
     middlewares = ingress["metadata"]["annotations"][MIDDLEWARES]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd,{NO_COOKIES}"
 
 
 def test_oeapi_route_serves_tls() -> None:
@@ -4014,3 +4015,33 @@ def test_helm_recipes_apply_traefik_crds() -> None:
         calls = re.search(r"_traefik-crds", recipe)
         assert calls, recipe
         assert calls.start() < re.search(r"helm upgrade (--install )?srdp ", recipe).start(), recipe
+
+
+def test_both_targets_have_the_same_run_limit(local: list[Manifest]) -> None:
+    """A run that died with its worker frees its queue slot at this limit."""
+    instance = yaml.safe_load(find(local, "ConfigMap", "srdp-dagster-instance")["data"]["dagster.yaml"])
+    compose = yaml.safe_load((REPO_ROOT / "config" / "dagster" / "dagster.yaml").read_text())
+    for monitoring in (instance["run_monitoring"], compose["run_monitoring"]):
+        assert monitoring["enabled"] is True
+        assert monitoring["max_runtime_seconds"] == 21600
+
+
+@pytest.mark.parametrize("layers", ["local", "local-monitoring"])
+def test_no_app_receives_the_login_cookie(layers: str) -> None:
+    """The last middleware of every Ingress with a login check removes all cookies."""
+    values_files, set_values = RENDERS[layers]
+    manifests = render(*values_files, set_values=set_values)
+    chains = [m["metadata"].get("annotations", {}).get(MIDDLEWARES, "") for m in manifests if m["kind"] == "Ingress"]
+    checked = [chain for chain in chains if "oauth-auth" in chain]
+    assert checked
+    assert all(chain.endswith(f",{NO_COOKIES}") for chain in checked)
+    assert find(manifests, "Middleware", "no-cookies")["spec"] == {"headers": {"customRequestHeaders": {"Cookie": ""}}}
+
+
+def test_streamlit_uploads_need_no_cookie(local: list[Manifest]) -> None:
+    """Streamlit's own cookie check is off on both targets, because Traefik removes every cookie."""
+    name = "STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION"
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert compose["streamlit"]["environment"][name] == "false"
+    [container] = find(local, "Deployment", "streamlit")["spec"]["template"]["spec"]["containers"]
+    assert {"name": name, "value": "false"} in container["env"]

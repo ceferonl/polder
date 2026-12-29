@@ -52,6 +52,7 @@ http:
         - "zitadel-auth-token"
         - "require-platform-admin"
         - "strip-access-token"
+        - "no-cookies"
     marimo:
       service: "marimo"
       rule: 'Host(`marimo.{{ env "SRDP_DOMAIN" }}`)'
@@ -59,6 +60,7 @@ http:
         - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     streamlit:
       service: "streamlit"
       rule: 'Host(`streamlit.{{ env "SRDP_DOMAIN" }}`)'
@@ -66,6 +68,7 @@ http:
         - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     api:
       service: "api"
       rule: 'Host(`api.{{ env "SRDP_DOMAIN" }}`)'
@@ -73,6 +76,7 @@ http:
         - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth-token"
+        - "no-cookies"
     duckdb-ui:
       service: "duckdb-ui"
       rule: 'Host(`duckdb.{{ env "SRDP_DOMAIN" }}`)'
@@ -82,6 +86,7 @@ http:
         - "zitadel-auth-token"
         - "require-platform-admin"
         - "strip-access-token"
+        - "no-cookies"
     # DuckDB UI's frontend makes its own background API calls (/localToken,
     # /ddb/run, /ddb/interrupt, /ddb/tokenize, /localEvents, all confirmed by
     # reading its own bundle) that can legitimately return their own 401 from
@@ -101,6 +106,7 @@ http:
         - "zitadel-auth-token"
         - "require-platform-admin"
         - "strip-access-token"
+        - "no-cookies"
     marquez:
       service: "marquez-web"
       rule: 'Host(`marquez.{{ env "SRDP_DOMAIN" }}`)'
@@ -108,6 +114,7 @@ http:
       middlewares:
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
     hub:
       service: "hub"
       rule: 'Host(`{{ env "SRDP_DOMAIN" }}`)'
@@ -115,6 +122,7 @@ http:
         - "no-encoded-slash"
         - "zitadel-errors"
         - "zitadel-auth"
+        - "no-cookies"
   services:
     zitadel:
       loadBalancer:
@@ -195,6 +203,12 @@ http:
       headers:
         customRequestHeaders:
           X-Auth-Request-Access-Token: ""
+    # Last in every chain with a login check, so an app never sees the login cookie.
+    # openmetadata.yml leaves it out, because OpenMetadata keeps its session in a cookie.
+    no-cookies:
+      headers:
+        customRequestHeaders:
+          Cookie: ""
     # For the routes with a role check: a 403 keeps its page, which names the role.
     zitadel-login-errors:
       errors:

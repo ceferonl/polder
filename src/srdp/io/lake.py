@@ -1,8 +1,8 @@
 """Table format settings and the ``LakeCatalog`` interface that the lake variants implement."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Collection, Generator, Sequence
+from contextlib import AbstractContextManager, contextmanager, suppress
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -10,7 +10,7 @@ import duckdb
 from pydantic import BaseModel, Secret
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from srdp.io.storage import S3StorageSettings
+from srdp.io.storage import S3StorageSettings, sql_identifier
 
 LakeFormat = Literal["ducklake", "iceberg"]
 
@@ -141,6 +141,26 @@ def table_ref(asset_key_path: list[str]) -> str:
     return f"{LAKE_ALIAS}.{schema}.{table}"
 
 
+def quoted_ref(ref: str) -> str:
+    """Quote the schema and the table of a reference from ``table_ref`` for SQL."""
+    catalog, schema, table = ref.split(".", 2)
+    return f"{catalog}.{sql_identifier(schema)}.{sql_identifier(table)}"
+
+
+@contextmanager
+def transaction(conn: duckdb.DuckDBPyConnection) -> Generator[None]:
+    """Commit the statements of the block together, or none of them when one fails or the run is stopped."""
+    conn.begin()
+    try:
+        yield
+        conn.commit()
+    except BaseException:
+        # A failed commit has already ended the transaction.
+        with suppress(duckdb.TransactionException):
+            conn.rollback()
+        raise
+
+
 def lineage_namespace(fmt: LakeFormat) -> str:
     """Return the lineage namespace of ``fmt``: ``ducklake`` or ``iceberg``."""
     return fmt
@@ -149,6 +169,17 @@ def lineage_namespace(fmt: LakeFormat) -> str:
 def no_maintenance_message(fmt: LakeFormat) -> str:
     """Return the text that says that the platform does not maintain tables in ``fmt``."""
     return f"The platform has no maintenance for {fmt} tables, see 'Limits of Iceberg' in docs/04-architecture.md."
+
+
+class TableOwnerError(ValueError):
+    """Another asset already writes the table."""
+
+    def __init__(self, ref: str, current: str, owner: str) -> None:
+        """Name the table and both assets."""
+        table = ref.split(".", 1)[1]
+        super().__init__(
+            f"{table} belongs to asset {current}, and asset {owner} maps to the same table. Rename one of them."
+        )
 
 
 class LakeLockedError(RuntimeError):
@@ -233,13 +264,19 @@ class LakeCatalog(ABC):
         """
 
     @abstractmethod
-    def replace_table(self, conn: duckdb.DuckDBPyConnection, ref: str, source: str) -> None:
-        """Create or replace the table ``ref`` with the rows of ``source``.
+    def replace_table(self, conn: duckdb.DuckDBPyConnection, ref: str, source: str, owner: str) -> None:
+        """Create or replace the table ``ref`` with the rows of ``source``, and record ``owner`` on it.
+
+        A table without an owner, such as one of dbt or dlt, gets ``owner``.
 
         Args:
             conn: A connection with the catalog attached.
             ref: Fully-qualified table reference from ``table_ref``.
             source: Name of a registered view that holds the rows.
+            owner: Key of the asset that writes the table, such as ``raw/orders``.
+
+        Raises:
+            TableOwnerError: If another asset wrote the table.
         """
 
     @abstractmethod

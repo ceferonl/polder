@@ -4,11 +4,19 @@ from unittest.mock import MagicMock
 import duckdb
 import polars as pl
 import pytest
-from dagster import build_init_resource_context, build_input_context, build_output_context
+from dagster import (
+    AssetKey,
+    StaticPartitionsDefinition,
+    asset,
+    build_init_resource_context,
+    build_input_context,
+    build_output_context,
+    materialize,
+)
 
 from srdp.io.ducklake import DuckLakeCatalog, ducklake_catalog_from_env
 from srdp.io.io_manager import LakeIOManager, lake_io_manager
-from srdp.io.lake import LakeCatalog, LakeSettings, get_lake_catalog
+from srdp.io.lake import LakeCatalog, LakeSettings, TableOwnerError, get_lake_catalog
 
 
 class Lake(NamedTuple):
@@ -117,4 +125,80 @@ def test_manager_asks_the_catalog_to_write():
     LakeIOManager(catalog, conn).handle_output(build_output_context(asset_key=["raw", "t"]), pl.DataFrame({"id": [1]}))
 
     catalog.ensure_schema.assert_called_once_with(conn, "raw")
-    catalog.replace_table.assert_called_once_with(conn, "ducklake.raw.t", "_data")
+    catalog.replace_table.assert_called_once_with(conn, "ducklake.raw.t", "_data", "raw/t")
+
+
+def write_key(lake: Lake, key: list[str], value: int) -> None:
+    """Write one row with ``value`` as the asset ``key``."""
+    lake.manager.handle_output(build_output_context(asset_key=AssetKey(key)), pl.DataFrame({"v": [value]}))
+
+
+def test_partitioned_asset_is_refused(lake):
+    """A replace would drop the other partitions."""
+
+    @asset(key=["raw", "orders"], partitions_def=StaticPartitionsDefinition(["2025", "2026"]))
+    def orders() -> pl.DataFrame:
+        return pl.DataFrame({"year": ["2025"]})
+
+    with pytest.raises(NotImplementedError, match="raw/orders is partitioned"):
+        materialize([orders], partition_key="2025", resources={"io_manager": lake.manager})
+
+
+@pytest.mark.parametrize("key", [["raw", "eu_orders"], ["raw", "EU", "orders"], ["RAW", "eu", "orders"]])
+def test_two_assets_cannot_share_a_table(lake, key):
+    """DuckDB ignores upper case in names, so those keys give the same table."""
+    write_key(lake, ["raw", "eu", "orders"], 1)
+
+    with pytest.raises(TableOwnerError, match="belongs to asset raw/eu/orders"):
+        write_key(lake, key, 2)
+
+    assert lake.conn.execute("SELECT v FROM ducklake.raw.eu_orders").fetchall() == [(1,)]
+
+
+def test_a_refused_write_blocks_nothing(lake):
+    """The owner can write again after another asset was refused."""
+    write_key(lake, ["raw", "eu", "orders"], 1)
+    with pytest.raises(TableOwnerError):
+        write_key(lake, ["raw", "eu_orders"], 2)
+
+    write_key(lake, ["raw", "eu", "orders"], 3)
+
+    assert lake.conn.execute("SELECT v FROM ducklake.raw.eu_orders").fetchall() == [(3,)]
+
+
+def test_a_table_without_an_owner_is_adopted(lake):
+    """Tables from before the owner was recorded, and tables of dbt and dlt, have no owner."""
+    lake.conn.execute("CREATE SCHEMA ducklake.raw")
+    lake.conn.execute("CREATE TABLE ducklake.raw.orders AS SELECT 1 AS v")
+
+    write_key(lake, ["raw", "orders"], 2)
+
+    with pytest.raises(TableOwnerError, match="belongs to asset raw/orders"):
+        write_key(lake, ["raw", "Orders"], 3)
+
+
+def test_the_owner_check_is_in_the_transaction(lake, monkeypatch):
+    """A table that another writer commits after the check is not replaced."""
+    check = DuckLakeCatalog._require_owner
+    other = LakeIOManager(lake.catalog, lake.conn.cursor())
+
+    def commit_in_between(conn: duckdb.DuckDBPyConnection, ref: str, owner: str) -> None:
+        check(conn, ref, owner)
+        monkeypatch.setattr(DuckLakeCatalog, "_require_owner", staticmethod(check))
+        write_key(Lake(lake.catalog, lake.conn, other), ["raw", "eu", "orders"], 1)
+
+    monkeypatch.setattr(DuckLakeCatalog, "_require_owner", staticmethod(commit_in_between))
+    with pytest.raises(duckdb.Error):
+        write_key(lake, ["raw", "eu_orders"], 2)
+
+    assert lake.conn.execute("SELECT v FROM ducklake.raw.eu_orders").fetchall() == [(1,)]
+
+
+@pytest.mark.parametrize("key", [["my-raw", "orders"], ["raw", "2024_orders"], ["raw", 'say "hi"'], ["select", "from"]])
+def test_names_that_need_quotes_round_trip(lake, key):
+    """An asset key can hold characters that SQL only takes in quotes."""
+    write_key(lake, key, 1)
+
+    frame = lake.manager.load_input(build_input_context(upstream_output=None, asset_key=AssetKey(key)))
+
+    assert frame.collect()["v"].to_list() == [1]

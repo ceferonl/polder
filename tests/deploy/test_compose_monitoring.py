@@ -300,7 +300,7 @@ def test_grafana_router_requires_login() -> None:
     """The Grafana router sits behind the SRDP login on the main host."""
     router = routing(ROUTING_FILE)["routers"]["grafana"]
     assert router["rule"] == f"Host(`{DOMAIN}`) && PathPrefix(`/grafana`)"
-    assert router["middlewares"] == ["no-encoded-slash", "zitadel-errors", "zitadel-auth"]
+    assert router["middlewares"] == ["no-encoded-slash", "zitadel-errors", "zitadel-auth", "no-cookies"]
 
 
 def test_grafana_serves_from_sub_path() -> None:

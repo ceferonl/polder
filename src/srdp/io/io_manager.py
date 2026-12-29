@@ -15,7 +15,7 @@ from dagster import (
     io_manager,
 )
 
-from srdp.io.lake import LakeCatalog, LakeSettings, get_lake_catalog, table_ref
+from srdp.io.lake import LakeCatalog, LakeSettings, get_lake_catalog, quoted_ref, table_ref
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class LakeIOManager(IOManager):
     """Dagster IO manager that persists asset outputs as tables of a ``LakeCatalog``.
 
     Asset key path segments are resolved with ``table_ref``. Outputs replace the
-    table. Inputs are returned as ``pl.LazyFrame``, so operations are pushed
+    table, so partitioned assets are refused. Inputs are returned as ``pl.LazyFrame``, so operations are pushed
     down to DuckDB at ``.collect()`` time.
 
     Args:
@@ -49,21 +49,32 @@ class LakeIOManager(IOManager):
         Args:
             context: Dagster output context containing the asset key.
             obj: The Polars DataFrame or LazyFrame to persist.
+
+        Raises:
+            NotImplementedError: If the asset is partitioned, because a replace would drop the other partitions.
+            TableOwnerError: If another asset wrote the table.
         """
+        owner = context.asset_key.to_user_string()
+        if context.has_asset_partitions:
+            msg = f"{owner} is partitioned, and LakeIOManager replaces whole tables"
+            raise NotImplementedError(msg)
         ref = table_ref(list(context.asset_key.path))
-        schema = ref.split(".")[1]
+        schema = ref.split(".", 2)[1]
         self._catalog.ensure_schema(self._conn, schema)
         self._conn.register(_SOURCE_VIEW, obj)
-        self._catalog.replace_table(self._conn, ref, _SOURCE_VIEW)
-        self._conn.unregister(_SOURCE_VIEW)
+        try:
+            self._catalog.replace_table(self._conn, ref, _SOURCE_VIEW, owner)
+        finally:
+            self._conn.unregister(_SOURCE_VIEW)
 
-        described = self._conn.sql(f"DESCRIBE {ref}").fetchall()
-        row_count = self._conn.sql(f"SELECT COUNT(*) FROM {ref}").fetchall()[0][0]  # noqa: S608
+        quoted_table = quoted_ref(ref)
+        described = self._conn.sql(f"DESCRIBE {quoted_table}").fetchall()
+        row_count = self._conn.sql(f"SELECT COUNT(*) FROM {quoted_table}").fetchall()[0][0]  # noqa: S608
 
         column_names = [col_name for col_name, *_ in described]
         quoted = [name.replace('"', '""') for name in column_names]
         null_count_exprs = ", ".join(f'COUNT(*) FILTER (WHERE "{q}" IS NULL)' for q in quoted)
-        null_counts_row = self._conn.sql(f"SELECT {null_count_exprs} FROM {ref}").fetchall()[0]  # noqa: S608
+        null_counts_row = self._conn.sql(f"SELECT {null_count_exprs} FROM {quoted_table}").fetchall()[0]  # noqa: S608
         null_counts = dict(zip(column_names, null_counts_row, strict=True))
 
         context.add_output_metadata(
@@ -87,7 +98,7 @@ class LakeIOManager(IOManager):
             A lazy view of the table. Call ``.collect()`` to materialise.
         """
         ref = table_ref(list(context.asset_key.path))
-        result = self._conn.sql(f"SELECT * FROM {ref}").pl(lazy=True)  # noqa: S608
+        result = self._conn.sql(f"SELECT * FROM {quoted_ref(ref)}").pl(lazy=True)  # noqa: S608
         logger.info("Loaded lazy frame from %s.", ref)
         return result
 
