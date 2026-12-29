@@ -495,6 +495,12 @@ services:
       context: ../../
       dockerfile: projects/cbs-example/notebooks/Dockerfile
     container_name: srdp-marimo
+    # The command of the image, plus the only origin from which marimo accepts a WebSocket.
+    command:
+      [
+        "marimo", "run", "notebooks/app.py", "--host", "0.0.0.0", "--port", "8000",
+        "--allow-origins", "https://marimo.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}",
+      ]
     environment:
       DUCKLAKE_PG_HOST: postgres
       DUCKLAKE_PG_USER: ducklake_reader

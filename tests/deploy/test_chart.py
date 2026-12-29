@@ -381,6 +381,15 @@ def test_only_setup_gets_the_superuser(values_files: tuple[str, ...]) -> None:
     assert users == {"srdp-setup"}
 
 
+def test_marimo_accepts_its_public_origin() -> None:
+    """Marimo refuses a WebSocket from an origin that it does not know, and then the page stays empty."""
+    manifests = render("values.yaml", "values-local.yaml", set_values=("global.domain=dev.example.test",))
+    [container] = find(manifests, "Deployment", "marimo")["spec"]["template"]["spec"]["containers"]
+    dockerfile = (REPO_ROOT / "projects/cbs-example/notebooks/Dockerfile").read_text()
+    image_command = json.loads(dockerfile.rsplit("CMD ", 1)[1])
+    assert container["args"] == [*image_command, "--allow-origins", "https://marimo.dev.example.test"]
+
+
 def test_setup_job_sets_the_consumer_passwords(local: list[Manifest]) -> None:
     """Setup resets each role to the password in the Secret that its consumer reads, as it does for Marquez."""
     setup = pod_env(local, "Job", "srdp-setup")

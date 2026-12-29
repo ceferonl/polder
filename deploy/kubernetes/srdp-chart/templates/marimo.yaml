@@ -23,6 +23,17 @@ spec:
         - name: marimo
           image: {{ include "srdp.image" (list . .Values.marimo.image) }}
           imagePullPolicy: {{ .Values.marimo.image.pullPolicy }}
+          # The command of the image, plus the only origin from which marimo accepts a WebSocket.
+          args:
+            - marimo
+            - run
+            - notebooks/app.py
+            - --host
+            - "0.0.0.0"
+            - --port
+            - "8000"
+            - --allow-origins
+            - https://marimo.{{ .Values.global.domain }}
           {{- include "srdp.containerSecurityContext" . | nindent 10 }}
           resources:
             {{- toYaml .Values.marimo.resources | nindent 12 }}
