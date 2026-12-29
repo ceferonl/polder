@@ -1650,7 +1650,10 @@ def test_private_traefik_dns_challenge() -> None:
 
 
 OPS_PLACEHOLDER = "example.invalid"
-ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
+ADMIN_CHAIN = ",".join(
+    f"srdp-{name}@kubernetescrd"
+    for name in ("oauth-auth-token", "require-platform-admin", "strip-access-token", "no-cookies")
+)
 MIDDLEWARES_KEY = "traefik.ingress.kubernetes.io/router.middlewares"
 
 
