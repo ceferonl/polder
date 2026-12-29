@@ -215,6 +215,7 @@ No report, log or `strix_runs/` directory lands in the repository, and `.gitigno
 Since issue #707 a `quick` or `deep` run also gets the draft security advisories of the repository.
 Strix first tests freely and then tests each known finding again.
 The recipe reads the advisories with `gh`, so the account that starts the run must be able to read them.
+The recipe stops when it cannot read them, so a run never skips this retest without a message.
 The text of the advisories goes to the model provider of the run.
 
 The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
