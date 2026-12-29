@@ -507,6 +507,7 @@ SCALEWAY_ALLOWED_FILES = {
     "tests/deploy/test_justfile_scaleway_integration.py",
     "tests/deploy/test_kafka_profile_clouds.py",
     "tests/deploy/test_ovhcloud.py",
+    "tests/deploy/test_own_names.py",
     "tests/deploy/test_scaleway.py",
     "tests/docs/test_cloud_comparison.py",
     "tests/docs/test_testrun_scaleway.py",
@@ -516,7 +517,7 @@ SCALEWAY_ALLOWED_FILES = {
 }
 SCALEWAY_ALLOWED_DIRS = (
     "deploy/gitops/clusters/scaleway/",
-    "deploy/gitops/srdp/scaleway/",
+    "deploy/gitops/lakehouse/scaleway/",
     "deploy/opentofu/scaleway/",
     "docs/architecture/",
     "docs/research/",

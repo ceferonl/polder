@@ -8,7 +8,7 @@ The OVHcloud OpenTofu stack installs Flux in `deploy/opentofu/ovhcloud/flux.tf`.
 deploy/gitops/
   platform/
     base/                    # cloud-agnostic platform controllers (External Secrets)
-  srdp/
+  lakehouse/
     base/                    # HelmRepository platform, HelmChart srdp and HelmRelease srdp
     ovhcloud/                # ExternalSecrets and external-dns for OVHcloud
   openmetadata/
@@ -73,12 +73,12 @@ add the bindings of the new env, and point the new cluster's Flux at the new pat
 Create `clusters/<cloud>/<env>/` leaves with that cloud's ClusterSecretStore
 (ESO supports most providers) and reuse `platform/base` unchanged.
 
-Pad C installs SRDP as a HelmRelease from `srdp/base`.
+Pad C installs SRDP as a HelmRelease from `lakehouse/base`.
 The HelmChart `srdp` reads the OCI chart `oci://ghcr.io/ceferonl/charts`, merges five values layers and checks the cosign signature.
 The HelmRelease `srdp` installs that HelmChart through `chartRef`.
 A chart template in the HelmRelease cannot check the signer, because helm-controller does not copy `matchOIDCIdentity` into its HelmChart.
 The HelmRelease sets twelve chart values with `valuesFrom` from seven keys of the Secret `srdp-chart-values`.
-`srdp/ovhcloud` adds the ExternalSecrets for namespace `srdp`, two external-dns releases and the ConfigMap `kafka-access-check`.
+`lakehouse/ovhcloud` adds the ExternalSecrets for namespace `srdp`, two external-dns releases and the ConfigMap `kafka-access-check`.
 Each leaf `clusters/ovhcloud/<env>/apps` references both and patches the chart version, the domain and the external-dns owner ids.
 Pad B (`demo`) still installs SRDP with the `just prod-*` recipes.
 

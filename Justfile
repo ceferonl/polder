@@ -6250,7 +6250,7 @@ prod-uninstall:
 
 # ─── Scaleway lakehouse testrun (#349) ────────────────────────────────────────
 
-# Platform release of the Scaleway testrun, the same version as deploy/gitops/srdp/base/helmchart.yaml.
+# Platform release of the Scaleway testrun, the same version as deploy/gitops/lakehouse/base/helmchart.yaml.
 scaleway_platform_version := "0.1.0-rc.18"
 
 # Shell prelude of the Scaleway recipes: drop ambient credentials, read scaleway.secrets, set the paths, define the shared checks and state functions.

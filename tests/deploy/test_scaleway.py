@@ -174,7 +174,7 @@ def test_no_public_postgres_endpoint() -> None:
 
 SCALEWAY_CLUSTERS = REPO_ROOT / "deploy" / "gitops" / "clusters" / "scaleway"
 LEAF_APPS = SCALEWAY_CLUSTERS / "lakehouse" / "apps"
-OVERLAY_DIR = REPO_ROOT / "deploy" / "gitops" / "srdp" / "scaleway"
+OVERLAY_DIR = REPO_ROOT / "deploy" / "gitops" / "lakehouse" / "scaleway"
 STORE_NAME = "scaleway-secret-manager"
 LB_IP_ANNOTATION = "service.beta.kubernetes.io/scw-loadbalancer-ip-ids"
 LB_ZONE_ANNOTATION = "service.beta.kubernetes.io/scw-loadbalancer-zone"
