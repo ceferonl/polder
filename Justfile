@@ -2078,6 +2078,7 @@ spike-lakehouse-run target part:
 	if [ "$target" = ovh ]; then
 	{{_spike_access_prelude}}
 	secrets={{quote(spike_lakehouse_secrets)}}
+	trap 'code=$?; case "$code" in 0|2|75) ;; *) echo "the lakehouse still runs and costs money, remove it with: just spike-lakehouse-destroy" >&2 ;; esac' EXIT
 	fi
 	runner() { {{_spike_lakehouse_limit}} 500 just _spike-lakehouse-compose "$target" --profile run run --rm -T runner "$@"; }
 	case "$part" in
@@ -2136,6 +2137,118 @@ spike-lakehouse-run target part:
 	    LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py schemas "${names[@]}"
 	    ;;
 	esac
+
+# Spike #631: show the region, the lakehouses and the lakehouse usage of the spike project. It only reads.
+spike-lakehouse-check:
+	#!/usr/bin/env bash
+	{{_spike_access_prelude}}
+	for command in check usage; do
+	  uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py "$command"
+	done
+
+# Spike #631: create the lakehouse, which costs money, and write its settings to the cloud secrets file.
+# mode=resume continues an `up` that stopped or exited 75. Remove the lakehouse with `just spike-lakehouse-destroy`.
+spike-lakehouse-up mode='new':
+	#!/usr/bin/env bash
+	{{_spike_access_prelude}}
+	secrets={{quote(spike_lakehouse_secrets)}}
+	mode={{quote(mode)}}
+	case "$mode" in new|resume) ;; *) echo "mode must be new or resume" >&2; exit 2 ;; esac
+	called=no
+	remind() {
+	  if [ "$called" = no ] && [ -z "$(get LAKEHOUSE_SPIKE_ID)" ]; then return; fi
+	  echo "the lakehouse may be running and cost money" >&2
+	  echo "continue with: just spike-lakehouse-up resume" >&2
+	  echo "remove it with: just spike-lakehouse-destroy" >&2
+	}
+	trap 'code=$?; if [ "$code" -ne 0 ]; then remind; fi' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	args=("$mode")
+	if [ "$mode" = new ]; then
+	  dumps={{quote(spike_lakehouse_dumps)}}
+	  found=()
+	  for dump in "$dumps"/source-*.sql; do
+	    if [ -f "$dump" ]; then found+=("${dump##*/}"); fi
+	  done
+	  {{_spike_lakehouse_limit}} 120 just _spike-lakehouse-compose local --profile run run --rm -T runner /spike/lh_chain.py reference ${found[@]+"${found[@]}"} \
+	    || { echo "no local reference of today, run just spike-lakehouse-local first" >&2; exit 1; }
+	  args=(up)
+	  # Without the address, lh_api.py stops when the region restricts addresses.
+	  ip=$(curl -4 -sSf --max-time 10 https://api.ipify.org) || ip=""
+	  if [ -n "$ip" ]; then args+=("--allowed-ip=$ip"); fi
+	fi
+	# Store each line at once. The reader ignores signals and reads to the end, so no printed line is lost.
+	store() {
+	  trap '' INT TERM HUP
+	  local line failed=0
+	  while IFS= read -r line; do
+	    # The line can hold a secret, so the message does not show it.
+	    if [[ "$line" != LAKEHOUSE_SPIKE_*=* ]]; then echo "lh_api.py printed an unexpected line" >&2; failed=1; continue; fi
+	    put "${line%%=*}" "${line#*=}" || failed=1
+	  done
+	  return "$failed"
+	}
+	called=yes
+	left=$((480 - SECONDS))
+	set +e
+	LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" "${args[@]}" | store
+	status=("${PIPESTATUS[@]}")
+	set -e
+	if [ "${status[0]}" -ne 0 ]; then exit "${status[0]}"; fi
+	if [ "${status[1]}" -ne 0 ]; then exit 1; fi
+	echo "keys written to $secrets"
+	echo "the lakehouse runs and costs money, remove it with: just spike-lakehouse-destroy"
+
+# Spike #631: copy the report, delete the lakehouse with its data, take the local environment down and remove the secrets files and dumps.
+spike-lakehouse-destroy:
+	#!/usr/bin/env bash
+	{{_spike_access_prelude}}
+	secrets={{quote(spike_lakehouse_secrets)}}
+	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse may still exist, run just spike-lakehouse-destroy again" >&2; fi' EXIT
+	report="$cfg/ovhcloud-lakehouse-spike-report"
+	stamp=$(date -u +%Y%m%dT%H%M%SZ)
+	# Copy the output of a runner command to the report. A failed copy leaves no file and does not stop the clean-up.
+	keep() {
+	  local name="$1"; shift
+	  if {{_spike_lakehouse_limit}} 30 just _spike-lakehouse-compose local --profile run run --rm -T "$@" > "$report/$name.tmp" \
+	    && mv "$report/$name.tmp" "$report/$stamp-$name"; then return 0; fi
+	  rm -f "$report/$name.tmp" || true
+	  echo "warning: $name is not copied to the report" >&2
+	  return 1
+	}
+	if mkdir -p "$report" && chmod 700 "$report"; then
+	  for target in local ovh; do
+	    results=(-e "LH_RESULTS=/var/lib/parity/$target" runner /spike/lh_report.py)
+	    # Without steps there is no table to render.
+	    if keep "$target-steps.jsonl" "${results[@]}" raw steps.jsonl; then keep "$target-report.md" "${results[@]}" || true; fi
+	    keep "$target-findings.json" "${results[@]}" raw findings.json || true
+	  done
+	  echo "report: $report"
+	else
+	  echo "warning: cannot make $report, so no report is copied" >&2
+	fi
+	code=0
+	left=$((450 - SECONDS))
+	LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" destroy || code=$?
+	if [ "$code" -eq 75 ]; then
+	  trap - EXIT
+	  echo "the deletion is not done yet, run just spike-lakehouse-destroy again" >&2
+	  exit 75
+	fi
+	if [ "$code" -ne 0 ]; then
+	  # The stored ID can name a lakehouse that is gone, while another one runs. Without it, the next run looks by name.
+	  if [ -f "$secrets" ]; then edit_secrets "/^LAKEHOUSE_SPIKE_ID=/d"; fi
+	  echo "the next run deletes every lakehouse named srdp_spike_* in the spike project" >&2
+	  exit "$code"
+	fi
+	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
+	# The ovh target also runs down without the cloud secrets file.
+	{{_spike_lakehouse_limit}} 60 just _spike-lakehouse-compose ovh --profile local --profile bootstrap --profile run down -v --remove-orphans
+	local_file={{quote(spike_lakehouse_local_secrets)}}
+	rm -f "$secrets" "$secrets.bak" "$local_file" "$local_file.bak"
+	rm -rf {{quote(spike_lakehouse_dumps)}}
+	echo "the lakehouse, the local environment, the secrets files and the dumps are gone"
 
 # ─── Production / infra ───────────────────────────────────────────────────────
 

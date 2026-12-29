@@ -148,15 +148,27 @@ def main(argv: Sequence[str] = ()) -> None:
 
     ``unfinished <step>`` records that the step did not finish, which its next result replaces.
     ``mask`` copies standard input to standard output through ``mask``.
+    ``raw <name>`` copies the file ``$LH_RESULTS/<name>`` to standard output.
+
+    Raises:
+        SystemExit: If ``raw`` finds no file.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("unfinished", help="record a step that did not finish").add_argument("step")
     commands.add_parser("mask", help="mask standard input")
+    commands.add_parser("raw", help="print a file of the results").add_argument("name")
     args = parser.parse_args(argv)
     if args.command == "mask":
         # All at once, so a failure prints nothing.
         sys.stdout.write(mask(sys.stdin.buffer.read().decode(errors="replace")))
+        return
+    if args.command == "raw":
+        file = Path(os.environ["LH_RESULTS"]) / args.name
+        if not file.is_file():
+            msg = f"no {file}"
+            raise SystemExit(msg)
+        sys.stdout.write(file.read_text(encoding="utf-8", errors="replace"))
         return
     path = Path(os.environ["LH_RESULTS"]) / STEPS_FILE
     if args.command == "unfinished":

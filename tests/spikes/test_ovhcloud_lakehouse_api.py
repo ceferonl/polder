@@ -544,3 +544,14 @@ def test_usage_shows_only_lakehouse_lines(
 
     assert "lakehouse-compute" in caplog.text
     assert "volume" not in caplog.text
+
+
+def test_usage_shows_no_resource_id(fake: FakeApi, cli: Callable[..., int], caplog: pytest.LogCaptureFixture) -> None:
+    ids = ["0f8fad5b-d9cb-469f-a165-70867728950e", "a" * 32]
+    usage = {"resourcesUsage": [{"type": "lakehouse-compute", "resourceId": ids[0], "planId": ids[1]}]}
+    fake.on("GET", f"/v1/cloud/project/{PROJECT}/usage/current", usage)
+
+    assert cli("usage") == 0
+
+    assert "lakehouse-compute" in caplog.text
+    assert not [value for value in ids if value in caplog.text]

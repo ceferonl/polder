@@ -165,3 +165,19 @@ def test_mask_filters_standard_input(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(log)))
     lh_report.main(["mask"])
     assert capsys.readouterr().out == "token ***\nhttps://***/v1/*** \ufffd\n"
+
+
+def test_raw_prints_a_result_file(tmp_path, monkeypatch, capsys):
+    """The file comes out as it is, so it can be copied out of the volume."""
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    (tmp_path / "findings.json").write_text('{"a": 1}\n')
+    lh_report.main(["raw", "findings.json"])
+    assert capsys.readouterr().out == '{"a": 1}\n'
+
+
+def test_raw_fails_without_the_file(tmp_path, monkeypatch):
+    """A missing file is a failure, so no empty copy is kept."""
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    with pytest.raises(SystemExit) as stop:
+        lh_report.main(["raw", "findings.json"])
+    assert "findings.json" in str(stop.value.code)

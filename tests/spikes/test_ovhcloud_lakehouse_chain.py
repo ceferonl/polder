@@ -291,3 +291,58 @@ def test_source_is_changed_only_once(monkeypatch: pytest.MonkeyPatch, fte: str, 
     monkeypatch.setattr(lh_chain, "mutate_fte", mutated.append)
     lh_chain.mutate_once(Source(fte))
     assert len(mutated) == changes
+
+
+DUMP_NAMES = ["source-1.sql", "source-2.sql"]
+
+
+def save_reference(results: Path, day: date = DAY, outcome: str = "works") -> None:
+    """Save both runs and their outcomes, as a local rehearsal does."""
+    for number in (1, 2):
+        lh_chain.save_run(results / f"run{number}", make_run(day=day))
+        result = lh_report.StepResult(step=f"chain-{number}", outcome=outcome, seconds=1)
+        lh_report.Recorder(results / "steps.jsonl").add(result)
+
+
+@pytest.mark.parametrize("outcome", ["works", "works-with-workaround"])
+def test_reference_of_today_is_accepted(tmp_path: Path, outcome: str) -> None:
+    """Two passed runs of today with both dumps are a reference."""
+    save_reference(tmp_path, outcome=outcome)
+    assert lh_chain.reference_problems(tmp_path, DAY, DUMP_NAMES) == []
+
+
+def test_missing_reference_names_every_part(tmp_path: Path) -> None:
+    """Without a local run, each run, outcome and dump is a problem."""
+    problems = " ".join(lh_chain.reference_problems(tmp_path, DAY, []))
+    for part in ("run1", "run2", "chain-1", "chain-2", "source-1.sql", "source-2.sql"):
+        assert part in problems
+
+
+def test_reference_of_another_day_is_refused(tmp_path: Path) -> None:
+    """Gold depends on the date, so a run of yesterday is no reference."""
+    save_reference(tmp_path, day=date(2026, 3, 1))
+    problems = lh_chain.reference_problems(tmp_path, DAY, DUMP_NAMES)
+    assert len(problems) == 2
+    assert all("2026-03-01" in problem for problem in problems)
+
+
+@pytest.mark.parametrize("outcome", ["fails", "skipped"])
+def test_reference_needs_passed_steps(tmp_path: Path, outcome: str) -> None:
+    """A later failed record counts, not the earlier pass."""
+    save_reference(tmp_path)
+    lh_report.Recorder(tmp_path / "steps.jsonl").add(lh_report.StepResult(step="chain-2", outcome=outcome, seconds=1))
+    [problem] = lh_chain.reference_problems(tmp_path, DAY, DUMP_NAMES)
+    assert "chain-2" in problem
+
+
+def test_reference_action_exits_with_problems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The action judges the results of the runner against the date of today in UTC."""
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    save_reference(tmp_path, day=datetime.now(UTC).date())
+    lh_chain.main(["reference", *DUMP_NAMES])
+    with pytest.raises(SystemExit) as stop:
+        lh_chain.main(["reference", "source-1.sql"])
+    assert stop.value.code == 1
+    assert "source-2.sql" in caplog.text

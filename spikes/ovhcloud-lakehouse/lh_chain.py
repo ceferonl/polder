@@ -9,9 +9,9 @@ import argparse
 import logging
 import os
 import shutil
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from contextlib import closing
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from functools import partial
 from pathlib import Path
@@ -20,7 +20,7 @@ import dagster as dg
 import polars as pl
 import psycopg2
 import pytest
-from lh_report import STEPS_FILE, Noted, Recorder
+from lh_report import PASSED, STEPS_FILE, Noted, Recorder, read_results
 from lh_workaround import FINDINGS_FILE, Findings, apply, read_findings
 from psycopg2.extensions import connection
 from pydantic import BaseModel
@@ -33,6 +33,8 @@ from seed.generate import MUTATION_CONTRACT_ID  # ty: ignore[import-not-found]
 from seed.settings import SourceSettings  # ty: ignore[import-not-found]
 from seed.source import MUTATION_FTE_AFTER, MUTATION_FTE_BEFORE, mutate_fte  # ty: ignore[import-not-found]
 from srdp.io.lake import LakeCatalog, LakeSettings, get_lake_catalog
+
+LOG = logging.getLogger("lh_chain")
 
 LOCAL_TARGET = "local"
 DLT_DIR = "dlt"
@@ -165,6 +167,32 @@ def _changed_fte(run: chain.RouteRun) -> list[Decimal]:
     return current["fte"].to_list()
 
 
+def reference_problems(results: Path, today: date, dumps: Collection[str]) -> list[str]:
+    """Return why the local rehearsal cannot serve as reference, empty when it can.
+
+    Args:
+        results: The results of the local target.
+        today: The UTC date that both runs must have.
+        dumps: The file names of the source dumps that exist.
+
+    Returns:
+        One line per problem of a run, an outcome or a dump.
+    """
+    outcomes = {result.step: result.outcome for result in read_results(results / STEPS_FILE)}
+    problems = []
+    for number in (1, 2):
+        record = results / f"run{number}" / RECORD_FILE
+        if not record.exists():
+            problems.append(f"run{number} has no saved run")
+        elif (dates := _RunRecord.model_validate_json(record.read_text(encoding="utf-8")).dates) != {today}:
+            problems.append(f"run{number} is of {', '.join(map(str, sorted(dates)))}, not only of today {today}")
+        if (outcome := outcomes.get(f"chain-{number}")) not in PASSED:
+            problems.append(f"step chain-{number} has outcome {outcome or 'none'}")
+        if f"source-{number}.sql" not in dumps:
+            problems.append(f"the dump source-{number}.sql is missing")
+    return problems
+
+
 def mutate_once(conn: connection) -> None:
     """Run ``seed mutate-fte``, unless an earlier call of the recipe already did."""
     with conn, conn.cursor() as cur:
@@ -190,12 +218,27 @@ def _chain_step(number: int, results: Path) -> Noted:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Run the chain once and record the step ``chain-<number>`` in ``$LH_RESULTS``, or change the source."""
+    """Run the chain once and record the step ``chain-<number>`` in ``$LH_RESULTS``, or change the source.
+
+    ``reference <dump names>`` checks the local rehearsal of today.
+
+    Raises:
+        SystemExit: If ``reference`` finds a problem.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("1", "2", "mutate-fte"))
-    action = parser.parse_args(argv).action
+    parser.add_argument("action", choices=("1", "2", "mutate-fte", "reference"))
+    parser.add_argument("dumps", nargs="*", help="the source dumps that exist, for reference")
+    args = parser.parse_args(argv)
+    action = args.action
     logging.basicConfig(format="%(message)s")
     logging.getLogger("lh_report").setLevel(logging.INFO)
+    if action == "reference":
+        problems = reference_problems(Path(os.environ["LH_RESULTS"]), datetime.now(UTC).date(), args.dumps)
+        for problem in problems:
+            LOG.error("%s", problem)
+        if problems:
+            raise SystemExit(1)
+        return
     if action == "mutate-fte":
         with closing(psycopg2.connect(SourceSettings().dsn.get_secret_value())) as conn:
             mutate_once(conn)

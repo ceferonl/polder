@@ -36,6 +36,8 @@ DEFAULT_TIMEOUT = 480
 SETTING_PREFIX = "LAKEHOUSE_SPIKE_"
 
 LOG = logging.getLogger("lh_api")
+# A UUID, or 32 hex digits.
+_RESOURCE_ID = re.compile(r"\b(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{32})\b", re.IGNORECASE)
 
 
 class LakehouseError(RuntimeError):
@@ -397,7 +399,8 @@ class LakehouseApi:
     def usage(self) -> list[str]:
         """Read the lines of the current usage that mention a lakehouse or analytics."""
         response = self._send("GET", USAGE_URL.format(project_id=self._project_id))
-        return [_redact(line, self._project_id) for line in _matching(_parse(TypeAdapter(object), response, "usage"))]
+        found = _matching(_parse(TypeAdapter(object), response, "usage"))
+        return [_RESOURCE_ID.sub("<id>", _redact(line, self._project_id)) for line in found]
 
     def _revoke_all(self, house: str) -> None:
         """Revoke the credentials of every user; a refusal does not stop the deletion."""

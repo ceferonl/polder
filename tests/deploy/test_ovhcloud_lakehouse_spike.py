@@ -475,3 +475,289 @@ def test_ovh_chain_loads_the_dump_first(tmp_path: Path) -> None:
     assert position(calls, "psql -v ON_ERROR_STOP=1") < position(calls, "lh_chain.py 2")
     assert (tmp_path / "loaded.sql").read_text() == "-- dump 2\n"
     assert not [call for call in calls if "mutate-fte" in call or "pg_dump" in call]
+
+
+REPORT = "ovhcloud-lakehouse-spike-report"
+CLOUD_STUB_SECRET = "stub-client-secret-value"  # noqa: S105 - a test value
+OWN_ADDRESS = "192.0.2.10"
+RECIPES = [
+    ("spike-lakehouse-check",),
+    ("spike-lakehouse-up",),
+    ("spike-lakehouse-up", "resume"),
+    ("spike-lakehouse-destroy",),
+    ("spike-lakehouse-run", "ovh", "catalog"),
+]
+
+
+class Cloud(NamedTuple):
+    """A temporary home with the access files of both projects, and stubs that log every call."""
+
+    home: Path
+    env: dict[str, str]
+    log: Path
+
+    @property
+    def cfg(self) -> Path:
+        """The settings directory of the temporary home."""
+        return self.home / ".config" / "platform"
+
+    def calls(self) -> list[str]:
+        """Return the calls of docker, curl and the API script, in order."""
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def stub(self, tool: str, body: str) -> None:
+        """Replace a stub tool; the shell body runs after the call is logged."""
+        path = self.home / "stub-bin" / tool
+        # just calls uv for its own variables, so only a call of the API script counts.
+        guard = 'case "$*" in *lh_api*) ;; *) exit 0 ;; esac\n' if tool == "uv" else ""
+        path.write_text(f'#!/bin/sh\n{guard}echo "{tool} $*" >> "{self.log}"\n{body}\n')
+        path.chmod(0o755)
+
+
+@pytest.fixture
+def cloud(tmp_path: Path) -> Cloud:
+    """Make the access files and the stubs for the recipes that touch OVHcloud."""
+    env, _ = stub_env(tmp_path)
+    result = Cloud(tmp_path, env, tmp_path / "calls.log")
+    result.cfg.mkdir(parents=True)
+    (result.cfg / "ovhcloud-dev.secrets").write_text(
+        "TF_VAR_service_name=dev\nOVH_APPLY_CLIENT_ID=i\nOVH_APPLY_CLIENT_SECRET=s\n"
+    )
+    (result.cfg / "ovhcloud.secrets").write_text("TF_VAR_service_name=demo\n")
+    result.stub("docker", "")
+    result.stub("uv", "")
+    result.stub("curl", f"printf {OWN_ADDRESS}")
+    return result
+
+
+def api_prints(cloud: Cloud, code: int, *extra: str) -> None:
+    """Let the stub API script print the ID and a secret, and end with `code`."""
+    lines = ["LAKEHOUSE_SPIKE_ID=lake-1", f"LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET={CLOUD_STUB_SECRET}", *extra]
+    cloud.stub("uv", "".join(f"echo '{line}'\n" for line in lines) + f"exit {code}")
+
+
+def stored(cloud: Cloud) -> dict[str, str]:
+    """Return the keys of the cloud secrets file."""
+    path = cloud.cfg / CLOUD_SECRETS
+    return dict(line.split("=", 1) for line in path.read_text().splitlines()) if path.exists() else {}
+
+
+def write_all(cloud: Cloud) -> list[Path]:
+    """Write both secrets files and both dumps, as a spike that ran leaves them."""
+    write_cloud_file(cloud.home, cloud_values() | {"LAKEHOUSE_SPIKE_ID": "lake-1"})
+    local = cloud.cfg / LOCAL_SECRETS
+    local.write_text("LAKEHOUSE_SPIKE_REALM=kept\n")
+    write_dump(cloud.home, 1)
+    write_dump(cloud.home, 2)
+    return [cloud.cfg / CLOUD_SECRETS, local, cloud.cfg / DUMPS]
+
+
+@pytest.mark.parametrize("recipe", RECIPES)
+def test_cloud_recipes_refuse_demo_project(cloud: Cloud, recipe: tuple[str, ...]) -> None:
+    """With the demo project as spike project, nothing is called."""
+    (cloud.cfg / "ovhcloud.secrets").write_text("TF_VAR_service_name=dev\n")
+    result = run_just(*recipe, env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert "refuse" in result.stderr
+    assert cloud.calls() == []
+
+
+def test_check_only_reads(cloud: Cloud) -> None:
+    """The check shows the region, the lakehouses and the usage, and creates nothing."""
+    result = run_just("spike-lakehouse-check", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert [call.split("lh_api.py ")[1] for call in cloud.calls()] == ["check", "usage"]
+
+
+def test_up_needs_local_reference(cloud: Cloud) -> None:
+    """A refused local reference stops `up` before anything is created."""
+    write_dump(cloud.home, 1)
+    cloud.stub("docker", 'case "$*" in *"lh_chain.py reference"*) exit 1 ;; esac')
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert "just spike-lakehouse-local" in result.stderr
+    assert "may be running" not in result.stderr
+    [check] = cloud.calls()
+    assert check.endswith("/spike/lh_chain.py reference source-1.sql")
+
+
+def test_up_creates_after_the_check(cloud: Cloud) -> None:
+    """The reference is checked first, then the lakehouse is made for the own address only, and each line stored."""
+    write_dump(cloud.home, 1)
+    write_dump(cloud.home, 2)
+    api_prints(cloud, 0)
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    check, curl, api = cloud.calls()
+    assert check.endswith("lh_chain.py reference source-1.sql source-2.sql")
+    assert curl == "curl -4 -sSf --max-time 10 https://api.ipify.org"
+    assert " up --allowed-ip=192.0.2.10" in api
+    assert stored(cloud) == {
+        "LAKEHOUSE_SPIKE_ID": "lake-1",
+        "LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET": CLOUD_STUB_SECRET,
+    }
+    assert stat.S_IMODE((cloud.cfg / CLOUD_SECRETS).stat().st_mode) == 0o600
+    assert "may be running" not in result.stderr
+
+
+def test_up_without_own_address(cloud: Cloud) -> None:
+    """Without the own address the API script decides, which stops when the region restricts addresses."""
+    cloud.stub("curl", "exit 6")
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert cloud.calls()[-1].endswith(" up")
+
+
+@pytest.mark.parametrize("code", [1, 75])
+def test_up_stores_id_when_creation_fails_later(cloud: Cloud, code: int) -> None:
+    """The ID is stored, the exit code stays, and the message says how to go on and how to remove."""
+    api_prints(cloud, code)
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    assert result.returncode == code, result.stderr
+    assert stored(cloud)["LAKEHOUSE_SPIKE_ID"] == "lake-1"
+    for text in ("may be running", "just spike-lakehouse-up resume", "just spike-lakehouse-destroy"):
+        assert text in result.stderr
+
+
+@pytest.mark.parametrize("sent", ["INT", "TERM"])
+def test_up_interrupted_after_the_id(cloud: Cloud, sent: str) -> None:
+    """An interrupted `up` keeps the ID and says that the lakehouse may be running."""
+    # The signal goes to the whole process group, as Ctrl-C does.
+    cloud.stub("uv", f"echo LAKEHOUSE_SPIKE_ID=lake-1\nsleep 1\nkill -{sent} 0\nsleep 5")
+    just = shutil.which("just")
+    if just is None:
+        pytest.skip("needs just")
+    result = subprocess.run(  # noqa: S603
+        [just, "spike-lakehouse-up"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=cloud.env,
+        start_new_session=True,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert stored(cloud) == {"LAKEHOUSE_SPIKE_ID": "lake-1"}
+    assert "just spike-lakehouse-destroy" in result.stderr
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_up_prints_no_secret(cloud: Cloud, code: int) -> None:
+    """Neither a value of the API script nor the own address is shown, also not for a line it should not print."""
+    api_prints(cloud, code, "unexpected stub-unexpected-value")
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    for value in (CLOUD_STUB_SECRET, "stub-unexpected-value", "lake-1", OWN_ADDRESS):
+        assert value not in output
+    assert stored(cloud)["LAKEHOUSE_SPIKE_ID"] == "lake-1"
+
+
+def test_resume_skips_the_reference(cloud: Cloud) -> None:
+    """`resume` continues with the stored ID, without the check and without a new lakehouse."""
+    write_cloud_file(cloud.home, {"LAKEHOUSE_SPIKE_ID": "lake-1"})
+    cloud.stub("uv", f'echo "id=$LAKEHOUSE_SPIKE_ID" >> "{cloud.log}"')
+    result = run_just("spike-lakehouse-up", "resume", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    api, seen = cloud.calls()
+    assert api.endswith(" resume")
+    assert seen == "id=lake-1"
+
+
+def test_up_refuses_unknown_mode(cloud: Cloud) -> None:
+    """A mode other than new or resume calls nothing."""
+    result = run_just("spike-lakehouse-up", "again", env=cloud.env)
+    assert result.returncode == 2, result.stderr
+    assert cloud.calls() == []
+
+
+def test_destroy_works_without_secrets_file(cloud: Cloud) -> None:
+    """Without the cloud file the lakehouse is still looked for, and the environment taken down."""
+    result = run_just("spike-lakehouse-destroy", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    [api] = [call for call in cloud.calls() if "lh_api.py" in call]
+    assert api.endswith(" destroy")
+    assert any("down -v --remove-orphans" in call for call in cloud.calls())
+
+
+def test_destroy_order(cloud: Cloud) -> None:
+    """First the report is copied, then the lakehouse deleted, then the environment, then the files."""
+    files = write_all(cloud)
+    cloud.stub(
+        "docker",
+        'case "$*" in\n'
+        '*"lh_report.py raw"*) echo RAW ;;\n'
+        "*lh_report.py) echo TABLE ;;\n"
+        f'*" down "*) ls "{cloud.cfg}" >> "{cloud.log}" ;;\n'
+        "esac",
+    )
+    result = run_just("spike-lakehouse-destroy", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    calls = cloud.calls()
+    copies = [index for index, call in enumerate(calls) if "lh_report.py" in call]
+    [api] = [index for index, call in enumerate(calls) if "lh_api.py" in call]
+    [down] = [index for index, call in enumerate(calls) if " down -v " in call]
+    assert len(copies) == 6
+    assert max(copies) < api < down
+    assert "-p srdp-ovhcloud-lakehouse " in calls[down]
+    assert {CLOUD_SECRETS, LOCAL_SECRETS, DUMPS} <= set(calls[down + 1 :])
+    assert not [path for path in files if path.exists()]
+    report = cloud.cfg / REPORT
+    assert stat.S_IMODE(report.stat().st_mode) == 0o700
+    names = sorted(path.name.split("Z-", 1)[1] for path in report.iterdir())
+    assert names == sorted(
+        f"{target}-{name}" for target in ("local", "ovh") for name in ("steps.jsonl", "findings.json", "report.md")
+    )
+
+
+def test_failed_report_copy_does_not_stop(cloud: Cloud) -> None:
+    """A copy that fails gives a warning and leaves no empty file, and the clean-up goes on."""
+    files = write_all(cloud)
+    cloud.stub("docker", 'case "$*" in *lh_report.py*) exit 1 ;; esac')
+    result = run_just("spike-lakehouse-destroy", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert "warning" in result.stderr
+    assert list((cloud.cfg / REPORT).iterdir()) == []
+    assert not [path for path in files if path.exists()]
+
+
+@pytest.mark.parametrize(("code", "text"), [(1, "srdp_spike_"), (75, "run just spike-lakehouse-destroy again")])
+def test_leftover_keeps_secrets(cloud: Cloud, code: int, text: str) -> None:
+    """A delete that fails or still waits keeps every file and the environment."""
+    files = write_all(cloud)
+    cloud.stub("uv", f"exit {code}")
+    result = run_just("spike-lakehouse-destroy", env=cloud.env)
+    assert result.returncode == code, result.stderr
+    assert text in result.stderr
+    assert all(path.exists() for path in files)
+    assert not [call for call in cloud.calls() if " down " in call]
+
+
+@pytest.mark.parametrize(("code", "kept"), [(1, False), (75, True)])
+def test_failed_destroy_forgets_the_stored_id(cloud: Cloud, code: int, *, kept: bool) -> None:
+    """After a failure the next run looks by name, so a lakehouse that the stored ID does not name goes too."""
+    write_all(cloud)
+    cloud.stub("uv", f"exit {code}")
+    run_just("spike-lakehouse-destroy", env=cloud.env)
+    assert ("LAKEHOUSE_SPIKE_ID" in stored(cloud)) is kept
+    assert "LAKEHOUSE_SPIKE_WRITER_CLIENT_SECRET" in stored(cloud)
+
+
+@pytest.mark.parametrize(("code", "said"), [(0, False), (1, True), (2, False), (3, True), (75, False)])
+def test_failed_run_names_destroy(cloud: Cloud, code: int, *, said: bool) -> None:
+    """A failed part on ovh says that the lakehouse still runs and how to remove it."""
+    write_cloud_file(cloud.home, cloud_values())
+    cloud.stub("docker", f"exit {code}")
+    result = run_just("spike-lakehouse-run", "ovh", "catalog", env=cloud.env)
+    assert result.returncode == code, result.stderr
+    assert ("still runs" in result.stderr) is said
+    assert ("just spike-lakehouse-destroy" in result.stderr) is said
+
+
+def test_failed_local_run_names_nothing(cloud: Cloud) -> None:
+    """A local part costs nothing."""
+    cloud.stub("docker", "exit 1")
+    result = run_just("spike-lakehouse-run", "local", "catalog", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert "spike-lakehouse-destroy" not in result.stderr
