@@ -423,8 +423,7 @@ class IcebergCatalog(LakeCatalog):
 
         Raises:
             LakeRegisterError: The rows are written, but the version is not registered.
-            duckdb.Error: The rows are not written. This includes a column type that Iceberg refuses,
-                and a new or changed nested column, which DuckDB cannot add to an existing Iceberg table.
+            duckdb.Error: The rows are not written. This includes a column type that Iceberg refuses.
         """
         _, schema, table = ref.split(".")
         if _table_exists(conn, schema, table):

@@ -18,6 +18,8 @@ Vijf open punten bij SRDP raakten de demo: SRDP-issues 55, 80, 203 en 204, en SR
 Op 29 december 2026 is SRDP-PR 215 (commit `ce7e323c`) gericht overgenomen (#672), met Zitadel 4.23.2, oauth2-proxy 7.15.6 en Dagster 1.13.35.
 Traefik bleef op 3.8.3, want SRDP-PR 215 gaat naar 3.7.23 en dat is ouder.
 `orjson` blijft in `uv.lock`, omdat `dlt` het nodig heeft.
+Dezelfde dag volgde SRDP-PR 216 (commit `6498aa53`) met elf Python-pakketten, en Starlette 1.11.2 uit SRDP-PR 217.
+marimo 0.26.1 weigert een websocket van een adres dat het niet kent, dus deze kopie geeft het publieke adres mee met `--allow-origins`.
 Zelfregistratie stond bij nieuwe installaties hier al uit.
 Schrijf in een issue, PR, comment of commitbericht "SRDP-issue 204" of "SRDP-PR 208", zonder link.
 Een link of `srdp-hub/srdp#<n>` zet daar een melding in de tijdlijn bij SRDP.
@@ -27,15 +29,14 @@ Een kaal `#204` verwijst naar een issue van deze repository.
 
 | Omgeving | Versie | Bron |
 |:---|:---|:---|
-| Deze kopie | 2.0.0 | `uv.lock` (pakket `duckdb`, regel 716-717) |
+| Deze kopie | 2.0.1 | `uv.lock` (pakket `duckdb`) |
 | Ondergrens | `duckdb>=2.0.0` | `pyproject.toml:30` |
 | Images | Volgt `uv.lock` via `uv sync`. Geen Dockerfile pint DuckDB. | `deploy/docker/srdp-setup.Dockerfile`, `projects/cbs-example/Dockerfile` |
 | Spike | 2.0.1 | Geen code in deze repo, want de spike ging aan de kopie vooraf |
-| dlt-probe | dlt 1.33.0 met DuckDB 2.0.0 | `projects/hr/probes/dlt_ducklake.py` en `uv.lock` |
+| dlt-probe | dlt 1.33.0 met DuckDB 2.0.0 op het moment van de proef | `projects/hr/probes/dlt_ducklake.py` |
 | Spike #368 | 2.0.0, en 2.0.1 als nieuwste in de clientmatrix | `CLIENT_MATRIX` in `spikes/ducklake-s3/cases.py` (`duckdb` zonder pin) en het logboek van de run |
 
-De spike draaide dus op een andere patchversie dan de kopie.
-Een gedrag dat alleen in de spike is gezien, staat bij de valkuil waar het hoort.
+De kopie stond tot 29 december 2026 op 2.0.0, dus oudere metingen in deze docs noemen die versie.
 
 ## Uitbreidpunten
 
@@ -173,8 +174,8 @@ De fout is hier nagespeeld met een Postgres-catalogus en bestanden op lokale sch
 
 | DuckDB | DuckLake-extensie | Uitkomst |
 |:---|:---|:---|
-| 2.0.0, de versie in `uv.lock` | `417a9117f5` | wist de bestanden |
-| 2.0.1, de nieuwste release op 24 december 2026 | `08089b16dc` | wist de bestanden |
+| 2.0.0, in `uv.lock` tot 29 december 2026 | `417a9117f5` | wist de bestanden |
+| 2.0.1, de versie in `uv.lock` | `08089b16dc` | wist de bestanden |
 
 De oplossing ([PR 2139](https://github.com/duckdb/ducklake/pull/2139)) staat sinds 24 december 2026 op `main` van DuckLake en zit nog in geen release.
 De test `tests/io/test_commit_reply_lost.py` speelt de fout na en staat op `xfail`.
@@ -247,11 +248,10 @@ De schrijver krijgt dan wel dezelfde foutmelding, dus een nieuwe poging voegt de
 
 **Oorzaak.**
 Een LazyFrame dat is afgeleid van een input van de IO-manager crasht met "connection is busy with another call".
-Dit is gezien met DuckDB 2.0.1 in de spike.
+Dit is gezien met DuckDB 2.0.1 in de spike, en op 29 december 2026 opnieuw in de kopie met DuckDB 2.0.1 en Polars 2.2.0.
 
 **Oplossing.**
 Roep altijd eerst `.collect()` aan op de inputs van de IO-manager.
-De kopie pint DuckDB 2.0.0, dus controleer dit gedrag opnieuw in de kopie.
 
 ### Verbinding zonder contextmanager
 

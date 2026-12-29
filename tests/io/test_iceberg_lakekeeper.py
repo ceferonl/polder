@@ -265,9 +265,8 @@ def test_overwrite_changes_the_only_column(iceberg_lake, conn, after, columns):
     [
         ("SELECT 'x' AS extra, error('source failed')::BIGINT AS id", "source failed"),
         ("SELECT 1::UBIGINT AS id, 'x' AS extra", "UBIGINT"),
-        ("SELECT 1 AS id, {'a': 1} AS nested, 'x' AS extra", "Nested Types"),
     ],
-    ids=["source-error", "refused-type", "nested-column"],
+    ids=["source-error", "refused-type"],
 )
 def test_failed_overwrite_keeps_the_table(iceberg_lake, conn, source, message):
     """A failing overwrite undoes its schema change, keeps rows and versions, and leaves a usable connection."""
@@ -283,6 +282,17 @@ def test_failed_overwrite_keeps_the_table(iceberg_lake, conn, source, message):
     assert _versions(iceberg_lake.writer, conn) == before
     _write(iceberg_lake, conn, pl.DataFrame({"id": [2]}))
     assert _rows(conn) == [(2,)]
+
+
+def test_overwrite_adds_and_changes_a_nested_column(iceberg_lake, conn):
+    """A nested column can arrive later, and its fields can change."""
+    _write(iceberg_lake, conn, pl.DataFrame({"id": [1]}))
+
+    _write(iceberg_lake, conn, pl.DataFrame({"id": [2], "nested": [{"a": 1}]}))
+    assert _rows(conn) == [(2, {"a": 1})]
+
+    _write(iceberg_lake, conn, pl.DataFrame({"id": [3], "nested": [{"a": 1, "b": "x"}]}))
+    assert _rows(conn) == [(3, {"a": 1, "b": "x"})]
 
 
 def test_lost_commit_race_is_raised(iceberg_lake, conn):
