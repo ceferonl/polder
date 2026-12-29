@@ -58,8 +58,7 @@ paths:
 
 ## Wat het doet
 
-Dit gebied zet het platform neer, op Docker Compose of op Kubernetes.
-Beide gebruiken dezelfde platformimages en dezelfde setupstap.
+Dit gebied zet het platform neer, op Docker Compose of op Kubernetes, met op beide dezelfde platformimages en dezelfde setupstap.
 `srdp.toml` bevat de gedeelde instellingen, en de `Justfile` bevat de recepten.
 [Deployment](../06-deployment.md) beschrijft de stappen per doel.
 
@@ -242,6 +241,7 @@ Een map zonder manifest is geen bruikbare back-up.
 
 - Elke service zonder `build` in `deploy/docker/docker-compose.yml` heeft standaard een image met een vaste digest: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest`.
 - De chart rendert geen secret van het platform zelf, met de basiswaarden, de lokale waarden en een externe Postgres: `tests/deploy/test_chart.py:test_chart_renders_no_platform_secret`.
+- marimo accepteert op Compose en in de chart alleen een WebSocket van zijn publieke adres: `tests/deploy/test_compose.py:test_marimo_accepts_its_public_origin` en `tests/deploy/test_chart.py:test_marimo_accepts_its_public_origin`.
 - De setupstap ontneemt `PUBLIC` het recht om met de catalogusdatabase te verbinden, en geeft dat recht aan de schrijfrol en de leesrol: `tests/setup/test_bootstrap.py:test_only_the_target_roles_may_connect`.
 - De back-up maakt eerst de dump, dan de kopie van het lake en als laatste het manifest: `tests/backup/test_job.py:test_order_is_dump_then_lake_then_manifest`.
 - Een plan in Atlantis laadt alleen het bestand met de sleutels van het plan-account: `tests/deploy/test_padc_scripts.py:test_padc_tofu_loads_own_account`.
