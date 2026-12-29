@@ -371,7 +371,8 @@ def test_resume_creates_only_missing_parts(fake: FakeApi, api: "lh_api.Lakehouse
     api.create_account("lh-1", "writer", "DATA_OWNER", timeout=60)
 
     assert fake.posts() == [f"{USERS}/u-1/credentials/revoke", f"{USERS}/u-1/credential"]
-    assert fake.calls.index(("POST", f"{USERS}/u-1/credentials/revoke")) > fake.calls.index(("GET", f"{USERS}/u-1"))
+    last_get = max(index for index, call in enumerate(fake.calls) if call == ("GET", f"{USERS}/u-1"))
+    assert fake.calls.index(("POST", f"{USERS}/u-1/credentials/revoke")) > last_get
 
 
 def test_resume_repairs_missing_role(fake: FakeApi, api: "lh_api.LakehouseApi") -> None:
@@ -619,6 +620,144 @@ def test_usage_shows_only_lakehouse_lines(
 
     assert "lakehouse-compute" in caplog.text
     assert "volume" not in caplog.text
+
+
+@pytest.mark.parametrize("start", ["UPDATING", "OUT_OF_SYNC", "SUSPENDED", "UNKNOWN"])
+@pytest.mark.parametrize("settled", ["READY", "ERROR"])
+def test_reset_schemas_remakes_an_unsettled(
+    fake: FakeApi, api: "lh_api.LakehouseApi", start: str, settled: str
+) -> None:
+    """A schema that is neither being made nor deleted loses its data once it settles."""
+    fake.on("GET", CATALOGS, [resource("cat-1", "srdp_spike")])
+    fake.on("GET", SCHEMAS, [resource("s-1", "bronze", start)])
+    fake.on(
+        "GET",
+        f"{SCHEMAS}/s-1",
+        resource("s-1", "bronze", start),
+        resource("s-1", "bronze", settled),
+        GONE,
+    )
+    fake.on("DELETE", f"{SCHEMAS}/s-1", resource("s-1", "bronze", "DELETING"))
+    fake.on("POST", SCHEMAS, resource("s-2", "bronze", "CREATING"))
+    fake.on("GET", f"{SCHEMAS}/s-2", resource("s-2", "bronze"))
+
+    api.reset_schemas("lh-1", ["bronze"], timeout=60)
+
+    assert fake.calls[2:6] == [
+        ("GET", f"{SCHEMAS}/s-1"),
+        ("GET", f"{SCHEMAS}/s-1"),
+        ("DELETE", f"{SCHEMAS}/s-1?force=true"),
+        ("GET", f"{SCHEMAS}/s-1"),
+    ]
+    assert fake.posts() == [SCHEMAS]
+
+
+def test_unsettled_schema_names_its_state(fake: FakeApi, api: "lh_api.LakehouseApi") -> None:
+    fake.on("GET", CATALOGS, [resource("cat-1", "srdp_spike")])
+    fake.on("GET", SCHEMAS, [resource("s-1", "bronze", "OUT_OF_SYNC")])
+    fake.on("GET", f"{SCHEMAS}/s-1", resource("s-1", "bronze", "OUT_OF_SYNC"))
+
+    with pytest.raises(lh_api.StillWaitingError, match=r"bronze.*OUT_OF_SYNC"):
+        api.reset_schemas("lh-1", ["bronze"], timeout=0)
+    assert [method for method, _ in fake.calls if method != "GET"] == []
+
+
+def test_reset_schemas_in_error_and_deleting(fake: FakeApi, api: "lh_api.LakehouseApi") -> None:
+    """A schema in ERROR is deleted, one in DELETING is only waited for, and both are made again."""
+    fake.on("GET", CATALOGS, [resource("cat-1", "srdp_spike")])
+    fake.on("GET", SCHEMAS, [resource("s-1", "bronze", "ERROR"), resource("s-2", "silver", "DELETING")])
+    fake.on("DELETE", f"{SCHEMAS}/s-1", resource("s-1", "bronze", "DELETING"))
+    fake.on("GET", f"{SCHEMAS}/s-1", GONE)
+    fake.on("GET", f"{SCHEMAS}/s-2", resource("s-2", "silver", "DELETING"), GONE)
+    fake.on("POST", SCHEMAS, resource("s-3", "bronze", "CREATING"), resource("s-4", "silver", "CREATING"))
+    fake.on("GET", f"{SCHEMAS}/s-3", resource("s-3", "bronze"))
+    fake.on("GET", f"{SCHEMAS}/s-4", resource("s-4", "silver"))
+
+    api.reset_schemas("lh-1", ["bronze", "silver"], timeout=60)
+
+    assert [path for method, path in fake.calls if method == "DELETE"] == [f"{SCHEMAS}/s-1?force=true"]
+    assert [spec["name"] for _, spec in fake.bodies] == ["bronze", "silver"]
+
+
+def test_destroy_tolerates_a_short_error(fake: FakeApi, cli: Callable[..., int]) -> None:
+    """A lakehouse in ERROR can still show ERROR just after its DELETE."""
+    broken = resource("lh-1", "srdp_spike_abc", "ERROR")
+    fake.on("GET", HOUSES, [broken], [])
+    fake.on("GET", HOUSE, broken, broken, broken, GONE)
+    fake.on("GET", USERS, [])
+    fake.on("DELETE", HOUSE, resource("lh-1", "srdp_spike_abc", "DELETING"))
+
+    assert cli("destroy") == 0
+
+
+def test_error_that_stays_is_not_deleted(fake: FakeApi, api: "lh_api.LakehouseApi") -> None:
+    fake.on("GET", HOUSE, resource("lh-1", "srdp_spike_abc", "ERROR", "stuck"))
+    fake.on("GET", USERS, [])
+    fake.on("DELETE", HOUSE, resource("lh-1", "srdp_spike_abc", "DELETING"))
+
+    with pytest.raises(lh_api.LakehouseError, match=r"not deleted.*stuck"):
+        api.delete("lh-1", timeout=600)
+
+    after = fake.calls[fake.calls.index(("DELETE", f"{HOUSE}?force=true")) + 1 :]
+    assert after == [("GET", HOUSE)] * (lh_api.ERROR_GRACE_POLLS + 1)
+
+
+def test_destroy_by_name_deletes_a_ready_one(fake: FakeApi, cli: Callable[..., int]) -> None:
+    fake.on("GET", HOUSES, [resource("lh-1", "srdp_spike_abc")], [])
+    fake.on("GET", HOUSE, resource("lh-1", "srdp_spike_abc"), GONE)
+    fake.on("GET", USERS, [])
+    fake.on("DELETE", HOUSE, resource("lh-1", "srdp_spike_abc", "DELETING"))
+
+    assert cli("destroy") == 0
+    assert [path for method, path in fake.calls if method == "DELETE"] == [f"{HOUSE}?force=true"]
+
+
+@pytest.mark.parametrize("name", ["TF_VAR_service_name", "OVH_CLIENT_ID", "OVH_CLIENT_SECRET"])
+def test_empty_setting_is_refused(
+    fake: FakeApi,
+    cli: Callable[..., int],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    name: str,
+) -> None:
+    monkeypatch.setenv(name, "")
+
+    assert cli("check") == 1
+    assert f"set {name}" in caplog.text
+    assert fake.calls == []
+
+
+def test_usage_selects_on_kind_not_name(
+    fake: FakeApi, cli: Callable[..., int], caplog: pytest.LogCaptureFixture
+) -> None:
+    """A bucket with lakehouse in its name is storage, and a section named after the lakehouse counts."""
+    usage = {
+        "hourlyUsage": {
+            "storage": [{"bucketName": "srdp-lakehouse-data", "name": "analytics-1", "type": "storage-standard"}],
+            "lakehouse": [{"quantity": 7.5}],
+        },
+        "monthlyUsage": {"instance": [{"reference": "b3-8", "planCode": "data-analytics.b3-8", "name": "x"}]},
+    }
+    fake.on("GET", f"/v1/cloud/project/{PROJECT}/usage/current", usage)
+
+    assert cli("usage") == 0
+
+    assert '{"lakehouse": [{"quantity": 7.5}]}' in caplog.text
+    assert "data-analytics.b3-8" in caplog.text
+    assert "srdp-lakehouse-data" not in caplog.text
+
+
+def test_usage_without_match_names_the_sections(
+    fake: FakeApi, cli: Callable[..., int], caplog: pytest.LogCaptureFixture
+) -> None:
+    usage = {"hourlyUsage": {"storage": [{"bucketName": "my-lakehouse"}]}, "resourcesUsage": [], "totalPrice": 9}
+    fake.on("GET", f"/v1/cloud/project/{PROJECT}/usage/current", usage)
+
+    assert cli("usage") == 0
+
+    assert "no lakehouse or analytics usage" in caplog.text
+    assert "hourlyUsage, resourcesUsage, totalPrice" in caplog.text
+    assert "my-lakehouse" not in caplog.text
 
 
 def test_usage_shows_no_resource_id(fake: FakeApi, cli: Callable[..., int], caplog: pytest.LogCaptureFixture) -> None:

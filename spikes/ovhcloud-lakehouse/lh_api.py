@@ -34,6 +34,16 @@ REQUEST_SECONDS = 30
 # Below the 540 seconds that a recipe may take.
 DEFAULT_TIMEOUT = 480
 SETTING_PREFIX = "LAKEHOUSE_SPIKE_"
+# A resource that was in ERROR before its DELETE can show ERROR for a moment after it: 60 seconds.
+ERROR_GRACE_POLLS = 6
+# A schema in one of these states is being made or deleted, so it holds no old data.
+BUSY_SCHEMA = frozenset({"CREATING", "CREATION_PLANNED", "DELETING"})
+SETTLED = frozenset({"READY", "ERROR"})
+USAGE_WORDS = re.compile("lakehouse|analytics", re.IGNORECASE)
+# Fields that say what a usage line is about, unlike a name that someone chose.
+KIND_FIELDS = frozenset(
+    {"category", "flavor", "kind", "planCode", "product", "reference", "service", "serviceType", "type"}
+)
 
 LOG = logging.getLogger("lh_api")
 # A UUID, or 32 hex digits.
@@ -223,7 +233,8 @@ class Token(WireModel):
 class Settings(BaseSettings):
     """The API account and the project, from the environment."""
 
-    model_config = SettingsConfigDict(hide_input_in_errors=True)
+    # An empty value counts as not set: an empty project number would mangle every redacted message.
+    model_config = SettingsConfigDict(env_ignore_empty=True, hide_input_in_errors=True)
 
     project_id: str = Field(validation_alias="TF_VAR_service_name")
     client_id: str = Field(validation_alias="OVH_CLIENT_ID")
@@ -355,16 +366,19 @@ class LakehouseApi:
         """Delete the named schemas with their data and make them again, empty.
 
         A schema that is being made or deleted is only waited for, so a repeated call continues.
+        Every other schema is deleted once it is READY or in ERROR.
 
         Raises:
-            LakehouseError: A schema is in ERROR.
+            LakehouseError: A new schema is in ERROR.
             StillWaitingError: The time is up.
         """
         deadline = time.monotonic() + timeout
         schemas = f"{self._houses}/{lakehouse_id}/catalog/{self._catalog_id(lakehouse_id)}/schema"
         found = {schema.name: schema for schema in self._list(schemas, Resource) if schema.name in names}
-        doomed = {name: schema for name, schema in found.items() if schema.status in {"READY", "ERROR"}}
-        for schema in doomed.values():
+        doomed = {name: schema for name, schema in found.items() if schema.status not in BUSY_SCHEMA}
+        for name, schema in doomed.items():
+            if schema.status not in SETTLED:
+                self._wait_settled(f"{schemas}/{schema.id}", f"schema {name}", deadline)
             self._delete(f"{schemas}/{schema.id}")
         doomed |= {name: schema for name, schema in found.items() if schema.status == "DELETING"}
         for name, schema in doomed.items():
@@ -402,9 +416,16 @@ class LakehouseApi:
         return True
 
     def usage(self) -> list[str]:
-        """Read the lines of the current usage that mention a lakehouse or analytics."""
+        """Read the parts of the current usage whose kind is a lakehouse or analytics.
+
+        Without one, the single line names the top-level sections of the answer.
+        """
         response = self._send("GET", USAGE_URL.format(project_id=self._project_id))
-        found = _matching(_parse(TypeAdapter(object), response, "usage"))
+        answer = _parse(TypeAdapter(object), response, "usage")
+        found = list(_matching(answer))
+        if not found:
+            sections = ", ".join(answer) if isinstance(answer, dict) else ""
+            found = [f"no lakehouse or analytics usage; top-level sections of the answer: {sections or 'none'}"]
         return [_RESOURCE_ID.sub("<id>", _redact(line, self._project_id)) for line in found]
 
     def _revoke_all(self, house: str) -> None:
@@ -479,13 +500,33 @@ class LakehouseApi:
 
         self._poll(ready, deadline, what)
 
+    def _wait_settled(self, path: str, what: str, deadline: float) -> None:
+        """Wait until the resource is READY or in ERROR; a time-out names the last state."""
+        state = ""
+
+        def settled() -> bool | None:
+            nonlocal state
+            state = self._get(path, Resource).status
+            return True if state in SETTLED else None
+
+        try:
+            self._poll(settled, deadline, what)
+        except StillWaitingError:
+            msg = f"still waiting for {what}, which is {state}"
+            raise StillWaitingError(msg) from None
+
     def _wait_gone(self, path: str, what: str, deadline: float) -> None:
+        errors = 0
+
         def gone() -> bool | None:
+            nonlocal errors
             try:
                 resource = self._get(path, Resource)
             except NotFoundError:
                 return True
-            self._check_error(resource, f"{what}, not deleted,")
+            errors = errors + 1 if resource.status == "ERROR" else 0
+            if errors > ERROR_GRACE_POLLS:
+                self._check_error(resource, f"{what}, not deleted,")
             return None
 
         self._poll(gone, deadline, f"deletion of {what}")
@@ -575,20 +616,24 @@ def _connection(state: ConnectionState) -> Connection | None:
 
 
 def _matching(node: object) -> Iterator[str]:
-    """Yield each outermost object with a text that mentions a lakehouse or analytics."""
+    """Yield each outermost object or section that is about a lakehouse or analytics.
+
+    An object is when one of its ``KIND_FIELDS`` says so, a section when its key does.
+    """
     if isinstance(node, dict):
         if any(
-            isinstance(value, str) and re.search("lakehouse|analytics", value, re.IGNORECASE) for value in node.values()
+            key in KIND_FIELDS and isinstance(value, str) and USAGE_WORDS.search(value) for key, value in node.items()
         ):
             yield json.dumps(node)
             return
-        children = list(node.values())
+        for key, value in node.items():
+            if USAGE_WORDS.search(key) and value not in (None, [], {}):
+                yield json.dumps({key: value})
+            else:
+                yield from _matching(value)
     elif isinstance(node, list):
-        children = node
-    else:
-        return
-    for child in children:
-        yield from _matching(child)
+        for child in node:
+            yield from _matching(child)
 
 
 def settings_lines(connection: Connection, accounts: Mapping[str, Credentials]) -> list[str]:
@@ -729,7 +774,7 @@ def _run(args: argparse.Namespace, api: LakehouseApi, settings: Settings) -> Non
         case "destroy":
             _destroy(api, settings, deadline)
         case "usage":
-            for line in api.usage() or ["no lakehouse or analytics usage"]:
+            for line in api.usage():
                 LOG.info("%s", line)
 
 
