@@ -61,6 +61,7 @@ TOPIC_RULES = {
 # A dot can also be written as [.], as in the --include pattern of a recipe.
 OLD_TOPICS = re.compile(r"srdp(\.|\[\.\])(gold\1materialized|hr\1contract\1changed|uc3\1(dlt|delivered))")
 OLD_IMAGES = re.compile(r"srdp-(oeapi-api|hr-dashboard|platform-setup)\b")
+FIRST_RELEASE_WITH_OWN_NAMES = 23
 REPORTS = ("docs/demo/testrun-azure.md", "docs/demo/testrun-scaleway.md")
 
 
@@ -164,6 +165,18 @@ def test_release_images_have_own_names() -> None:
     images = workflow()["env"]["PROJECT_IMAGES"].split()
     assert {"oeapi-api", "hr-dashboard", "platform-setup"} <= set(images)
     assert [image for image in images if image.startswith("srdp")] == []
+
+
+def test_pins_are_one_release() -> None:
+    """Every pin names one release, because the topics of the charts and of the images must match."""
+    pins = {
+        f"{name}:{number}": found[1]
+        for name, number, line in tracked_lines("deploy/gitops", "Justfile")
+        if (found := re.search(r'(?:^  version: |_platform_version := )"(0\.1\.0-rc\.\d+)"', line))
+    }
+    assert len(pins) == 8
+    assert len(set(pins.values())) == 1
+    assert int(next(iter(pins.values())).rsplit(".", 1)[1]) >= FIRST_RELEASE_WITH_OWN_NAMES
 
 
 @pytest.mark.parametrize("pattern", [OLD_TOPICS, OLD_IMAGES], ids=["topics", "images"])
