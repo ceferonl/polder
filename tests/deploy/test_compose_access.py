@@ -42,6 +42,23 @@ def services(path) -> dict:
             "streamlit-hr",
             ["zitadel-login-errors", "zitadel-auth-token", "require-hr-reader", "strip-access-token"],
         ),
+        (
+            "gateway.yml",
+            "gravitee-portal",
+            [
+                "zitadel-login-errors",
+                "zitadel-auth-token",
+                "require-hr-reader",
+                "strip-access-token",
+                "no-authorization",
+            ],
+        ),
+        # The page calls this API itself, and a background call cannot follow a redirect to the login.
+        (
+            "gateway.yml",
+            "gravitee-portal-api",
+            ["zitadel-auth-token", "require-hr-reader", "strip-access-token", "no-authorization"],
+        ),
     ],
 )
 def test_router_asks_for_the_role(file: str, router: str, middlewares: list[str]) -> None:
@@ -56,9 +73,9 @@ def test_marquez_asks_for_the_role() -> None:
 
 
 def test_gates_ask_for_the_right_roles() -> None:
-    """hr-reader opens the HR dashboard only, and an administrator opens everything."""
+    """hr-reader opens the HR dashboard and the developer portal, and an administrator opens everything."""
     admin = routing("srdp.yml")["middlewares"]["require-platform-admin"]["forwardAuth"]
-    hr = routing("hr-dashboard.yml")["middlewares"]["require-hr-reader"]["forwardAuth"]
+    hr = routing("srdp.yml")["middlewares"]["require-hr-reader"]["forwardAuth"]
     assert admin["address"] == "http://api:8000/authorize?role=platform-admin"
     assert hr["address"] == "http://api:8000/authorize?role=hr-reader&role=platform-admin"
     assert admin["authRequestHeaders"] == hr["authRequestHeaders"] == ["Authorization", IDENTITY_HEADER]
@@ -77,7 +94,7 @@ def test_token_is_stripped() -> None:
     assert headers == {"customRequestHeaders": {IDENTITY_HEADER: ""}}
 
 
-@pytest.mark.parametrize("file", ["srdp.yml", "monitoring.yml", "hr-dashboard.yml"])
+@pytest.mark.parametrize("file", ["srdp.yml", "monitoring.yml", "hr-dashboard.yml", "gateway.yml"])
 def test_no_app_receives_the_login_cookie(file: str) -> None:
     """The last middleware of every route with a login check removes all cookies."""
     chains = [router.get("middlewares", []) for router in routing(file)["routers"].values()]

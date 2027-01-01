@@ -200,6 +200,13 @@ http:
         authRequestHeaders:
           - "Authorization"
           - "X-Auth-Request-Access-Token"
+    # The same check for the HR dashboard and the developer portal.
+    require-hr-reader:
+      forwardAuth:
+        address: "http://api:8000/authorize?role=hr-reader&role=platform-admin"
+        authRequestHeaders:
+          - "Authorization"
+          - "X-Auth-Request-Access-Token"
     # An empty value removes the header, so the app never sees the token.
     strip-access-token:
       headers:

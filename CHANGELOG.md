@@ -21,11 +21,14 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   A project can give a table another role with `CatalogAccess`, and `streamlit.requiredRole` in the chart asks for a role on the dashboard.
   Follow [Upgrade to the role check](docs/06-deployment.md#upgrade-to-the-role-check) before you upgrade.
 - Marquez and Grafana need the role `platform-admin`, on Compose and in the chart.
+- The developer portal needs the platform sign-in and the role `hr-reader` or `platform-admin`.
+  Run `just docker-oidc` on Compose or `just padc-oidc <env>` on OVHcloud once after the upgrade, so Zitadel knows the callback of the portal.
 - The logs of Traefik, the API, OAuth2-Proxy and Marquez hold no query string, and Alloy redacts tokens before Loki.
   The access log of Zitadel is off on Compose, as in the chart.
 
 ### Changed
 
+- The API answers 404 on a path with an extra slash at the end, and no longer redirects to the path without it.
 - marimo starts with `--allow-origins` and its public address on both targets, because marimo 0.26.1 refuses a WebSocket from another origin.
 - Apps behind the login receive no cookies, so an app cannot use cookies of its own. OpenMetadata keeps them, because it stores its session in a cookie.
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.

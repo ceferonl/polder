@@ -1157,11 +1157,17 @@ The public Traefik refuses `%2F` with the middleware `no-encoded-slash` and the 
 | `gateway.<domain>` | The gateway of Gravitee |
 | `portal.<domain>` | The developer portal and its API under `/portal/` |
 
+The public Traefik asks for the platform sign-in and for the role `hr-reader` or `platform-admin` on the portal host.
+Without a session, the page redirects to the sign-in and the API under `/portal/` answers 401.
+The gateway host asks for no sign-in, because the gateway checks the token itself.
+
 The edge has no route for `/management`, `/_node` or the console.
 The edge removes `Cookie` on both hosts, and `Authorization` on the portal host.
-Thus you cannot sign in to the portal from the internet.
-Nobody on the internet can then guess the password of `admin`.
-The catalogue stays readable without a login, because both APIs are public.
+Thus the sign-in of Gravitee itself does not work, and nobody can guess the password of `admin`.
+
+Run `just padc-oidc dev` once after the first rollout of this route.
+It registers the callback address of the portal in Zitadel, which it reads from the Ingress `portal-auth-ingress`.
+Before that, Zitadel refuses a sign-in that starts on the portal.
 
 | Host | Average per client address | Burst |
 |:---|:---|:---|
@@ -3515,6 +3521,8 @@ Follow these steps once, when an installation upgrades to the first release with
 From that release, Dagster, the SQL console and the table previews of the API need that role.
 Marquez and Grafana need it from the first release after chart `0.1.0-rc.18`.
 The HR dashboard needs `hr-reader` or `platform-admin`.
+The developer portal needs one of the same two roles.
+On dev, its route comes from git and not from the chart, as [Public entry of the gateway on dev](#public-entry-of-the-gateway-on-dev) describes.
 
 1. Create the role before the upgrade, with the code of the new release.
    Run `just docker-oidc` on Compose, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.

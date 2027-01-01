@@ -218,3 +218,11 @@ def test_dagster_url_comes_from_the_setting(monkeypatch):
     [response] = _get_all([("/dagster/assets", {})])
     assert response.json() == {"assets": []}
     assert urls == ["http://dagster.example.test/graphql"]
+
+
+@pytest.mark.parametrize("path", ["/catalog/tables/", "/dagster/runs/", "/authorize/"])
+def test_trailing_slash_gives_no_redirect(path: str) -> None:
+    """The host of a redirect would be the internal name that a proxy calls."""
+    response = _get_all([(path, {})])[0]
+    assert response.status_code == httpx.codes.NOT_FOUND
+    assert "location" not in response.headers

@@ -79,15 +79,15 @@ Er zijn twee rollen, en de API leest ze uit het token van Zitadel.
 | OEAPI-API | `hr-reader` |
 | Kolommen, aantal rijen en voorbeeldrijen van `gold.hr_*` en `platinum.fte_per_ou` | `hr-reader` of `platform-admin` |
 | Kolommen, aantal rijen en voorbeeldrijen van elke andere tabel | `platform-admin` |
-| HR-dashboard | `hr-reader` of `platform-admin` |
+| HR-dashboard, en de developer portal tot [#677](https://github.com/ceferonl/polder/issues/677) een basisrol maakt | `hr-reader` of `platform-admin` |
 | Dagster, de SQL-console, Marquez en Grafana | `platform-admin` |
 | Namen van schema's en tabellen, runs en assets van Dagster, `/token`, `POST /ingest/income` van `cbs-example` en de andere apps | alleen de login |
 
-Voor Dagster, de SQL-console, Marquez, Grafana en het HR-dashboard doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
+Voor Dagster, de SQL-console, Marquez, Grafana, het HR-dashboard en de developer portal doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
 De API controleert het token en antwoordt met 204, 401 of 403.
 Alleen een antwoord 2xx laat de aanroep door, dus zonder werkende API gaan deze apps dicht.
 Traefik haalt het token van de sessie daarna uit de aanroep, zodat de app het niet krijgt.
-Een bearer-token dat de aanroeper zelf meestuurt, gaat wel door naar de app.
+Een bearer-token dat de aanroeper zelf meestuurt, gaat wel door naar de app, behalve bij de portal.
 Op pad C hoort de rolcontrole van `dagster.ops.<domain>` in dezelfde commit als de nieuwe versie van de chart, omdat de chart de middlewares maakt.
 Wie de rol mist, ziet een pagina met de naam van de rol en een link om opnieuw in te loggen.
 

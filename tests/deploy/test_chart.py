@@ -2478,11 +2478,7 @@ def test_hr_layer_gates_the_dashboard() -> None:
 def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
     """Both targets ask the API for the same roles with the same headers."""
     dynamic = REPO_ROOT / "config" / "traefik" / "dynamic"
-    gates = {
-        **yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"],
-        **yaml.safe_load((dynamic / "hr-dashboard.yml").read_text())["http"]["middlewares"],
-    }
-    compose = gates[name]["forwardAuth"]
+    compose = yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"][name]["forwardAuth"]
     chart = find(local, "Middleware", name)["spec"]["forwardAuth"]
     assert chart["address"] == compose["address"].replace("http://api:8000/", "http://api.srdp.svc.cluster.local:80/")
     assert chart["authRequestHeaders"] == compose["authRequestHeaders"]

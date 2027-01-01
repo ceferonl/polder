@@ -1,7 +1,7 @@
 # Zitadel: rollen in het access token en Entra als IdP
 
 De OEAPI-API leest de rollen van een aanroeper uit het access token van Zitadel.
-De rolcontrole van de catalogus-API, Dagster, de SQL-console en het HR-dashboard leest hetzelfde token.
+De rolcontrole van de catalogus-API, Dagster, de SQL-console, het HR-dashboard en de developer portal leest hetzelfde token.
 `just docker-oidc`, `just local-oidc` en `just padc-oidc <env>` zetten de rolinstellingen en maken de rol `platform-admin`.
 De rol `hr-reader` komt van de recepten hieronder.
 Deze pagina geeft de scopes en de claim die de API valideert, en de console-stappen als uitleg.

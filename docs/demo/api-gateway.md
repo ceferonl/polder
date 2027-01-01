@@ -11,7 +11,7 @@ De werking staat in [Integratie](../architecture/integration.md#gravitee).
 |---|---|
 | `https://gateway.<domein>/oeapi/persons` | de OEAPI via de gateway, versie 1 (uitgefaseerd) |
 | `https://gateway.<domein>/v2/oeapi/persons` | de OEAPI via de gateway, versie 2 |
-| `https://portal.<domein>/` | de developer portal, openbaar en alleen-lezen |
+| `https://portal.<domein>/` | de developer portal, alleen-lezen en achter de login met de rol `hr-reader` of `platform-admin` |
 | `https://api.<domein>/persons` | de router direct, zoals in pad A |
 
 Het commando `just --evaluate domain` toont het domein.
@@ -23,15 +23,20 @@ Op de nieuwe hostnamen is hij niet getest.
 De [resultaten van die test](../reference/integratielaag-op-dev.md#test-van-de-publieke-ingang-op-25-december-2026) noemen de metingen.
 De lijst [Niet getest](../reference/integratielaag-op-dev.md#niet-getest) noemt wat niet getest is.
 De router staat daar op `https://api.<domein>`.
-Inloggen op de portal kan daar niet van buiten.
 De sectie [Public entry of the gateway on dev](../06-deployment.md#public-entry-of-the-gateway-on-dev) beschrijft de ingang en het beheer ervan.
 
 ## Keuzes voor de portal en Gravitee
 
-De portal staat niet achter forwardAuth.
-Dat zou extra OIDC-redirects in oauth2-proxy vragen.
-De portal is openbaar en alleen-lezen.
-Een login op de portal via Zitadel en de beheerconsole achter SSO zijn niet gebouwd.
+De portal staat achter de login van het platform en vraagt de rol `hr-reader` of `platform-admin`, zoals het HR-dashboard.
+Traefik controleert de rol voor de pagina en voor de API onder `/portal/`.
+Zonder sessie stuurt de pagina door naar de login, en geeft de API 401.
+Zonder rol geven beide 403.
+De portal is alleen-lezen.
+Traefik haalt `Authorization` en `Cookie` uit elke aanroep, dus de knop "Sign in" van Gravitee zelf werkt niet.
+De beheerconsole achter SSO is niet gebouwd.
+
+Een stack van vóór deze login kent het adres van de portal nog niet in Zitadel.
+Draai na de upgrade één keer `just demo-host-oidc` op de demo-host, of `just docker-oidc` op een laptop.
 
 Gravitee heeft in Compose een eigen PostgreSQL, zodat `srdp-setup` en de gedeelde database buiten pad D blijven.
 De container `gravitee-db` houdt zijn capabilities, omdat de entrypoint van `postgres` met `gosu` van gebruiker wisselt.
@@ -185,7 +190,7 @@ De header `Deprecation` volgt RFC 9745 en de header `Sunset` volgt RFC 8594.
 4. Kies een contextpad dat geen prefix is van een bestaand pad.
    Gravitee weigert paden die elkaars prefix zijn, dus `/oeapi/v3` mag niet.
 5. Start de stack opnieuw met `just integration-up -d` of `just demo-host-up`.
-6. Open de portal en controleer dat de nieuwe versie met haar specificatie in de lijst staat.
+6. Open de portal, log in en controleer dat de nieuwe versie met haar specificatie in de lijst staat.
 
 ## Een versie uitfaseren
 
