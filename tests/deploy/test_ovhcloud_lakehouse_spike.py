@@ -1091,9 +1091,78 @@ def test_stack_down_removes_the_marks(cloud: Cloud) -> None:
     assert position(cloud.calls(), "checks.py unmark") > position(cloud.calls(), " rm --stop ")
 
 
-@pytest.mark.parametrize("recipe", [("spike-lakehouse-local", "start"), ("spike-lakehouse-destroy",)])
+@pytest.mark.parametrize(
+    "recipe", [("spike-lakehouse-local", "start"), ("spike-lakehouse-destroy",), ("spike-lakehouse-down",)]
+)
 def test_whole_environment_includes_the_stack(cloud: Cloud, recipe: tuple[str, ...]) -> None:
     """A recipe that empties the environment also removes the services of the stack."""
     run_just(*recipe, env=cloud.env)
     [down] = [call for call in cloud.calls() if " down -v " in call]
     assert "--profile stack" in down
+
+
+def test_down_removes_local_without_cloud(cloud: Cloud) -> None:
+    """Without access files and cloud calls, every profile of the project goes, with its local secrets and dumps."""
+    cloud_file, local, dumps = write_all(cloud)
+    write_cloud_file(cloud.home, cloud_values())
+    before = cloud_file.read_bytes()
+    (cloud.cfg / "ovhcloud-dev.secrets").unlink()
+    (cloud.cfg / "ovhcloud.secrets").unlink()
+    result = run_just("spike-lakehouse-down", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    [down] = cloud.calls()
+    words = down.split()
+    assert down.startswith(f"docker compose -p {PROJECT} ")
+    assert down.endswith(" down -v --remove-orphans")
+    profiles = {words[i + 1] for i, word in enumerate(words) if word == "--profile"}
+    assert profiles == {name for spec in services().values() for name in spec.get("profiles", [])}
+    assert not local.exists()
+    assert not dumps.exists()
+    assert cloud_file.read_bytes() == before
+    assert "cloud-value" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_down_leaves_no_new_secrets_file(cloud: Cloud, code: int) -> None:
+    """Without secrets files, also a failed removal leaves no local file that the recipe made."""
+    cloud.stub("docker", f"exit {code}")
+    result = run_just("spike-lakehouse-down", env=cloud.env)
+    assert result.returncode == code, result.stderr
+    assert len(cloud.calls()) == 1
+    assert not (cloud.cfg / LOCAL_SECRETS).exists()
+    assert not (cloud.cfg / CLOUD_SECRETS).exists()
+
+
+def test_failed_down_keeps_the_files(cloud: Cloud) -> None:
+    """While the volumes are left, their secrets and the dumps stay."""
+    files = write_all(cloud)
+    write_cloud_file(cloud.home, cloud_values())
+    cloud.stub("docker", "exit 1")
+    result = run_just("spike-lakehouse-down", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert " down -v " in cloud.calls()[0]
+    assert all(path.exists() for path in files)
+
+
+def test_down_refuses_while_lakehouse_exists(cloud: Cloud) -> None:
+    """A stored lakehouse ID stops `down` before it removes anything, and no value is shown."""
+    files = write_all(cloud)
+    before = (cloud.cfg / CLOUD_SECRETS).read_bytes()
+    result = run_just("spike-lakehouse-down", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert "just spike-lakehouse-destroy" in result.stderr
+    assert cloud.calls() == []
+    assert all(path.exists() for path in files)
+    assert (cloud.cfg / CLOUD_SECRETS).read_bytes() == before
+    for value in ("lake-1", "cloud-value"):
+        assert value not in result.stdout + result.stderr
+
+
+def test_down_refuses_unreadable_cloud_file(cloud: Cloud) -> None:
+    """A cloud file that cannot be read can hold an ID, so nothing is removed."""
+    # A directory fails to read for every user, also for root.
+    (cloud.cfg / CLOUD_SECRETS).mkdir()
+    result = run_just("spike-lakehouse-down", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert "cannot read" in result.stderr
+    assert cloud.calls() == []

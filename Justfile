@@ -3014,6 +3014,9 @@ spike_lakehouse_dumps := home_directory() / ".config" / "platform" / "ovhcloud-l
 # Command prefix like `_limit` that stops the whole process group and exits 75, so no child of docker stays behind.
 _spike_lakehouse_limit := '''perl -e '$s = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV; die "exec: $!" } $SIG{ALRM} = sub { kill "TERM", -$p; waitpid $p, 0; warn "time limit reached, run the step again\n"; exit 75 }; $SIG{INT} = $SIG{TERM} = sub { kill "TERM", -$p; exit 130 }; alarm $s; waitpid $p, 0; exit($? ? ($? >> 8 || 1) : 0)' '''
 
+# Recipe lines that remove the Compose project of the lakehouse spike, and then the local secrets and dumps that belong to its volumes.
+_spike_lakehouse_remove_local := _spike_lakehouse_limit + ' 60 just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack down -v --remove-orphans; rm -f ' + quote(spike_lakehouse_local_secrets) + ' ' + quote(spike_lakehouse_local_secrets + '.bak') + '; rm -rf ' + quote(spike_lakehouse_dumps)
+
 # Add each missing local secret of the lakehouse spike to its file.
 _spike-lakehouse-secret:
 	#!/usr/bin/env bash
@@ -3432,12 +3435,31 @@ spike-lakehouse-destroy:
 	fi
 	if [ "$code" -ne 0 ]; then exit "$code"; fi
 	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
-	# The ovh target also runs down without the cloud secrets file.
-	{{_spike_lakehouse_limit}} 60 just _spike-lakehouse-compose ovh --profile local --profile bootstrap --profile run --profile stack down -v --remove-orphans
-	local_file={{quote(spike_lakehouse_local_secrets)}}
-	rm -f "$secrets" "$secrets.bak" "$local_file" "$local_file.bak"
-	rm -rf {{quote(spike_lakehouse_dumps)}}
+	{{_spike_lakehouse_remove_local}}
+	rm -f "$secrets" "$secrets.bak"
 	echo "the lakehouse, the local environment, the secrets files and the dumps are gone"
+
+# Spike #631: take the local environment of the lakehouse spike down, with its local secrets file and dumps.
+# It needs no cloud access, and refuses while the cloud secrets file names a lakehouse.
+spike-lakehouse-down:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	cloud={{quote(spike_lakehouse_secrets)}}
+	if [ -e "$cloud" ]; then
+	  # grep answers 1 without a match; any other failure means that the file was not read.
+	  code=0
+	  grep -q '^LAKEHOUSE_SPIKE_ID=.' "$cloud" || code=$?
+	  case "$code" in
+	    0) echo "a lakehouse still exists and costs money, and its results are not copied yet; run: just spike-lakehouse-destroy" >&2; exit 1 ;;
+	    1) ;;
+	    *) echo "cannot read $cloud, so nothing is removed" >&2; exit 1 ;;
+	  esac
+	fi
+	# Compose makes the local secrets file when it is missing, and a failed down must not leave that one behind.
+	made={{quote(spike_lakehouse_local_secrets)}}
+	if [ ! -e "$made" ]; then trap 'rm -f "$made"' EXIT; fi
+	{{_spike_lakehouse_remove_local}}
+	echo "the local environment, its secrets file and the dumps are gone"
 
 # ─── Production / infra ───────────────────────────────────────────────────────
 
