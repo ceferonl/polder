@@ -227,6 +227,24 @@ icon: lucide/life-buoy
   Setup grants the rights and creates the catalog tables on every run.
 - With `setup.manageDatabases: false`, grant the rights yourself, as the deployment page describes.
 
+### An asset fails with `could not resize shared memory segment`
+
+An asset stops with `Failed to probe DuckLake metadata`, and the message ends with `No space left on device`.
+Postgres has no room left in `/dev/shm`.
+Each connection to DuckLake reads the whole catalog, and Postgres uses `/dev/shm` for the parallel part of that query.
+The use grows with the number of tables in the catalog and with the number of steps that run at the same time.
+
+The Compose stack gives Postgres 1 GB since #718.
+An older stack has the default of the container engine, which is 64 MB.
+
+1. Show the size and the use.
+
+   ```bash
+   docker exec srdp-postgres df -h /dev/shm
+   ```
+
+2. Deploy the current version of the stack, so that Compose creates the Postgres container again with 1 GB.
+
 ### The nightly backup fails with `LakeLockedError`
 
 - Symptom: The log of the container `backup` ends with `LakeLockedError` and `the file lock of catalog ducklake is still held after 0:30:00`.

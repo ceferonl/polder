@@ -19,6 +19,7 @@ REFERENCE_POINTERS = (
     "openlakeforge.md",
     "tabelformaten.md",
     "lake-op-objectopslag.md",
+    "ovhcloud-beheerd-lakehouse.md",
     "semantische-laag.md",
     "datacatalogus.md",
 )
@@ -33,6 +34,7 @@ REFERENCE_FILES = (
     "openlakeforge.md",
     "tabelformaten.md",
     "lake-op-objectopslag.md",
+    "ovhcloud-beheerd-lakehouse.md",
     "semantische-laag.md",
     "datacatalogus.md",
 )
