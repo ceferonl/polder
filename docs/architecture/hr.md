@@ -97,6 +97,7 @@ Een contract waarvan de medewerker of eenheid verwijderd is, sluit mee en staat 
 ### Goud-events
 
 Is `GOLD_EVENTS_BOOTSTRAP_SERVERS` gezet, dan voegt `projects/hr/src/etl/definitions.py` de sensor voor [goud-events](integration.md#goud-events-en-leveringen) toe.
+Die sensor publiceert op het topic `lakehouse.gold.materialized`, en de levering van medewerkers komt op `hr.employee.delivered`.
 
 ## Invarianten
 

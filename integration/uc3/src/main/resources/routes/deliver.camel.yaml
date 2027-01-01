@@ -58,7 +58,7 @@
               steps:
                 - log: "already delivered ce_id=${exchangeProperty.uc3Event.sourceCeId()}"
 
-# Publish the delivery event of the stored row on srdp.uc3.delivered, then mark the row reported and log it.
+# Publish the delivery event of the stored row on hr.employee.delivered, then mark the row reported and log it.
 - route:
     id: uc3-report
     errorHandler:

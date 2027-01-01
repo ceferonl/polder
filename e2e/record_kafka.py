@@ -88,7 +88,7 @@ END_POLL_SECONDS = 5
 FAULT_LIMIT_MINUTES = 20
 SECONDS_PER_MINUTE = 60
 KUBECTL_TIMEOUT = "--request-timeout=10s"
-BROKER_SELECTOR = "strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers"
+BROKER_SELECTOR = "strimzi.io/cluster=integration,strimzi.io/pool-name=brokers"
 MANAGED_COMMAND = f'just {API_RECIPE} GET "$KAFKA/node"'
 STRIMZI_COMMAND = "kubectl get pods -l strimzi.io/pool-name=brokers"
 PROBE_COMMAND = "just kafka-spike-run probe-stop"
@@ -343,7 +343,7 @@ class StrimziFilm:
         return pod_states(self._kubectl("pods", f"--selector={BROKER_SELECTOR}"))
 
     def _version(self) -> str:
-        return strimzi_version(self._kubectl("kafka", "srdp-kafka"))
+        return strimzi_version(self._kubectl("kafka", "integration"))
 
     def _kubectl(self, *what: str) -> str:
         options = [f"--kubeconfig={self._kubeconfig}", KUBECTL_TIMEOUT, "--namespace=kafka-profile"]

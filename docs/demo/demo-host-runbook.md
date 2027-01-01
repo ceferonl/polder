@@ -222,7 +222,7 @@ Die schedule staat nog uit als je hem vóór de uitrol van de nieuwe namen uitze
 Dagster bewaart die stand ongeveer 12 uur na die uitrol.
 Daarna verwijdert Dagster de stand, en staat de schedule weer standaard aan.
 De sensoren `hr_gold_event_sensor`, `hr_openlineage_sensor` en `hr_openmetadata_sensor` gaan verder waar ze stopten, en verwerken de runs onder de nieuwe namen opnieuw.
-De goudevents van die runs verschijnen daardoor nog een keer op `srdp.gold.materialized`.
+De goudevents van die runs verschijnen daardoor nog een keer op het topic met de goudevents.
 UC3 levert niet dubbel, want zijn route slaat een verwerkte `ce_id` over.
 
 1. Zet je worktree op de oude commit.
@@ -511,7 +511,7 @@ Het target `uc3-camel` was `up` zonder fout.
 ## Pad D: Kafka-events
 
 De integratie-overlay `docker-compose.integration.yml` bevat `integration-kafka`, `integration-kafka-init` en `integration-gold-event-listener`.
-De sensor `gold_event_sensor` publiceert goudevents op `srdp.gold.materialized`.
+De sensor `gold_event_sensor` publiceert goudevents op `lakehouse.gold.materialized`.
 De demo staat in `docs/demo/kafka-events.md`.
 
 1. Controleer dat `integration-kafka` gezond is.
@@ -536,6 +536,92 @@ De demo staat in `docs/demo/kafka-events.md`.
    ```
 
    Controleer dat de uitvoer `0` is.
+
+## Overstappen op de nieuwe topics
+
+Deze stappen zijn eenmalig, voor een stack met topics waarvan de naam met `srdp.` begint.
+Een uitrol met de nieuwe namen maakt nieuwe, lege topics, en laat de oude topics staan.
+De volumes blijven gelijk.
+
+Zet eerst deze lijst en deze functie in je shell.
+
+```bash
+OLD_TOPICS="srdp.gold.materialized srdp.hr.contract.changed srdp.hr.contract.changed.dlt srdp.uc3.delivered srdp.uc3.dlt"
+kafka_admin() {
+  docker exec -i integration-kafka bash -s -- "$@" <<'EOF'
+set -eu
+conf=$(mktemp)
+trap 'rm -f "$conf"' EXIT
+jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"
+printf 'security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n' "$jaas" > "$conf"
+tool=$1; shift
+"/opt/kafka/bin/$tool" --bootstrap-server kafka:9092 --command-config "$conf" "$@"
+EOF
+}
+```
+
+`just demo-host-run` draait de recepten van de uitgerolde commit.
+De controles op de oude topics horen daarom bij een uitrol van een commit met de oude namen.
+
+1. Neem de lease met `just demo-host-claim 240`.
+   Houd de lease tot en met de laatste stap.
+2. Zet je worktree op de laatste commit met de oude topicnamen met `git switch --detach <commit>`.
+   Draai daarna `just demo-host-up 9`.
+3. Controleer de achterstand van de replay van UC3.
+
+   ```bash
+   kafka_admin kafka-consumer-groups.sh --describe --group uc3-replay
+   ```
+
+   - Staat er bij `LAG` een getal boven 0 of een `-`, draai dan `just demo-host-run uc3-replay`.
+   - Geeft de opdracht `GroupIdNotFoundException`, lees dan de dead-letter-topic met `just demo-host-run uc3-dlt`.
+     Staan er berichten, draai dan ook de replay.
+   - Herhaal na elke replay de controle, want een replay die Kafka niet kan lezen eindigt ook met exitcode 0.
+   - Ga verder als `LAG` op elke partitie 0 is, of als de groep niet bestaat en het topic leeg is.
+   - Stop anders de overstap, en volg [Een replay die blijft falen](uc3.md#een-replay-die-blijft-falen).
+4. Bekijk de contractmutaties en de afgekeurde SOAP-berichten met `just demo-host-run hr-contract-events dump`.
+   Voor SOAP bestaat geen replay, dus deze berichten vervallen in stap 7.
+5. Zet je worktree terug op de commit met de nieuwe topics, en draai `just demo-host-up`.
+6. Controleer de achterstand van alle groepen.
+
+   ```bash
+   kafka_admin kafka-consumer-groups.sh --describe --all-groups
+   ```
+
+   Ga terug naar stap 2 als `LAG` op een oud topic boven 0 is.
+   De groep `gold-event-listener` kan tot vijf minuten na de uitrol nog geen regel voor het nieuwe topic hebben.
+   De listener start vóór `integration-kafka-init`, en vraagt pas na vijf minuten opnieuw naar het topic.
+7. Verwijder de rechten, de oude topics en de oude netwerken.
+
+   ```bash
+   for topic in $OLD_TOPICS; do
+     kafka_admin kafka-acls.sh --remove --force --topic "$topic"
+     kafka_admin kafka-topics.sh --delete --if-exists --topic "$topic"
+   done
+   docker network rm -f srdp-gravitee srdp-integration
+   ```
+
+8. Controleer dat de lijst geen topic met `srdp.` heeft.
+
+   ```bash
+   kafka_admin kafka-topics.sh --list
+   ```
+
+9. Geef de lease vrij met `just demo-host-release`.
+
+### Teruggaan naar de oude topics
+
+Een uitrol van een oudere commit maakt de oude topics opnieuw aan, en die zijn dan leeg.
+De oude code kent het veld `topic` in de cursor van `uc3_delivery_sensor` niet.
+
+1. Zet je worktree op de oude commit, en draai `just demo-host-up`.
+2. Verwijder de cursor van de sensor.
+
+   ```bash
+   docker exec srdp-dagster-webserver dagster sensor cursor uc3_delivery_sensor --delete -w /app/config/dagster/workspace.platform.yaml -l hr
+   ```
+
+   De volgende tick van de sensor leest het topic vanaf het begin.
 
 ## Testset voor een cloudrun
 

@@ -36,7 +36,7 @@ public interface DeliveryStore {
   DeliveryRow record(GoldEvent event, OffsetDateTime changedSince, int rowCount);
 
   /**
-   * Marks the delivery as reported on the topic srdp.uc3.delivered.
+   * Marks the delivery as reported on the topic hr.employee.delivered.
    *
    * @param ceId the ce_id of the gold event
    */

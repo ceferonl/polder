@@ -25,7 +25,7 @@ INIT_SCRIPT = REPO_ROOT / "deploy" / "docker" / "kafka-init.sh"
 JUSTFILE = REPO_ROOT / "Justfile"
 JUST = shutil.which("just")
 SECRETS_TOML = REPO_ROOT / "deploy" / "secrets.toml"
-TOPIC = "srdp.gold.materialized"
+TOPIC = "lakehouse.gold.materialized"
 GOLD_TOPIC_LINE = (
     f"topic --topic {TOPIC} --config cleanup.policy=delete"
     " --config retention.ms=604800000 --config retention.bytes=67108864"
@@ -179,8 +179,8 @@ def test_history_topics_are_never_compacted(tmp_path: Path) -> None:
         "hr-cdc.public.organisation_unit",
         "hr-cdc.public.employee",
         "hr-cdc.public.contract",
-        "srdp.hr.contract.changed",
-        "srdp.hr.contract.changed.dlt",
+        "hr.contract.changed",
+        "hr.contract.changed.dlt",
     ]
     assert {name: policies[name] for name in history} == dict.fromkeys(history, "delete")
 

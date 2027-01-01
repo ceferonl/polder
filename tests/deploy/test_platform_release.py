@@ -120,9 +120,9 @@ def test_workflow_builds_the_project_images() -> None:
     matrix = workflow()["jobs"]["build"]["strategy"]["matrix"]["include"]
     assert {(m["name"], m["dockerfile"]) for m in matrix} == {
         ("hr", "projects/hr/Dockerfile"),
-        ("srdp-oeapi-api", "projects/oeapi/Dockerfile"),
-        ("srdp-hr-dashboard", "projects/hr/report/Dockerfile"),
-        ("srdp-platform-setup", "deploy/docker/srdp-setup.Dockerfile"),
+        ("oeapi-api", "projects/oeapi/Dockerfile"),
+        ("hr-dashboard", "projects/hr/report/Dockerfile"),
+        ("platform-setup", "deploy/docker/srdp-setup.Dockerfile"),
         ("kafka-connect", "deploy/docker/kafka-connect/Dockerfile"),
         ("uc3", "integration/uc3/Dockerfile"),
         ("camel", "integration/camel/Dockerfile"),
@@ -141,8 +141,8 @@ def test_workflow_builds_the_project_images() -> None:
 
 
 def test_release_publishes_the_hr_report() -> None:
-    """PROJECT_IMAGES names srdp-hr-dashboard, so tag and verify handle it."""
-    assert "srdp-hr-dashboard" in workflow()["env"]["PROJECT_IMAGES"].split()
+    """PROJECT_IMAGES names hr-dashboard, so tag and verify handle it."""
+    assert "hr-dashboard" in workflow()["env"]["PROJECT_IMAGES"].split()
 
 
 def test_release_publishes_integration_chart(platform_release: ModuleType, tmp_path: Path) -> None:

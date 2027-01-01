@@ -1290,7 +1290,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.22`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.23`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -1465,7 +1465,7 @@ Run these checks while Kafka is on.
 |:---|:---|:---|
 | `just padd-kafka-probe dev` | A pod in the namespace `default` of each cluster reaches Kafka with a client certificate. A Java client with PEM files does so from the integration cluster | That the NetworkPolicies of `integration` allow Kafka |
 | `just padd-netcheck dev` | A pod in `integration` reaches Kafka with the certificate of the user `verify`. Kafka refuses a client without a certificate | That a workload produces or reads messages |
-| `just padd-soap-send dev` | Camel accepts one signed SOAP message, and a new event is on `srdp.hr.contract.changed`. The user `verify` reads it | That the content of the event is correct, because the log holds only timestamps |
+| `just padd-soap-send dev` | Camel accepts one signed SOAP message, and a new event is on `hr.contract.changed`. The user `verify` reads it | That the content of the event is correct, because the log holds only timestamps |
 | `just padd-uc3-check dev` | After a change in the HR source, a new `.csv` with its `.done` file is on the SFTP receiver | That the file holds the changed surname |
 | `just padd-uc3-replay dev` | The Job that delivers failed UC3 events again ends without an error | That there was a failed event to deliver |
 
@@ -1638,7 +1638,7 @@ The clients were `apache/kafka:4.4.0` and `openssl` in temporary pods.
 | mTLS from the integration cluster | Accepted, also with a check of the host name |
 | Java client with PEM files from the integration cluster | Accepted |
 | Client without a certificate | Refused with TLS alert 116 |
-| `cleanup.policy` of `hr-cdc.public.contract` and `srdp.hr.contract.changed` | `delete`, the default of the broker |
+| `cleanup.policy` of `hr-cdc.public.contract` and the topic for contract changes | `delete`, the default of the broker |
 | `cdc-connect` makes `hr-cdc.connect-configs` with `compact` | Accepted |
 | `cdc-reader` writes to a CDC topic | Refused with `ClusterAuthorizationException` |
 | Duration of the apply | 470 s for 36 resources |
@@ -2475,7 +2475,7 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
-Dev pins chart `0.1.0-rc.22`, which has the role check of `platform-admin`.
+Dev pins chart `0.1.0-rc.23`, which has the role check of `platform-admin`.
 A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
 
 | Step of that section | On a new dev |
@@ -2732,7 +2732,7 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.22`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.23`, which has the monitoring and the alerts.
 
 This state was measured on 2026-12-25, when dev pinned an older chart.
 
@@ -2920,7 +2920,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.22`, which reads this value.
+Dev pins chart `0.1.0-rc.23`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3173,7 +3173,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.22`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.23`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -3335,7 +3335,7 @@ The Helm chart pulls `dagster-webserver`, `duckdb-ui` and the example project im
 On pad C, the chart pulls `dagster-webserver`, `marimo` and `cbs-example` from the project registry instead, as [Choosing the project images](#choosing-the-project-images) describes.
 The Dagster webserver and daemon run the same `dagster-webserver` image.
 The chart does not take `hub` and `srdp-setup` from there.
-It pulls `platform-hub` and `srdp-platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
+It pulls `platform-hub` and `platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
 `just docker-up-release <version>` starts Compose with the published images of that release, the example project images included, and `just docker-up` builds them all from source and tags them `dev`.
 With `just docker-up-release`, the hub is the upstream nginx image `ghcr.io/srdp-hub/hub`.
 That image shows the old start page and ignores the `HUB_*` variables.
@@ -3399,9 +3399,9 @@ It publishes these artifacts:
 | Artifact | Location |
 |:---|:---|
 | HR code location image | `ghcr.io/ceferonl/hr:<version>` |
-| OEAPI image | `ghcr.io/ceferonl/srdp-oeapi-api:<version>` |
-| HR dashboard image | `ghcr.io/ceferonl/srdp-hr-dashboard:<version>` |
-| Platform setup image | `ghcr.io/ceferonl/srdp-platform-setup:<version>` |
+| OEAPI image | `ghcr.io/ceferonl/oeapi-api:<version>` |
+| HR dashboard image | `ghcr.io/ceferonl/hr-dashboard:<version>` |
+| Platform setup image | `ghcr.io/ceferonl/platform-setup:<version>` |
 | Start page image | `ghcr.io/ceferonl/platform-hub:<version>` |
 | Kafka Connect image with Debezium | `ghcr.io/ceferonl/kafka-connect:<version>` |
 | UC3 image | `ghcr.io/ceferonl/uc3:<version>` |
@@ -3446,11 +3446,11 @@ In both cases, push a tag with a new version number, because a published version
 
 Two files in `deploy/kubernetes/srdp-chart/` turn the platform on.
 The file `values-platform.yaml` is the platform layer.
-It sets `api.image.repository` to `srdp-oeapi-api`, `api.image.project` to `true` and `api.oeapi.enabled` to `true`.
+It sets `api.image.repository` to `oeapi-api`, `api.image.project` to `true` and `api.oeapi.enabled` to `true`.
 With `api.oeapi.enabled`, `/persons` and `/organisations` skip the login, as [Who Can Sign In](security.md#who-can-sign-in) describes.
 The file `values-hr.yaml` is the layer of the HR domain.
 Load it after `values-platform.yaml`.
-It sets `streamlit.image.repository` to `srdp-hr-dashboard`, `streamlit.image.project` to `true` and `hrSource.enabled` to `true`.
+It sets `streamlit.image.repository` to `hr-dashboard`, `streamlit.image.project` to `true` and `hrSource.enabled` to `true`.
 It adds `hr` as a Dagster user deployment next to `cbs-example`.
 The `srdp.image` helper takes an image with `project: true` from `global.projectRegistry`.
 The Dagster user deployments of the HR layer use the Postgres host `db-postgresql` of the single-node database.
@@ -3496,7 +3496,7 @@ These tags then follow the platform version.
 
 Four recipes run the platform layer on the OVHcloud cluster of path B.
 The Job `srdp-setup` runs at `just prod-auth-only`, before the four recipes.
-The Job uses the image `srdp-platform-setup`.
+The Job uses the image `platform-setup`.
 Follow these steps in order.
 
 1. Set `setup.image.tag` and `hub.image.tag` in `values-prod.yaml` to the platform release tag.
@@ -3629,6 +3629,24 @@ A session that is older than 12 hours ends at the upgrade, and the user signs in
 A script that opens the hub, Marimo, Quarto or the base dashboard with a bearer token stops working.
 Such a script can call the API instead.
 
+### Upgrade to the new topic names
+
+From chart `0.1.0-rc.23`, the topics of the platform have names without `srdp`, such as `lakehouse.gold.materialized`.
+The charts, the images and the topics of Kafka must come from one release, because each client reads its topic name from its image.
+On pad C and pad D, follow these steps.
+
+1. Turn off Kafka with `just padd-kafka-down <env>`.
+2. Set every pin to the same release, in the leaves of the data cluster and of the integration cluster.
+   `tests/deploy/test_own_names.py` checks that all pins are equal.
+3. Wait until the HelmReleases `srdp` and `integration` are ready with that chart version.
+4. Turn on Kafka with `just padd-kafka-up <env> --yes`.
+   OpenTofu makes the topics and the access rules with the new names.
+
+To go back, turn off Kafka first.
+Then revert the pins, and the topics and the access rules in `deploy/opentofu/ovhcloud/integration/envs/dev-kafka`, in one commit.
+That commit also reverts `tests/deploy/test_own_names.py`, because the test refuses the old names.
+For a Compose stack with the old topics, follow [Overstappen op de nieuwe topics](demo/demo-host-runbook.md#overstappen-op-de-nieuwe-topics).
+
 ### Upgrade to the new Dagster names
 
 Follow these steps once, when a cluster upgrades to the first release with the job `chain_job`.
@@ -3736,6 +3754,8 @@ helm show chart oci://ghcr.io/ceferonl/charts/integration-chart --version <versi
 A release `platform-v*` has the fourteen images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
 The image `platform-hub` exists from the first release after `0.1.0-rc.10`.
 The images `dagster-webserver`, `marimo` and `cbs-example` exist from the first release after `0.1.0-rc.17`.
+The releases up to `0.1.0-rc.22` have the images `srdp-oeapi-api`, `srdp-hr-dashboard` and `srdp-platform-setup`.
+Each later release has these images as `oeapi-api`, `hr-dashboard` and `platform-setup`.
 The release `platform-v0.1.0-rc.7` has only `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard`, `srdp-platform-setup` and `charts/srdp-chart`.
 A release `<old-tag>` has only the images that its `<old-workflow>` lists.
 Use the same `cosign verify` call for `charts/srdp-chart` and `charts/integration-chart`.
@@ -3948,7 +3968,7 @@ Without a new state bucket, the recipe does not work in that project.
    ```
 
 4. Use a platform release that contains [#422](https://github.com/ceferonl/polder/issues/422) for the chart, for `setup.image.tag` and for `hub.image.tag`.
-   The Job runs in the image `srdp-platform-setup`.
+   The Job runs in the image `platform-setup`.
    The releases up to `0.1.0-rc.9` do not have the backup module.
    The releases up to `0.1.0-rc.10` have no `platform-hub`.
 5. Deploy with `just prod-full-platform <version>`, or with `just prod-full` without the platform layer.

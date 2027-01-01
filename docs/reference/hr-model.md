@@ -382,7 +382,7 @@ Bij verschil geldt de strengste.
 | `gold.hr_organisation` | Organisatieonderdeel en Kostenplaats | l·m·l |
 
 De demo maakt de CloudEvent `hr.gold.<entiteit>.updated` uit HR-gold-model §5 niet.
-Is `GOLD_EVENTS_BOOTSTRAP_SERVERS` gezet, dan publiceert `gold_event_sensor` na een geslaagde run per goudtabel een CloudEvent van het type `srdp.asset.materialized` op het topic `srdp.gold.materialized`.
+Is `GOLD_EVENTS_BOOTSTRAP_SERVERS` gezet, dan publiceert `gold_event_sensor` na een geslaagde run per goudtabel een CloudEvent van het type `srdp.asset.materialized` op het topic `lakehouse.gold.materialized`.
 
 ## HR2Day als bron
 

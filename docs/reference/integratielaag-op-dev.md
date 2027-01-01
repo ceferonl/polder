@@ -118,7 +118,7 @@ Het dataplatform kreeg die ochtend een upgrade van `srdp-chart` `0.1.0-rc.7` naa
 
 - De eerste installatie van de HelmRelease `integration` slaagde in 32 s, en `gravitee-setup` was klaar.
 - `just padd-netcheck dev` gaf bij elke controle `OK`, ook voor Kafka met en zonder clientcertificaat.
-- `just padd-soap-send dev` gaf een nieuw bericht op `srdp.hr.contract.changed`.
+- `just padd-soap-send dev` gaf een nieuw bericht op het topic voor contractmutaties.
 - `just padd-uc3-check dev` gaf een nieuw CSV-bestand met 200 medewerkers en een regel met kolomnamen.
 - Een nieuwe achternaam in de bron stond daarna in het CSV-bestand, met de hand gelezen.
 - Een tweede controle leverde een bestand met alleen de gewijzigde medewerker.
@@ -262,7 +262,7 @@ Uit de test van de keten:
 - Het herstel van een mislukte levering met `just padd-uc3-replay dev`.
   De Job eindigde zonder fout, maar er stond geen mislukte levering klaar.
 - De stappen van "Remove Kafka by hand" uit het runbook.
-- De inhoud van het bericht op `srdp.hr.contract.changed`.
+- De inhoud van het bericht op het topic voor contractmutaties.
   `padd-soap-send` leest alleen het tijdstip.
 - Stage en prod (#280).
 
