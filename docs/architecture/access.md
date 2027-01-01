@@ -49,7 +49,7 @@ Pad C is de productieopzet op OVHcloud, met de omgevingen dev, stage en prod.
 
 ### Inloggen
 
-Zitadel beheert de accounts en geeft de tokens uit, en de loginpagina toont voor elke gebruikersnaam dezelfde pagina en melding.
+Zitadel beheert de accounts en geeft de tokens uit, en de loginpagina toont voor een account met een wachtwoord dezelfde pagina en melding als voor een onbekende naam.
 Traefik vraagt oauth2-proxy bij elke aanroep van een app of er een geldige sessie is.
 Zonder sessie stuurt Traefik de gebruiker door naar het inlogscherm.
 De app krijgt daarna de identiteit en het e-mailadres van de gebruiker in headers, en die zijn alleen bedoeld om te tonen.
