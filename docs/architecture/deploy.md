@@ -146,7 +146,7 @@ De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een 
 ### Flux
 
 In pad C en op Scaleway installeert Flux het platform.
-Flux haalt de chart uit het register en de manifesten uit deze repository.
+Flux haalt de chart uit het register en de manifesten uit deze repository, en alle pins noemen dezelfde release, omdat de topicnamen in de chart en in de images zitten.
 Elk cluster met Flux volgt precies één map onder `deploy/gitops/clusters`.
 Flux controleert de handtekening van de chart voordat het die installeert.
 Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform uit `deploy/gitops/lakehouse`.
