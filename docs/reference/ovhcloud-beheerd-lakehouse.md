@@ -3,6 +3,7 @@
 Deze pagina legt de uitkomst vast van spike [#631](https://github.com/ceferonl/polder/issues/631).
 De spike zocht uit of het beheerde Lakehouse van OVHcloud onze eigen catalogus Lakekeeper kan vervangen, als Iceberg de standaard van het platform wordt.
 Het Lakehouse is een alphadienst met Iceberg-tabellen in een bucket van OVHcloud, Apache Polaris als catalogus en Trino als SQL-engine.
+Alleen accounts met een uitnodiging voor de alpha [krijgen toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts).
 De metingen zijn van 1 januari 2027, met synthetische data.
 
 ## Advies
@@ -18,6 +19,8 @@ Het advies wordt "nu" als aan al deze voorwaarden is voldaan:
 - Iceberg is de standaard van het platform ([#639](https://github.com/ceferonl/polder/issues/639)).
 - Het platform werkt met vaste schema's en een instelbaar technisch schema ([#740](https://github.com/ceferonl/polder/issues/740)).
 - Rechten per schema zijn genoeg voor de instelling, of OVHcloud voegt rechten per tabel toe.
+  Het platform zelf geeft met Lakekeeper nu alleen rechten op het hele warehouse.
+- Het IP-filter van de dienst staat aan, met alleen de adressen van het platform.
 - Het lakehouse is als code aan te maken, met een resource in OpenTofu of in een recept met API v2, de beheer-API van OVHcloud.
 
 ## Korte uitkomst
@@ -51,6 +54,7 @@ De containers van de spike draaiden voor beide doelen op `demo-host`, met Compos
 
 De API van OVHcloud noemt geen versie van de dienst.
 De spike had drie accounts, met de rol Data Owner om te schrijven, Data Viewer om te lezen en Lakehouse Admin om rollen te vergelijken.
+Het IP-filter van het lakehouse stond aan, met één toegestaan adres.
 
 ## Uitkomst per stap
 
@@ -90,12 +94,15 @@ Principal '<account>' [...] is not authorized for op CREATE_NAMESPACE
 
 ### Opzet B
 
-| Stap | Uitkomst op OVHcloud |
-|---|---|
-| Geplande run van `chain_job` via de daemon | geslaagd in 1 minuut en 21 seconden, met 12 stappen, 17 assets en 6 checks |
-| ODS naast de actuele goudrijen | gelijk, met 21 rijen in `hr_organisation`, 212 in `hr_contract` en 200 in `hr_employee` |
-| API en SQL-console | 200 rijen uit `gold.hr_employee` en 21 uit `platinum.fte_per_ou` |
-| HR-dashboard | 21 rijen uit `platinum.fte_per_ou` |
+De tijden zijn seconden, en voor de ODS en de lezers is dat de duur van de controle.
+
+| Stap | OVHcloud | Lokaal | Uitkomst op OVHcloud |
+|---|---|---|---|
+| Geplande run van `chain_job` via de daemon | 81 | niet vastgelegd | geslaagd, met 12 stappen, 17 assets en 6 checks |
+| ODS naast de actuele goudrijen | 2,2 | 0,3 | gelijk, met 21 rijen in `hr_organisation`, 212 in `hr_contract` en 200 in `hr_employee` |
+| API | 2,9 | 0,4 | 200 rijen uit `gold.hr_employee` en 21 uit `platinum.fte_per_ou` |
+| SQL-console | 2,5 | 0,2 | 200 rijen uit `gold.hr_employee` en 21 uit `platinum.fte_per_ou` |
+| HR-dashboard | 1,5 | 0,1 | 21 rijen uit `platinum.fte_per_ou` |
 
 Lokaal slaagden dezelfde stappen met dezelfde aantallen.
 Het aantal van het dashboard komt uit een aparte run van het rapport.
@@ -148,21 +155,23 @@ Labs is de site waarop OVHcloud producten in ontwikkeling beschrijft.
 
 | Punt | Lakehouse van OVHcloud | Lakekeeper in eigen beheer |
 |---|---|---|
-| Rechten | per lakehouse, catalogus of schema ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | per tabel, [gemeten in spike #389](lakekeeper-rechten.md#lezen-en-weigeren) |
-| Login | eigen gebruikers en credentials in het lakehouse ([begrippen](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts)) | accounts uit Zitadel, met [rollen die ook in Lakekeeper staan](lakekeeper-rechten.md#rollen) |
-| S3-sleutel | hoort bij een credential en schrijft alleen als de rol dat mag. De weigering is gemeten op 1 januari 2027 | maakt het platform zelf, en [per tabel te beperken](lake-op-objectopslag.md#leessleutel-per-tabel) |
-| Intrekken | de catalogus weigert direct. De S3-sleutel werkt nog tot 30 minuten, en tot 3 minuten na `Revoke all` ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | de S3-sleutel volgt [de metingen op OVHcloud](ovhcloud-s3-toegang.md#een-sleutel-intrekken) |
-| Kosten | opslag en rekentijd, zonder bedrag ([Labs](https://labs.ovhcloud.com/en/lakehouse/)) | de bucket en ruimte in het eigen cluster. Lakekeeper en OpenFGA gebruikten [samen 94 tot 97 MiB](lakekeeper-rechten.md#geheugen-en-beheer) |
+| Rechten | per lakehouse, catalogus of schema ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | het platform geeft [rechten op het hele warehouse](../04-architecture.md#lakekeeper-and-openfga), met één account om te schrijven en één om te lezen. Rechten per tabel kan Lakekeeper ook, en die zijn alleen [gemeten in spike #389](lakekeeper-rechten.md#lezen-en-weigeren) |
+| Login | eigen gebruikers en credentials in het lakehouse ([begrippen](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts)). Via de API vervalt een credential standaard na 90 dagen, dus iemand moet het op tijd vervangen ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | accounts uit Zitadel, met [rollen die ook in Lakekeeper staan](lakekeeper-rechten.md#rollen) |
+| Bereikbaarheid | standaard kan elk adres met een geldig credential bij de catalogus, het SQL-endpoint en de bucket. Een [IP-filter](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-network-access) is optioneel, met [hoogstens 32 regels](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-quotas) | Lakekeeper en OpenFGA hebben [geen poort op de host en geen route](../04-architecture.md#lakekeeper-and-openfga). Op Kubernetes staat de bucket buiten het cluster |
+| S3-sleutel | hoort bij een credential en schrijft alleen als de rol dat mag. De weigering is gemeten op 1 januari 2027 | het platform gebruikt [één sleutel om te schrijven en één om te lezen](../04-architecture.md#lakekeeper-and-openfga). Een leessleutel per tabel is alleen [gemeten in spike #369](lake-op-objectopslag.md#leessleutel-per-tabel) |
+| Intrekken | de catalogus weigert direct. De S3-sleutel werkt nog tot 30 minuten, of hooguit 3 minuten met `Revoke all` ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | een eigen S3-sleutel las ongeveer 1540 seconden na het intrekken van het credential nog. Na het verwijderen van de S3-gebruiker weigerde S3 de sleutels binnen 34 en 177 seconden, en in een oefening op dev pas na 993 seconden ([metingen](ovhcloud-s3-toegang.md#een-sleutel-intrekken)) |
+| Kosten | opslag en rekentijd, zonder bedrag ([Labs](https://labs.ovhcloud.com/en/lakehouse/)) | de bucket en ruimte in het eigen cluster. Lakekeeper en OpenFGA gebruikten in rust [samen 94 tot 110 MiB](lakekeeper-rechten.md#geheugen-en-beheer), zonder PostgreSQL |
 | Regio | alleen Parijs, met drie zones ([Labs](https://labs.ovhcloud.com/en/lakehouse/)) | de regio van het cluster en de bucket. Een run met Iceberg op Kubernetes is [niet getest](../architecture/lakehouse.md#tabelformaat) |
 | Onderhoud van tabellen | vijf bewerkingen die OVHcloud draait. Ze staan standaard uit, en de runs kosten geld ([onderhoud](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-table-maintenance)) | het platform heeft [nog geen onderhoud voor Iceberg](lake-op-objectopslag.md#opruimen-op-iceberg). Trino ruimde in spike #369 wel op |
 | Exit | open Iceberg-tabellen, met eigen tools te lezen ([tools](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-connect-tools)). De bucket hoort bij de dienst, en wie het lakehouse verwijdert, verwijdert ook de data ([start](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-getting-started)) | open Iceberg-tabellen in een [bucket buiten de catalogus](../04-architecture.md#lakekeeper-and-openfga) |
 
-Drie gevolgen tellen voor de keuze:
+Vier gevolgen tellen voor de keuze:
 
 - De metadata van Iceberg bevat volledige paden met de naam van de bucket.
   Een verhuizing naar een andere bucket vraagt daarom [naar verwachting herschreven paden](lake-op-objectopslag.md#herstel), bij beide opties.
 - Onderhoud dat oude snapshots verwijdert, moet ook de rijen in [het versieregister](../04-architecture.md#limits-of-iceberg) opruimen.
   Het onderhoud van OVHcloud kent dat register niet, dus het platform moet dat dan zelf doen.
+- De gedeelde rekenpool [weigert de onderhoudsprocedures van Trino](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-compute-pools), dus onderhoud binnen de dienst vraagt een eigen rekenpool of het betaalde onderhoud van OVHcloud.
 - OVHcloud neemt alleen de catalogus, de opslag en de SQL-engine over.
   Inname hoort volgens [Labs](https://labs.ovhcloud.com/en/lakehouse/) niet bij de dienst.
 
@@ -171,14 +180,15 @@ Drie gevolgen tellen voor de keuze:
 Data Platform is een ander product van OVHcloud, met inname, verwerking, dashboards en rechten in één dienst.
 Het is alleen op papier vergeleken, op 1 januari 2027.
 De prijzen van Data Platform gelden niet voor het Lakehouse.
+De kolom over polder gaat uit van Iceberg met Lakekeeper, en die keuze is nog geen standaard.
 
 | Punt | Polder | Lakehouse van OVHcloud | Data Platform van OVHcloud |
 |---|---|---|---|
 | Kosten | de clouddiensten, zoals [cluster, gateway, load balancer en Postgres](../architecture/deploy.md#een-omgeving-in-pad-c). Een totaalbedrag is onbekend | opslag en rekentijd ([Labs](https://labs.ovhcloud.com/en/lakehouse/)). Het bedrag is onbekend | opslag € 0,0000274 per GB per uur, queries € 5,47 per TB, en rekentijd € 0,08 per uur voor 1 vCPU met 4 GB ([prijscatalogus](https://eu.api.ovh.com/v1/order/catalog/public/cloud?ovhSubsidiary=NL)) |
-| Rechten | [rollen uit Zitadel](../architecture/access.md#rollen) per app, en [S3-sleutels per dienst](../architecture/access.md#aparte-sleutels-voor-schrijven-en-lezen). Met Lakekeeper ook [per tabel](lakekeeper-rechten.md#lezen-en-weigeren) | per lakehouse, catalogus of schema ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | rollen per project, met voorwaarden per dataset, tabel en kolom ([policy tags](https://docs.ovhcloud.com/en/guides/public-cloud/data-platform/lakehouse-manager-policy-tags)) |
-| Beheer | eigen uitrol met [OpenTofu en Flux](../architecture/deploy.md#een-omgeving-in-pad-c), en [eigen back-up en herstel](../architecture/deploy.md#back-up-en-herstel) | OVHcloud beheert de bucket en levert de catalogus en de SQL-engine ([begrippen](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts)). De rest van de keten blijft eigen beheer | OVHcloud beheert alles van inname tot app ([overzicht](https://docs.ovhcloud.com/en/guides/public-cloud/data-platform/landing-page-data-platform)) |
-| Overstappen | uitrol op [meer clouds](../architecture/deploy.md#clouds). Een herstel bij een andere aanbieder is [niet getest](hersteltest.md#niet-getest) | de tabellen zijn open, en eigen tools lezen ze ([tools](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-connect-tools)). Een verhuizing is niet getest | data gaat eruit via Trino, Spark of een API, en code via Git of een API. Het eigen formaat van de pijplijnen is niet te exporteren ([overstapbeleid](https://docs.ovhcloud.com/en/guides/account-and-service-management/reversibility/data-platform-reversibility)) |
-| Past bij, ons oordeel | een instelling die keten, rechten en cloud zelf wil kiezen, en het beheer kan dragen of inkopen | een instelling die eigen pijplijnen houdt en het beheer van catalogus en opslag wil afstaan, zodra de alpha voorbij is | een instelling die alles van inname tot dashboard als één dienst wil, en accepteert dat pijplijnen niet meeverhuizen |
+| Rechten | [rollen uit Zitadel](../architecture/access.md#rollen) per app, en op het lake [één schrijfaccount en één leesaccount](../04-architecture.md#lakekeeper-and-openfga) voor het hele warehouse | per lakehouse, catalogus of schema ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | rollen per project, met voorwaarden per dataset, tabel en kolom ([policy tags](https://docs.ovhcloud.com/en/guides/public-cloud/data-platform/lakehouse-manager-policy-tags)) |
+| Beheer | de instelling rolt zelf uit met [OpenTofu en Flux](../architecture/deploy.md#een-omgeving-in-pad-c). De chart weigert de nachtelijke back-up [bij Iceberg](../architecture/deploy.md#back-up-en-herstel), dus die moet de instelling zelf regelen. Een herstel met Lakekeeper is [niet getest](hersteltest.md#niet-getest) | OVHcloud beheert de bucket en levert de catalogus en de SQL-engine ([begrippen](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts)). De rest van de keten blijft eigen beheer | OVHcloud beheert alles van inname tot app ([overzicht](https://docs.ovhcloud.com/en/guides/public-cloud/data-platform/landing-page-data-platform)) |
+| Overstappen | er zijn uitrolpaden voor [meer clouds](../architecture/deploy.md#clouds). Met Iceberg draaide het platform [alleen op Compose](../04-architecture.md#limits-of-iceberg). Een herstel bij een andere aanbieder is [niet getest](hersteltest.md#niet-getest) | de tabellen zijn open, en eigen tools lezen ze ([tools](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-connect-tools)). Een verhuizing is niet getest | data gaat eruit via Trino, Spark of een API, en code via Git of een API. Het eigen formaat van de pijplijnen is niet te exporteren ([overstapbeleid](https://docs.ovhcloud.com/en/guides/account-and-service-management/reversibility/data-platform-reversibility)) |
+| Past bij, ons oordeel | een instelling die keten, rechten en cloud zelf wil kiezen, en het beheer kan dragen of inkopen | een instelling die eigen pijplijnen houdt en het beheer van catalogus en opslag wil afstaan, zodra de alpha voorbij is | een instelling die alles van inname tot dashboard als één dienst wil, en accepteert dat het eigen formaat van de pijplijnen niet meeverhuist |
 
 ## Aanmaken met code
 
@@ -188,7 +198,7 @@ De hoofdtak van de provider en zijn issues noemen het lakehouse ook niet.
 [Labs](https://labs.ovhcloud.com/en/lakehouse/) noemt Terraform wel als manier van beheer.
 
 API v2 kan het wel.
-De spike maakte het lakehouse met één catalogus en drie accounts in 3 minuten en 4 seconden.
+De spike maakte het lakehouse met één catalogus en drie accounts in 3 minuten en 4 seconden, met een lokale controle van de referentie erbij.
 Het verwijderen duurde 1 minuut en 26 seconden, met het kopiëren van de rapporten en het opruimen van de containers erbij.
 Daarna was de lijst van lakehouses leeg.
 
@@ -208,6 +218,7 @@ DuckDB en dlt gebruiken geen rekenpool van OVHcloud, want [ze rekenen zelf](http
 
 - De echte login van de API via Zitadel, want de API van de spike accepteerde één vast token.
 - Een eigen rol, en dus ook rechten op één schema.
+- Toegang vanaf een adres dat niet in het IP-filter staat.
 - Het tabelonderhoud van OVHcloud.
 - Een eigen rekenpool.
 - Echte hoeveelheden data.
@@ -219,9 +230,12 @@ DuckDB en dlt gebruiken geen rekenpool van OVHcloud, want [ze rekenen zelf](http
 
 `just spike-lakehouse-up` maakt een lakehouse dat geld kost.
 Vraag de maintainer eerst om akkoord voor een nieuw lakehouse.
+De recepten die OVHcloud aanroepen, lezen `ovhcloud-dev.secrets` en `ovhcloud.secrets` in `~/.config/platform/`.
+Het eerste bestand geeft toegang tot dev, en met het tweede herkennen en weigeren ze het demoproject.
 Stopt een recept met exitcode 75, dan is het nog niet klaar.
 Volg dan de melding van het recept, of draai het opnieuw als er geen melding is.
 Na een afgebroken `just spike-lakehouse-up` gaat `just spike-lakehouse-up resume` verder.
+Een mislukte proef of controle geeft exitcode 0, dus lees altijd de tabel van `just spike-lakehouse-run <doel> report`, met `local` of `ovh` als doel.
 
 1. Controleer de regio, de rechten en de lijst van lakehouses met `just spike-lakehouse-check`.
 2. Draai opzet A lokaal met `just spike-lakehouse-local`, op dezelfde dag (UTC) als de run op OVHcloud.
