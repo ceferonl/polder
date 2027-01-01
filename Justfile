@@ -536,6 +536,21 @@ entra-check env="demo-host":
 	unset SSL_CERT_FILE
 	SRDP_DOMAIN="$domain" ENTRA_CHECK_CA_FILE="$ca" PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && if [ -n "$ENTRA_CHECK_CA_FILE" ]; then export SSL_CERT_FILE="$ENTRA_CHECK_CA_FILE"; fi && exec python e2e/entra_check.py'
 
+# Check in a real browser that signing out ends the session, as demo-viewer. Run it through demo-host-run.
+# The env is demo-host (default, mkcert CA, also for kind), dev, stage or prod. A pad C env uses <env>.<padc_zone> and sets no CA, so Python trusts the system store.
+# The login of demo-viewer is in ~/.config/platform/demo-viewer.secrets, and for a pad C env in ~/.config/platform/padc-<env>/demo-viewer.secrets.
+logout-check env="demo-host":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	env={{quote(env)}}
+	case "$env" in
+	  demo-host) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem"; viewer="$HOME/.config/platform/demo-viewer.secrets" ;;
+	  dev|stage|prod) domain="$env.{{padc_zone}}"; ca=""; viewer="$HOME/.config/platform/padc-$env/demo-viewer.secrets" ;;
+	  *) echo "unknown env '$env', use demo-host, dev, stage or prod" >&2; exit 1 ;;
+	esac
+	unset SSL_CERT_FILE
+	SRDP_DOMAIN="$domain" LOGOUT_CHECK_CA_FILE="$ca" LOGOUT_CHECK_VIEWER_FILE="$viewer" PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && if [ -n "$LOGOUT_CHECK_CA_FILE" ]; then export SSL_CERT_FILE="$LOGOUT_CHECK_CA_FILE"; fi && exec python e2e/logout_check.py'
+
 # Film the platform on dev, the only env that the subtitles fit, as video 2: Entra login, HR chain, API and operator access over the mesh.
 # The mesh session starts after the installs, because its key lives 10 minutes. The host needs the hub access of padc-mesh-probe.
 demo-record-platform env="dev":
