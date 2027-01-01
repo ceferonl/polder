@@ -63,7 +63,7 @@ spec:
     acls:
       - resource:
           type: topic
-          name: srdp.gold.materialized
+          name: lakehouse.gold.materialized
           patternType: literal
         operations:
           - Write
@@ -83,7 +83,7 @@ spec:
     acls:
       - resource:
           type: topic
-          name: srdp.gold.materialized
+          name: lakehouse.gold.materialized
           patternType: literal
         operations:
           - Read
@@ -109,14 +109,14 @@ spec:
     acls:
       - resource:
           type: topic
-          name: srdp.hr.contract.changed
+          name: hr.contract.changed
           patternType: literal
         operations:
           - Write
           - Describe
       - resource:
           type: topic
-          name: srdp.hr.contract.changed.dlt
+          name: hr.contract.changed.dlt
           patternType: literal
         operations:
           - Write
@@ -136,7 +136,7 @@ spec:
     acls:
       - resource:
           type: topic
-          name: srdp.gold.materialized
+          name: lakehouse.gold.materialized
           patternType: literal
         operations:
           - Read
@@ -149,7 +149,7 @@ spec:
           - Read
       - resource:
           type: topic
-          name: srdp.uc3.dlt
+          name: hr.employee.delivery.dlt
           patternType: literal
         operations:
           - Read
@@ -157,7 +157,7 @@ spec:
           - Describe
       - resource:
           type: topic
-          name: srdp.uc3.delivered
+          name: hr.employee.delivered
           patternType: literal
         operations:
           - Write
@@ -183,7 +183,7 @@ spec:
     acls:
       - resource:
           type: topic
-          name: srdp.uc3.delivered
+          name: hr.employee.delivered
           patternType: literal
         operations:
           - Read

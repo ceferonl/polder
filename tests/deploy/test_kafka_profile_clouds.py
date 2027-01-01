@@ -93,7 +93,7 @@ def test_verify_only_reads_soap_events(docs: list[dict]) -> None:
     assert user["spec"]["authentication"]["type"] == "tls"
     acls = user["spec"]["authorization"]["acls"]
     assert {(a["resource"]["type"], a["resource"]["name"], a["resource"]["patternType"]) for a in acls} == {
-        ("topic", "srdp.hr.contract.changed", "literal"),
+        ("topic", "hr.contract.changed", "literal"),
         ("group", "console-consumer-", "prefix"),
     }
     assert {a["resource"]["type"]: set(a["operations"]) for a in acls} == {

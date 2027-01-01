@@ -37,7 +37,7 @@ ANSWERS = {
 NAMESPACES = {"kustomization": "flux-system", "helmreleases": "integration", "deployments": "integration"}
 LOGS = {
     "padd-uc3-check": "UC3 delivered hr-1.csv with 12 lines\n",
-    "padd-soap-send": "new message on srdp.hr.contract.changed with timestamp 1800000007500 ms,"
+    "padd-soap-send": "new message on hr.contract.changed with timestamp 1800000007500 ms,"
     " the send started at 1800000000000 ms\n",
 }
 

@@ -317,7 +317,7 @@ soap-send case:
 # Read the event topic and the dead-letter topic of camel as admin: follow them, or dump both from the start.
 # The client config is built in the kafka container from its own JAAS setting, so the password stays there.
 hr-contract-events mode='follow':
-	case {{quote(mode)}} in follow|dump) ;; *) echo "Unknown mode '"{{quote(mode)}}"'. Use follow or dump." >&2; exit 2;; esac && cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T kafka bash -c 'set -eu; conf=/tmp/soap-events.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; consume=/opt/kafka/bin/kafka-console-consumer.sh; if [ "$1" = dump ]; then eol=$(printf "|EOR|\n_"); rc=0; for topic in srdp.hr.contract.changed srdp.hr.contract.changed.dlt; do echo "== $topic"; "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --topic "$topic" --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property headers.separator="|#|" --formatter-property key.separator="|K|" --formatter-property line.separator="${eol%_}" || rc=$?; done; exit "$rc"; else "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --include "srdp[.]hr[.]contract[.]changed([.]dlt)?" --formatter-property print.headers=true --formatter-property print.topic=true; fi' bash {{quote(mode)}}
+	case {{quote(mode)}} in follow|dump) ;; *) echo "Unknown mode '"{{quote(mode)}}"'. Use follow or dump." >&2; exit 2;; esac && cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T kafka bash -c 'set -eu; conf=/tmp/soap-events.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; consume=/opt/kafka/bin/kafka-console-consumer.sh; if [ "$1" = dump ]; then eol=$(printf "|EOR|\n_"); rc=0; for topic in hr.contract.changed hr.contract.changed.dlt; do echo "== $topic"; "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --topic "$topic" --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property headers.separator="|#|" --formatter-property key.separator="|K|" --formatter-property line.separator="${eol%_}" || rc=$?; done; exit "$rc"; else "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --include "hr[.]contract[.]changed([.]dlt)?" --formatter-property print.headers=true --formatter-property print.topic=true; fi' bash {{quote(mode)}}
 
 # Stop or start uc3-camel or uc3-sftp-receiver, to show a delivery with a stopped receiver.
 uc3 action service:
@@ -390,7 +390,7 @@ uc3-dlt:
 	set -euo pipefail
 	cd deploy/docker
 	if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{integration_compose}}"; fi
-	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T kafka bash -c 'set -eu; conf=/tmp/uc3-dlt.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --command-config "$conf" --topic srdp.uc3.dlt --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.value=false --formatter-property headers.separator="|#|"'
+	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T kafka bash -c 'set -eu; conf=/tmp/uc3-dlt.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --command-config "$conf" --topic hr.employee.delivery.dlt --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.value=false --formatter-property headers.separator="|#|"'
 
 # List the CSV files in the SFTP receiver, or show one file by name.
 uc3-files name='':
@@ -3768,10 +3768,10 @@ send_soap() {
   log="$(ki logs "job/soap-verify-$epoch")"
   latest="$(sed -nE 's/^(CreateTime|LogAppendTime):([0-9]+).*/\2/p' <<<"$log" | sort -n | tail -n 1)"
   if [ -z "$latest" ] || [ "$latest" -lt "$start_ms" ]; then
-    echo "no new message on srdp.hr.contract.changed: the last timestamp is ${latest:-absent}, the send started at $start_ms (ms, $skew_ms ms allowed for clock skew)" >&2
+    echo "no new message on hr.contract.changed: the last timestamp is ${latest:-absent}, the send started at $start_ms (ms, $skew_ms ms allowed for clock skew)" >&2
     exit 1
   fi
-  echo "new message on srdp.hr.contract.changed with timestamp $latest ms, the send started at $start_ms ms"
+  echo "new message on hr.contract.changed with timestamp $latest ms, the send started at $start_ms ms"
 }
 '''
 
@@ -3986,7 +3986,7 @@ padd-kafka-down env:
 	echo "Kafka of $env is off. These resources of integration/envs/$env still exist:"
 	echo "${remaining:-none}"
 
-# Pad D: send one signed SOAP message in dev, and check as the Kafka user verify that srdp.hr.contract.changed has an event with a timestamp from the send or later, with 5 seconds for clock skew. The check reads only timestamps, so it does not show which message made that event. Env PADD_SOAP_READY_TIMEOUT and PADD_JOB_TIMEOUT (seconds) override the waits.
+# Pad D: send one signed SOAP message in dev, and check as the Kafka user verify that hr.contract.changed has an event with a timestamp from the send or later, with 5 seconds for clock skew. The check reads only timestamps, so it does not show which message made that event. Env PADD_SOAP_READY_TIMEOUT and PADD_JOB_TIMEOUT (seconds) override the waits.
 padd-soap-send env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}
@@ -6828,7 +6828,7 @@ _cluster-integration-down kubeconfig:
 	if [ "$failed" -ne 0 ]; then echo "a part of the integration layer may be left in the cluster, see the errors above" >&2; fi
 	exit "$failed"
 
-# Send one signed SOAP message in a cluster with the integration layer, and check that srdp.hr.contract.changed has an event from the send or later.
+# Send one signed SOAP message in a cluster with the integration layer, and check that hr.contract.changed has an event from the send or later.
 # Env INTEGRATION_JOB_TIMEOUT (seconds) overrides the wait for each Job.
 [positional-arguments]
 _cluster-soap-send kubeconfig:

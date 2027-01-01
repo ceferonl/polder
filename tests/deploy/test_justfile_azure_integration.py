@@ -749,7 +749,7 @@ def test_testset_integratie_sends_soap_after_the_set(cluster: Stubs) -> None:
     """The Jobs from soap-stub and kafka-verify start after the test set."""
     result = run_testset(cluster, "integratie")
     assert result.returncode == 0, result.stderr
-    assert f"new message on srdp.hr.contract.changed with timestamp {JOB_CREATED_MS + 1} ms" in result.stdout
+    assert f"new message on hr.contract.changed with timestamp {JOB_CREATED_MS + 1} ms" in result.stdout
     lines = read_log(cluster.log)
     indexes = [first_index(lines, step) for step in (SET_STARTED, "deployment/camel-soap", SOAP_SEND, SOAP_VERIFY)]
     assert indexes == sorted(indexes)
@@ -851,7 +851,7 @@ def test_cluster_soap_send_needs_a_new_message(cluster: Stubs) -> None:
     old = with_env(cluster, STUB_EVENT_MS=str(JOB_CREATED_MS - 3_600_000))
     result = run_recipe(old.env, "_cluster-soap-send", str(kubeconfig_path(cluster)))
     assert result.returncode == 1
-    assert "no new message on srdp.hr.contract.changed" in result.stderr
+    assert "no new message on hr.contract.changed" in result.stderr
     assert set(read_log(Path(cluster.env["STUB_KUBECONFIGS"]))) == {str(kubeconfig_path(cluster))}
 
 

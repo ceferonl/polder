@@ -88,11 +88,11 @@ spec:
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
-  name: srdp-gold-materialized
+  name: lakehouse-gold-materialized
   labels:
     strimzi.io/cluster: srdp-kafka
 spec:
-  topicName: srdp.gold.materialized
+  topicName: lakehouse.gold.materialized
   partitions: 1
   replicas: 3
   config:
@@ -106,11 +106,11 @@ spec:
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
-  name: srdp-hr-contract-changed
+  name: hr-contract-changed
   labels:
     strimzi.io/cluster: srdp-kafka
 spec:
-  topicName: srdp.hr.contract.changed
+  topicName: hr.contract.changed
   partitions: 1
   replicas: 3
   config:
@@ -122,11 +122,11 @@ spec:
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
-  name: srdp-hr-contract-changed-dlt
+  name: hr-contract-changed-dlt
   labels:
     strimzi.io/cluster: srdp-kafka
 spec:
-  topicName: srdp.hr.contract.changed.dlt
+  topicName: hr.contract.changed.dlt
   partitions: 1
   replicas: 3
   config:
@@ -138,11 +138,11 @@ spec:
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
-  name: srdp-uc3-dlt
+  name: hr-employee-delivery-dlt
   labels:
     strimzi.io/cluster: srdp-kafka
 spec:
-  topicName: srdp.uc3.dlt
+  topicName: hr.employee.delivery.dlt
   partitions: 1
   replicas: 3
   config:
@@ -155,11 +155,11 @@ spec:
 apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
-  name: srdp-uc3-delivered
+  name: hr-employee-delivered
   labels:
     strimzi.io/cluster: srdp-kafka
 spec:
-  topicName: srdp.uc3.delivered
+  topicName: hr.employee.delivered
   partitions: 1
   replicas: 3
   config:

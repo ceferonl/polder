@@ -30,7 +30,7 @@ SETTINGS = DeliveryLineageSettings(
 def test_uc3_route_is_fixed():
     """The names that a running stack depends on never change."""
     assert UC3_ROUTE.model_dump() == {
-        "topic": "srdp.uc3.delivered",
+        "topic": "hr.employee.delivered",
         "subject": "uc3/hr_csv_delivery",
         "consumer_group": "uc3-delivery-sensor",
         "metadata_prefix": "uc3",

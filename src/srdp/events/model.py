@@ -22,7 +22,7 @@ from pydantic_settings import SettingsConfigDict
 
 from srdp.kafka_auth import KafkaClientSettings, kafka_auth_config
 
-TOPIC = "srdp.gold.materialized"
+TOPIC = "lakehouse.gold.materialized"
 EVENT_TYPE = "srdp.asset.materialized"
 SPEC_VERSION = "1.0"
 CONTENT_TYPE = "application/json"

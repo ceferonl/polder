@@ -14,7 +14,7 @@ spec:
     acls:
       - resource:
           type: topic
-          name: srdp.hr.contract.changed
+          name: hr.contract.changed
           patternType: literal
         operations:
           - Read

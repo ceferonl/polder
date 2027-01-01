@@ -39,6 +39,25 @@ OLD_CONTAINER_IN_RECIPE = re.compile(
 )
 
 
+OWN_TOPICS = {
+    "lakehouse.gold.materialized",
+    "hr.contract.changed",
+    "hr.contract.changed.dlt",
+    "hr.employee.delivered",
+    "hr.employee.delivery.dlt",
+}
+TOPIC_LISTS = {
+    "deploy/docker/kafka-init.sh": r"^topic --topic ([a-z][\w.-]*)",
+    "deploy/kubernetes/kafka-profile/base/topics.yaml": r"^  topicName: (\S+)",
+    "deploy/opentofu/ovhcloud/integration/envs/dev-kafka/main.tf": r'^    "([^"]+)"\s*= \{ hours',
+}
+TOPIC_RULES = {
+    "deploy/docker/kafka-init.sh": r"^(?:acl .*|  )--topic (\S+)$",
+    "deploy/kubernetes/kafka-profile/base/users.yaml": r"^          name: (\S+)$",
+    "deploy/opentofu/ovhcloud/integration/envs/dev-kafka/main.tf": r'topic = "([^"]+)"',
+}
+
+
 @dataclass(frozen=True)
 class Allowed:
     """A line that keeps an old name: its file, a pattern that the line matches and the reason."""
@@ -95,6 +114,19 @@ def test_recipes_name_new_containers() -> None:
     """The Justfile and e2e name no old container."""
     lines = tracked_lines("Justfile", "e2e")
     assert [f"{name}:{number}: {line}" for name, number, line in lines if OLD_CONTAINER_IN_RECIPE.search(line)] == []
+
+
+@pytest.mark.parametrize(("path", "pattern"), TOPIC_LISTS.items())
+def test_topic_list_has_own_topics(path: str, pattern: str) -> None:
+    """Compose, Strimzi and OpenTofu make the same five topics next to the CDC topics, without srdp."""
+    topics = set(re.findall(pattern, (REPO_ROOT / path).read_text(), re.MULTILINE))
+    assert {topic for topic in topics if not topic.startswith("hr-cdc.")} == OWN_TOPICS
+
+
+@pytest.mark.parametrize(("path", "pattern"), TOPIC_RULES.items())
+def test_each_topic_has_access_rules(path: str, pattern: str) -> None:
+    """Each own topic is in an access rule: it occurs outside the list of topics too."""
+    assert set(re.findall(pattern, (REPO_ROOT / path).read_text(), re.MULTILINE)) >= OWN_TOPICS
 
 
 @pytest.mark.parametrize(
