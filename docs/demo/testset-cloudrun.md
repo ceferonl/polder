@@ -126,7 +126,7 @@ De controle op Kafka-toegang heeft twee varianten.
 De Job verdwijnt na afloop.
 De recepten `azure-integration-up` en `scaleway-integration-up` maken het Secret `kafka-subscriber` in de namespace van de release.
 De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 komen.
-`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.21`, en die release voldoet.
+`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.22`, en die release voldoet.
 De controlemodule is tegen een lokale broker gedraaid.
 De Job slaagde op 27 december 2026 live op Azure (#523) en op Scaleway (#541).
 
