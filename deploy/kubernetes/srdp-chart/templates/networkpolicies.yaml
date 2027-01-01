@@ -114,6 +114,9 @@ spec:
 {{- /* The login. */}}
 {{- if (index $v "oauth2-proxy").enabled }}
 {{- include "srdp.allowIngress" (dict "root" $ "name" "oauth2-proxy" "pod" (dict "app.kubernetes.io/name" "oauth2-proxy" "app.kubernetes.io/instance" $instance) "ports" (list "http") "from" $traefik) }}
+{{- if eq (index $v "oauth2-proxy").sessionStorage.type "redis" }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "valkey" "pod" (dict "app" "valkey") "ports" (list 6379) "from" (include "srdp.peerNames" (list "oauth2-proxy"))) }}
+{{- end }}
 {{- end }}
 {{- if $v.zitadel.enabled }}
 {{- $clients := list $traefik (include "srdp.peerNames" (list "zitadel-login")) }}

@@ -39,6 +39,7 @@ FULL = {
     ("srdp-traefik", "websecure"): EVERYONE,
     ("srdp-traefik", "metrics"): {"monitoring-prometheus"},
     ("srdp-oauth2-proxy", "http"): TRAEFIK,
+    ("valkey", 6379): {"srdp-oauth2-proxy"},
     ("srdp-zitadel", 8080): TRAEFIK | {"srdp-zitadel-login", "monitoring-prometheus"},
     ("srdp-zitadel-login", 3000): TRAEFIK,
     ("api", 8000): TRAEFIK,
