@@ -4,7 +4,7 @@ metadata:
   name: spike-gold-events
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.gold.events
   partitions: 1
@@ -19,7 +19,7 @@ metadata:
   name: spike-camel
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.camel
   partitions: 1
@@ -34,7 +34,7 @@ metadata:
   name: spike-probe
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.probe
   partitions: 1
@@ -49,7 +49,7 @@ metadata:
   name: spike-hr-cdc-public-employee
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.hr-cdc.public.employee
   partitions: 1
@@ -64,7 +64,7 @@ metadata:
   name: spike-connect-configs
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.connect-configs
   partitions: 1
@@ -79,7 +79,7 @@ metadata:
   name: spike-connect-offsets
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.connect-offsets
   partitions: 1
@@ -94,7 +94,7 @@ metadata:
   name: spike-connect-status
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: spike.connect-status
   partitions: 1

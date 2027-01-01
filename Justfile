@@ -4975,11 +4975,11 @@ stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # wait_kafka SECONDS: wait until Strimzi has reconciled the last change of the Kafka resource and reports Ready.
 wait_kafka() {
 	local waited=0
-	until kubectl get kafka srdp-kafka -n "$ns" -o json 2>/dev/null | jq -e '.status.observedGeneration == .metadata.generation and any(.status.conditions[]?; .type == "Ready" and .status == "True")' > /dev/null; do
-		[ "$waited" -lt "$1" ] || { echo "Kafka srdp-kafka not Ready after $1 s" >&2; return 1; }
+	until kubectl get kafka integration -n "$ns" -o json 2>/dev/null | jq -e '.status.observedGeneration == .metadata.generation and any(.status.conditions[]?; .type == "Ready" and .status == "True")' > /dev/null; do
+		[ "$waited" -lt "$1" ] || { echo "Kafka integration not Ready after $1 s" >&2; return 1; }
 		sleep 10; waited=$((waited + 10))
 	done
-	echo "$(stamp) Kafka srdp-kafka Ready"
+	echo "$(stamp) Kafka integration Ready"
 }
 '''
 
@@ -5041,7 +5041,7 @@ _kafka-profile-spike-kustomization *hosts:
 			'      group: kafka.strimzi.io' \
 			'      version: v1' \
 			'      kind: Kafka' \
-			'      name: srdp-kafka' \
+			'      name: integration' \
 			'    patch: |-' \
 			'      - op: test' \
 			'        path: /spec/kafka/listeners/1/name' \
@@ -5061,7 +5061,7 @@ _kafka-profile-spike-kustomization *hosts:
 			'      group: apps' \
 			'      version: v1' \
 			'      kind: Deployment' \
-			'      name: srdp-kafka-connect' \
+			'      name: kafka-connect' \
 			'    patch: |-' \
 			'      - op: add' \
 			'        path: /spec/replicas' \
@@ -5106,7 +5106,7 @@ kafka-profile-spike-up:
 	}
 	# broker_nodes: print one line per broker pod with its broker ID, the public IPv4 of its node (ExternalIP, else InternalIP) and every address of its node.
 	broker_nodes() {
-		jq -nr --slurpfile n <(kubectl get nodes -o json) --slurpfile p <(kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o json) '
+		jq -nr --slurpfile n <(kubectl get nodes -o json) --slurpfile p <(kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o json) '
 			($n[0].items | map({key: .metadata.name, value: .status.addresses}) | from_entries) as $addr
 			| $p[0].items | sort_by(.metadata.name)[]
 			| ($addr[.spec.nodeName] // []) as $a
@@ -5124,8 +5124,8 @@ kafka-profile-spike-up:
 	tls_check() {
 		local rc=0 nodes addresses host port id
 		nodes=$(broker_nodes) || return 2
-		addresses=$(kubectl get kafka srdp-kafka -n "$ns" -o json | jq -r '.status.listeners[]? | select(.name == "external") | .addresses[]? | "\(.host) \(.port)"') || return 2
-		[ -n "$addresses" ] || { echo "no external address in the status of Kafka srdp-kafka" >&2; return 2; }
+		addresses=$(kubectl get kafka integration -n "$ns" -o json | jq -r '.status.listeners[]? | select(.name == "external") | .addresses[]? | "\(.host) \(.port)"') || return 2
+		[ -n "$addresses" ] || { echo "no external address in the status of Kafka integration" >&2; return 2; }
 		echo "step $1" >> "$pdir/tls-check.txt"
 		if tls_ok "$bootstrap_host" "$bootstrap_port"; then echo "bootstrap ok"; else echo "bootstrap fail"; rc=1; fi >> "$pdir/tls-check.txt"
 		while read -r host port; do
@@ -5137,8 +5137,8 @@ kafka-profile-spike-up:
 	# client_files BOOTSTRAP: write ca.pem, the cert, key and keystore per user, spike.env and connect-worker.properties to kafka-spike.
 	client_files() {
 		local u
-		kubectl get secret srdp-kafka-cluster-ca-cert -n "$ns" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$dir/ca.pem"
-		[ -s "$dir/ca.pem" ] || { echo "ca.crt of srdp-kafka-cluster-ca-cert is empty" >&2; return 1; }
+		kubectl get secret integration-cluster-ca-cert -n "$ns" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$dir/ca.pem"
+		[ -s "$dir/ca.pem" ] || { echo "ca.crt of integration-cluster-ca-cert is empty" >&2; return 1; }
 		for u in spike-connect spike-dagster spike-camel spike-probe subscriber; do
 			kubectl get secret "$u" -n "$ns" -o jsonpath='{.data.user\.crt}' | base64 -d > "$dir/$u.cert"
 			kubectl get secret "$u" -n "$ns" -o jsonpath='{.data.user\.key}' | base64 -d > "$dir/$u.key"
@@ -5194,7 +5194,7 @@ kafka-profile-spike-up:
 		record_pvs
 		echo "$(grep -c . "$pdir/pv-volumes.txt") PV volume IDs in $pdir/pv-volumes.txt"
 		read -r id bootstrap_host _ <<< "$(broker_nodes | head -n 1)"
-		bootstrap_port=$(kubectl get service srdp-kafka-kafka-external-bootstrap -n "$ns" -o jsonpath='{.spec.ports[0].nodePort}')
+		bootstrap_port=$(kubectl get service integration-kafka-external-bootstrap -n "$ns" -o jsonpath='{.spec.ports[0].nodePort}')
 		if [ -z "$bootstrap_host" ] || [ "$bootstrap_host" = - ] || [ -z "$bootstrap_port" ]; then echo "bootstrap address is empty" >&2; return 1; fi
 		client_files "$bootstrap_host:$bootstrap_port"
 		: > "$pdir/tls-check.txt"
@@ -5358,14 +5358,14 @@ kafka-profile-spike-upgrade version:
 	need_kubeconfig
 	# upgraded: true when the status reports both versions and the three broker pods run the version and are Ready.
 	upgraded() {
-		kubectl get kafka srdp-kafka -n "$ns" -o json | jq -e --arg v "$version" --arg m "$metadata" '.status.kafkaVersion == $v and .status.kafkaMetadataVersion == $m' > /dev/null || return 1
-		kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o json | jq -e --arg v "$version" '(.items | length) == 3 and all(.items[]; .metadata.annotations["strimzi.io/kafka-version"] == $v and any(.status.conditions[]?; .type == "Ready" and .status == "True"))' > /dev/null
+		kubectl get kafka integration -n "$ns" -o json | jq -e --arg v "$version" --arg m "$metadata" '.status.kafkaVersion == $v and .status.kafkaMetadataVersion == $m' > /dev/null || return 1
+		kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o json | jq -e --arg v "$version" '(.items | length) == 3 and all(.items[]; .metadata.annotations["strimzi.io/kafka-version"] == $v and any(.status.conditions[]?; .type == "Ready" and .status == "True"))' > /dev/null
 	}
 	upgrade() {
 		local start waited=0
 		start=$(date +%s)
-		echo "$(stamp) patch Kafka srdp-kafka to version $version with metadataVersion $metadata"
-		kubectl patch kafka srdp-kafka -n "$ns" --type=merge -p "$(jq -nc --arg v "$version" --arg m "$metadata" '{spec: {kafka: {version: $v, metadataVersion: $m}}}')"
+		echo "$(stamp) patch Kafka integration to version $version with metadataVersion $metadata"
+		kubectl patch kafka integration -n "$ns" --type=merge -p "$(jq -nc --arg v "$version" --arg m "$metadata" '{spec: {kafka: {version: $v, metadataVersion: $m}}}')"
 		until upgraded; do
 			[ "$waited" -lt 1800 ] || { echo "rolling update to $version not done after 1800 s" >&2; return 1; }
 			sleep 10; waited=$((waited + 10))
@@ -5398,7 +5398,7 @@ kafka-profile-spike-fault kind:
 	}
 	fault() {
 		local pod node base cluster pool instance start
-		pod=$(kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o jsonpath='{.items[0].metadata.name}')
+		pod=$(kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o jsonpath='{.items[0].metadata.name}')
 		[ -n "$pod" ] || { echo "no broker pod found" >&2; return 1; }
 		if [ "$kind" = broker ]; then
 			start=$(date +%s)

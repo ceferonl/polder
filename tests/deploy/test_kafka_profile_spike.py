@@ -641,11 +641,9 @@ def test_runtime_kustomization_sets_cidr(tmp_path: Path) -> None:
 
 
 def test_runtime_kustomization_stops_connect(tmp_path: Path) -> None:
-    """The rendered runtime kustomization has srdp-kafka-connect with replicas 0."""
+    """The rendered runtime kustomization has kafka-connect with replicas 0."""
     docs = render_runtime(tmp_path)
-    connect = next(
-        doc for doc in docs if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "srdp-kafka-connect"
-    )
+    connect = next(doc for doc in docs if doc["kind"] == "Deployment" and doc["metadata"]["name"] == "kafka-connect")
     assert connect["spec"]["replicas"] == 0
     assert {doc["metadata"]["name"] for doc in docs if doc["kind"] == "KafkaUser"} >= {"spike-probe", "subscriber"}
 
@@ -755,7 +753,7 @@ def test_fault_node_fails_when_pod_stays_ready(tmp_path: Path) -> None:
         tmp_path,
         "kubectl",
         'case "$*" in\n'
-        '"get pods "*) printf srdp-kafka-brokers-0;;\n'
+        '"get pods "*) printf integration-brokers-0;;\n'
         '"get pod "*nodeName*) printf node-0;;\n'
         f"\"get pod \"*) echo '{json.dumps(pod)}';;\n"
         f"\"get kafka \"*) echo '{json.dumps(kafka)}';;\n"
@@ -778,7 +776,7 @@ def test_fault_node_fails_when_pod_stays_ready(tmp_path: Path) -> None:
     assert calls(tmp_path).count("sleep 5") == 60
     after_reboot = result.stdout[result.stdout.index("hard reboot") :].splitlines()[1:]
     assert len(after_reboot) == 1, result.stdout
-    assert after_reboot[0].endswith("pod srdp-kafka-brokers-0 stayed Ready for 300 s")
+    assert after_reboot[0].endswith("pod integration-brokers-0 stayed Ready for 300 s")
 
 
 def test_upgrade_refuses_unknown_version(tmp_path: Path) -> None:
@@ -817,7 +815,7 @@ def test_upgrade_patches_both_versions(tmp_path: Path) -> None:
     )
     result = run_just("kafka-profile-spike-upgrade", "4.4.0", env=env)
     assert result.returncode == 0, result.stdout + result.stderr
-    patch = next(line for line in calls(tmp_path) if line.startswith("kubectl patch kafka srdp-kafka"))
+    patch = next(line for line in calls(tmp_path) if line.startswith("kubectl patch kafka integration"))
     assert patch.endswith('-p {"spec":{"kafka":{"version":"4.4.0","metadataVersion":"4.4-IV2"}}}')
     assert "upgrade to 4.4.0 done" in result.stdout
 
@@ -845,7 +843,7 @@ def write_cluster_data(home: Path) -> Path:
         {"metadata": {"name": f"node-{i}"}, "status": {"addresses": [{"type": "InternalIP", "address": ip}]}}
         for i, ip in enumerate(NODE_IPS)
     ]
-    pods = [{"metadata": {"name": f"srdp-kafka-brokers-{i}"}, "spec": {"nodeName": f"node-{i}"}} for i in range(3)]
+    pods = [{"metadata": {"name": f"integration-brokers-{i}"}, "spec": {"nodeName": f"node-{i}"}} for i in range(3)]
     kafka = {
         "metadata": {"generation": 1},
         "status": {

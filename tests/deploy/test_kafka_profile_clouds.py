@@ -72,7 +72,7 @@ def test_scaleway_brokers_spread_over_nodes(scaleway_docs: list[dict]) -> None:
 
 def test_overlay_pins_kafka_4_4(docs: list[dict]) -> None:
     """Kafka runs 4.4 with a TLS listener only and small operators."""
-    kafka = one(docs, "Kafka", "srdp-kafka")["spec"]
+    kafka = one(docs, "Kafka", "integration")["spec"]
     assert (kafka["kafka"]["version"], kafka["kafka"]["metadataVersion"]) == ("4.4.0", "4.4-IV2")
     assert [item["name"] for item in kafka["kafka"]["listeners"]] == ["tls"]
     requests = {"requests": {"cpu": "50m", "memory": "256Mi"}}
@@ -89,7 +89,7 @@ def test_verify_only_reads_soap_events(docs: list[dict]) -> None:
     """The verify user reads the SOAP event topic and nothing else."""
     user = one(docs, "KafkaUser", "verify")
     assert user["metadata"]["namespace"] == "kafka-profile"
-    assert user["metadata"]["labels"]["strimzi.io/cluster"] == "srdp-kafka"
+    assert user["metadata"]["labels"]["strimzi.io/cluster"] == "integration"
     assert user["spec"]["authentication"]["type"] == "tls"
     acls = user["spec"]["authorization"]["acls"]
     assert {(a["resource"]["type"], a["resource"]["name"], a["resource"]["patternType"]) for a in acls} == {

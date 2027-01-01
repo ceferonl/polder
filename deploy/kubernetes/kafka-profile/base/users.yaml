@@ -3,7 +3,7 @@ kind: KafkaUser
 metadata:
   name: cdc-connect
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls
@@ -28,7 +28,7 @@ kind: KafkaUser
 metadata:
   name: cdc-reader
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls
@@ -54,7 +54,7 @@ kind: KafkaUser
 metadata:
   name: publisher
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls
@@ -74,7 +74,7 @@ kind: KafkaUser
 metadata:
   name: subscriber
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls
@@ -100,7 +100,7 @@ kind: KafkaUser
 metadata:
   name: camel-soap
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls
@@ -127,7 +127,7 @@ kind: KafkaUser
 metadata:
   name: uc3
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls
@@ -174,7 +174,7 @@ kind: KafkaUser
 metadata:
   name: lineage
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls

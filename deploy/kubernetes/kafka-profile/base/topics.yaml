@@ -3,7 +3,7 @@ kind: KafkaTopic
 metadata:
   name: hr-cdc-public-organisation-unit
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr-cdc.public.organisation_unit
   partitions: 1
@@ -18,7 +18,7 @@ kind: KafkaTopic
 metadata:
   name: hr-cdc-public-employee
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr-cdc.public.employee
   partitions: 1
@@ -33,7 +33,7 @@ kind: KafkaTopic
 metadata:
   name: hr-cdc-public-contract
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr-cdc.public.contract
   partitions: 1
@@ -48,7 +48,7 @@ kind: KafkaTopic
 metadata:
   name: hr-cdc-connect-configs
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr-cdc.connect-configs
   partitions: 1
@@ -62,7 +62,7 @@ kind: KafkaTopic
 metadata:
   name: hr-cdc-connect-offsets
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr-cdc.connect-offsets
   partitions: 1
@@ -76,7 +76,7 @@ kind: KafkaTopic
 metadata:
   name: hr-cdc-connect-status
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr-cdc.connect-status
   partitions: 1
@@ -90,7 +90,7 @@ kind: KafkaTopic
 metadata:
   name: lakehouse-gold-materialized
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: lakehouse.gold.materialized
   partitions: 1
@@ -108,7 +108,7 @@ kind: KafkaTopic
 metadata:
   name: hr-contract-changed
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr.contract.changed
   partitions: 1
@@ -124,7 +124,7 @@ kind: KafkaTopic
 metadata:
   name: hr-contract-changed-dlt
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr.contract.changed.dlt
   partitions: 1
@@ -140,7 +140,7 @@ kind: KafkaTopic
 metadata:
   name: hr-employee-delivery-dlt
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr.employee.delivery.dlt
   partitions: 1
@@ -157,7 +157,7 @@ kind: KafkaTopic
 metadata:
   name: hr-employee-delivered
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   topicName: hr.employee.delivered
   partitions: 1

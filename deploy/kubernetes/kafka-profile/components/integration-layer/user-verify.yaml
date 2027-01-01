@@ -5,7 +5,7 @@ metadata:
   name: verify
   namespace: kafka-profile
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   authentication:
     type: tls

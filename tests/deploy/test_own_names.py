@@ -129,6 +129,13 @@ def test_each_topic_has_access_rules(path: str, pattern: str) -> None:
     assert set(re.findall(pattern, (REPO_ROOT / path).read_text(), re.MULTILINE)) >= OWN_TOPICS
 
 
+def test_strimzi_cluster_has_own_name() -> None:
+    """The Kafka profile, its clients and the recipes name the cluster integration. The Secret srdp-kafka is elsewhere."""
+    roots = ("deploy/kubernetes/kafka-profile", "deploy/kubernetes/integration-in-cluster", "Justfile", "e2e")
+    lines = tracked_lines(*roots)
+    assert [f"{name}:{number}: {line}" for name, number, line in lines if "srdp-kafka" in line] == []
+
+
 @pytest.mark.parametrize(
     "convention",
     [

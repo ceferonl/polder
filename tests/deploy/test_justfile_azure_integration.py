@@ -84,7 +84,7 @@ secret_key() {
 }
 if [ -n "$STUB_CLUSTER_DOWN" ]; then own "$@"; echo "no route to the cluster" >&2; exit 1; fi
 case "$*" in
-  *"get kafka srdp-kafka"*) own "$@"
+  *"get kafka integration"*) own "$@"
     if [ -n "$STUB_KAFKA_NOT_READY" ]; then echo '{"metadata":{"generation":2},"status":{"observedGeneration":2}}'
     else echo "{\"metadata\":{\"generation\":2},\"status\":{\"observedGeneration\":${STUB_KAFKA_OBSERVED:-2},\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\"}]}}"; fi ;;
   *"get crd"*) own "$@"
@@ -386,7 +386,7 @@ def test_integration_up_runs_in_order(cluster: Stubs) -> None:
         "job/hr-cdc-role",
         STRIMZI_INSTALL,
         "kubectl apply -k deploy/kubernetes/kafka-profile/overlays/azure",
-        "get kafka srdp-kafka",
+        "get kafka integration",
         "kubectl wait kafkauser --all --namespace kafka-profile --for=condition=Ready",
         "kubectl apply -k deploy/kubernetes/integration-in-cluster",
         "kubectl wait externalsecret --all --namespace integration --for=condition=Ready",
@@ -451,10 +451,10 @@ def test_integration_up_renders_gravitee(cluster: Stubs) -> None:
 
 
 def test_integration_up_stops_without_kafka(cluster: Stubs) -> None:
-    """With no time and no Ready, the recipe fails, names srdp-kafka and installs no chart."""
+    """With no time and no Ready, the recipe fails, names integration and installs no chart."""
     result = run_recipe(with_env(cluster, INTEGRATION_KAFKA_TIMEOUT="0", STUB_KAFKA_NOT_READY="1").env, UP)
     assert result.returncode != 0
-    assert "srdp-kafka" in result.stderr
+    assert "Kafka integration not Ready" in result.stderr
     lines = read_log(cluster.log)
     assert any(STRIMZI_INSTALL in line for line in lines)
     assert not any(CHART_INSTALL in line for line in lines)
@@ -464,7 +464,7 @@ def test_integration_up_ignores_an_old_ready(cluster: Stubs) -> None:
     """Ready of an older generation of the Kafka resource does not count."""
     result = run_recipe(with_env(cluster, INTEGRATION_KAFKA_TIMEOUT="0", STUB_KAFKA_OBSERVED="1").env, UP)
     assert result.returncode != 0
-    assert "srdp-kafka" in result.stderr
+    assert "Kafka integration not Ready" in result.stderr
 
 
 def test_integration_up_stops_on_broken_connector(cluster: Stubs) -> None:

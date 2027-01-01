@@ -15,8 +15,8 @@ LAYER = REPO_ROOT / "deploy" / "kubernetes" / "integration-in-cluster"
 VALUES = LAYER / "values.yaml"
 AZURE = REPO_ROOT / "deploy" / "opentofu" / "azure"
 
-BOOTSTRAP = "srdp-kafka-kafka-bootstrap.kafka-profile.svc:9093"
-CLUSTER_CA = "srdp-kafka-cluster-ca-cert"
+BOOTSTRAP = "integration-kafka-bootstrap.kafka-profile.svc:9093"
+CLUSTER_CA = "integration-cluster-ca-cert"
 KAFKA_KEYS = {"bootstrap", "ca.crt", "client.crt", "client.key"}
 KAFKA_TARGETS = {
     "srdp": {"kafka-cdc-reader", "kafka-publisher", "kafka-lineage", "kafka-subscriber"},
@@ -129,7 +129,7 @@ def test_every_kafka_client_gets_its_secret(docs: list[dict]) -> None:
 
 
 def test_ca_of_the_cluster_reaches_the_clients(docs: list[dict]) -> None:
-    """ca.crt comes from srdp-kafka-cluster-ca-cert and never from the Secret of the user."""
+    """ca.crt comes from integration-cluster-ca-cert and never from the Secret of the user."""
     keys = source_keys()
     names = set().union(*KAFKA_TARGETS.values())
     kafka = {d["spec"]["target"]["name"]: d for d in external_secrets(docs) if d["spec"]["target"]["name"] in names}

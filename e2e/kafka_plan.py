@@ -19,7 +19,7 @@ STRIMZI_HEADING = "Kafka met Strimzi, en twee storingen"
 NOT_READY = "Not ready"
 SERVICE_READY = "READY"
 BROKER_COUNT = 3
-POD_PREFIX = "srdp-kafka-brokers-"
+POD_PREFIX = "integration-brokers-"
 BROKER_PODS = {f"{POD_PREFIX}{number}": str(number) for number in range(BROKER_COUNT)}
 API = "the API of OVHcloud"
 
