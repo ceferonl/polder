@@ -67,7 +67,7 @@ Dit gebied zet het platform neer, op Docker Compose of op Kubernetes, met op bei
 `deploy/docker/docker-compose.yml` is de basis, en overlays voegen er onderdelen aan toe.
 `just docker-up` bouwt en start de basis, `just platform-up` voegt de platformlaag en HR toe, en `just integration-up` ook de integratielaag.
 De platformlaag staat in `deploy/docker/docker-compose.platform.yml`.
-Zij vervangt het image van de API door dat met de OEAPI-API, en regelt de login via het publieke loginadres.
+Zij vervangt het image van de API door `oeapi-api`, het image met de OEAPI-API, en regelt de login via het publieke loginadres.
 Zij verhoogt ook het maximum aantal verbindingen van Postgres, en bevat OpenMetadata achter het profiel `openmetadata`.
 De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
@@ -138,7 +138,7 @@ Het vorige testdomein wordt niet verlengd ([#425](https://github.com/ceferonl/po
 
 ### Images, code en beschikbaarheid
 
-Images komen uit publieke registries, met onze eigen images op `ghcr.io`, en in pad C horen daar de images van Dagster, marimo en de voorbeeldcode bij ([#672](https://github.com/ceferonl/polder/issues/672)).
+Images komen uit publieke registries, met onze eigen images, zoals `oeapi-api`, `hr-dashboard` en `platform-setup`, op `ghcr.io`, en in pad C horen daar de images van Dagster, marimo en de voorbeeldcode bij ([#672](https://github.com/ceferonl/polder/issues/672)).
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
 De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
