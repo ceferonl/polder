@@ -78,8 +78,10 @@ http:
       middlewares:
         - "no-encoded-slash"
         - "no-authorization"
-        - "zitadel-errors"
-        - "zitadel-auth"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-platform-user"
+        - "strip-access-token"
         - "no-cookies"
     streamlit:
       service: "streamlit"
@@ -87,16 +89,19 @@ http:
       middlewares:
         - "no-encoded-slash"
         - "no-authorization"
-        - "zitadel-errors"
-        - "zitadel-auth"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-platform-user"
+        - "strip-access-token"
         - "no-cookies"
     api:
       service: "api"
       rule: 'Host(`api.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "no-encoded-slash"
-        - "zitadel-errors"
+        - "zitadel-login-errors"
         - "zitadel-auth-token"
+        - "require-api-role"
         - "no-cookies"
     duckdb-ui:
       service: "duckdb-ui"
@@ -232,19 +237,33 @@ http:
         authRequestHeaders:
           - "Authorization"
           - "X-Auth-Request-Access-Token"
-    # The same check for the HR dashboard and the developer portal.
+    # The same check for the HR dashboard.
     require-hr-reader:
       forwardAuth:
         address: "http://api:8000/authorize?role=hr-reader&role=platform-admin"
         authRequestHeaders:
           - "Authorization"
           - "X-Auth-Request-Access-Token"
+    # The base role of a colleague, for every other app. hr-reader alone is not enough.
+    # The gate gets only the token that the login step sets, because OpenMetadata
+    # has its own token in the Authorization header.
+    require-platform-user:
+      forwardAuth:
+        address: "http://api:8000/authorize?role=platform-user&role=platform-admin"
+        authRequestHeaders:
+          - "X-Auth-Request-Access-Token"
+    # Any role of the platform opens the API host. The API then checks the role per route.
+    require-api-role:
+      forwardAuth:
+        address: "http://api:8000/authorize?role=platform-user&role=hr-reader&role=platform-admin"
+        authRequestHeaders:
+          - "X-Auth-Request-Access-Token"
     # An empty value removes the header, so the app never sees the token.
     strip-access-token:
       headers:
         customRequestHeaders:
           X-Auth-Request-Access-Token: ""
-    # First in the chain of a page that asks only for the login, so only a browser session opens it.
+    # First in the chain of the hub and of each page for the base role, so only a browser session opens it.
     # The API keeps the header, because a user calls it with their own token.
     # openmetadata.yml leaves it out, because OpenMetadata reads its own token from this header.
     # gateway.yml uses it after the role check, because Gravitee reads a token there as its own login.

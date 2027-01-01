@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """Role checks of the catalog routes and of the route that Traefik asks for a role."""
 
+from itertools import chain
+
 import anyio
 import duckdb
 import httpx
@@ -15,9 +17,11 @@ from srdp.api.access import CatalogAccess, TableRule
 from srdp.oeapi.auth import TokenValidator, optional_validator
 
 RULES = (TableRule(schema_name="gold", table="hr_*", role="hr-reader"),)
+HR_ROUTE = "/catalog/tables/{schema}/{table}"
 HR_TABLE = "/catalog/tables/gold/hr_employee"
 OTHER_TABLE = "/catalog/tables/silver/hr_person"
 GATE = "/authorize?role=platform-admin&role=hr-reader"
+BASE_ROUTES = ("/catalog/schemas", "/catalog/tables", "/dagster/runs", "/dagster/assets")
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +35,16 @@ def lake(monkeypatch):
     monkeypatch.setattr(main, "_conn", conn)
     yield
     conn.close()
+
+
+@pytest.fixture(autouse=True)
+def dagster(monkeypatch):
+    """Stand in for Dagster without runs and assets."""
+
+    async def no_runs(_query: str, _variables: dict | None = None) -> dict:
+        return {"runsOrError": {"results": []}, "assetsOrError": {"nodes": []}}
+
+    monkeypatch.setattr(main, "dagster_graphql", no_runs)
 
 
 @pytest.fixture
@@ -56,7 +70,7 @@ def bearer(key: rsa.RSAPrivateKey, *roles: str) -> dict[str, str]:
     return {"Authorization": "Bearer " + mint({ROLE_CLAIM: {role: {} for role in roles}}, key)}
 
 
-@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", GATE])
+@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", GATE, *BASE_ROUTES])
 def test_no_token_is_401(app: FastAPI, path: str) -> None:
     """Without a token nobody gets rows, a row count or a role."""
     assert get(app, path).status_code == 401
@@ -102,7 +116,7 @@ def test_forged_forwarded_token_is_401(app: FastAPI) -> None:
     assert get(app, HR_TABLE, {"X-Auth-Request-Access-Token": token}).status_code == 401
 
 
-@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", f"{OTHER_TABLE}/preview", GATE])
+@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", f"{OTHER_TABLE}/preview", GATE, *BASE_ROUTES])
 @pytest.mark.parametrize("audience", [["other"], ["client-x"], []])
 @pytest.mark.parametrize("header", ["Authorization", "X-Auth-Request-Access-Token"])
 def test_foreign_audience_is_401(
@@ -116,10 +130,44 @@ def test_foreign_audience_is_401(
     assert response.json() == {"detail": "Unauthorized"}
 
 
-@pytest.mark.parametrize("path", ["/health", "/catalog/tables", "/catalog/schemas"])
-def test_routes_without_rows_need_no_role(app: FastAPI, path: str) -> None:
-    """Health and the lists of names stay as they were."""
-    assert get(app, path).status_code == 200
+@pytest.mark.parametrize("path", BASE_ROUTES)
+@pytest.mark.parametrize(
+    ("roles", "status"),
+    [((), 403), (("other",), 403), (("hr-reader",), 403), (("platform-user",), 200), (("platform-admin",), 200)],
+)
+def test_names_and_runs_need_the_base_role(
+    app: FastAPI, rsa_key: rsa.RSAPrivateKey, path: str, roles: tuple[str, ...], status: int
+) -> None:
+    """Names, runs and assets are for platform-user and the administrator, and not for hr-reader alone."""
+    assert get(app, path, bearer(rsa_key, *roles)).status_code == status
+
+
+def test_base_role_reads_no_rows(app: FastAPI, rsa_key: rsa.RSAPrivateKey) -> None:
+    """platform-user sees the name of a table, and not its columns or rows."""
+    assert get(app, HR_TABLE, bearer(rsa_key, "platform-user")).status_code == 403
+
+
+def open_routes(app: FastAPI) -> set[str]:
+    """Return the paths that answer a caller without a token with something else than 401."""
+    included = [route.original_router.routes for route in app.routes if hasattr(route, "original_router")]
+    paths = {route.path for route in [*app.routes, *chain.from_iterable(included)] if hasattr(route, "path")}
+    assert paths >= {HR_ROUTE, *BASE_ROUTES}
+    values = {"{schema}": "gold", "{table}": "hr_employee"}
+    opened = set()
+    for path in paths:
+        url = path
+        for name, value in values.items():
+            url = url.replace(name, value)
+        if get(app, url).status_code != 401:
+            opened.add(path)
+    return opened
+
+
+def test_new_route_needs_a_role(app: FastAPI) -> None:
+    """A new platform route without a role check fails here. Traefik asks for a role on each of these paths too."""
+    docs = {"/docs", "/docs/oauth2-redirect", "/openapi.json", "/redoc"}
+    # /token shows only the token of the caller, and /authorize without a role gives 422.
+    assert open_routes(app) == {"/health", "/token", "/authorize", *docs}
 
 
 @pytest.mark.parametrize(("roles", "status"), [((), 403), (("other",), 403), (("hr-reader",), 204)])
@@ -146,7 +194,7 @@ def test_gate_escapes_the_role(app: FastAPI, rsa_key: rsa.RSAPrivateKey) -> None
     assert "<script>" not in get(app, "/authorize?role=<script>", bearer(rsa_key)).text
 
 
-@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", GATE])
+@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", GATE, *BASE_ROUTES])
 def test_without_validator_all_is_closed(rsa_key: rsa.RSAPrivateKey, path: str) -> None:
     """An API without a project ID starts, and gives no rows and no role."""
     app = main.create_app()

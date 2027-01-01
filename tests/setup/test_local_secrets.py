@@ -605,7 +605,7 @@ def test_access_gives_first_admin_the_role() -> None:
 
     assert local_secrets.provision_access(zitadel.management, "example.test") == "p1"
 
-    assert zitadel.roles == ["platform-admin"]
+    assert zitadel.roles == ["platform-admin", "platform-user"]
     assert zitadel.grants == {"a0": ["platform-admin"]}
     assert zitadel.project["projectRoleAssertion"] is True
     assert zitadel.app["accessTokenRoleAssertion"] is True
@@ -670,7 +670,7 @@ def test_demo_setup_gives_roles_to_the_token() -> None:
     assert setup.project_id == "p1"
     assert zitadel.project["projectRoleAssertion"] is True
     assert zitadel.project["projectRoleCheck"] is True
-    assert zitadel.roles == ["hr-reader"]
+    assert zitadel.roles == ["hr-reader", "platform-user"]
     assert zitadel.app["accessTokenRoleAssertion"] is True
     assert zitadel.app["redirectUris"] == ["https://api.example.test/oauth2/callback"]
 
@@ -841,7 +841,7 @@ def test_failed_delete_keeps_accounts_file(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_demo_entra_user_gets_role_once_known() -> None:
-    """The Entra user gets hr-reader once Zitadel knows it, and a user that never signed in is skipped."""
+    """The Entra user gets both roles of a colleague once Zitadel knows it, and a user that never signed in is skipped."""
     zitadel = FakeDemoZitadel()
     local_secrets.provision_demo_accounts(zitadel.management, "", "demo-user@tenant.test")
     assert set(zitadel.grants) == {"u1", "u3"}
@@ -849,7 +849,7 @@ def test_demo_entra_user_gets_role_once_known() -> None:
     zitadel.users["e1"] = {"userName": "demo-user@tenant.test"}
     local_secrets.provision_demo_accounts(zitadel.management, "", "demo-user@tenant.test")
 
-    assert zitadel.grants["e1"] == ["hr-reader"]
+    assert zitadel.grants["e1"] == ["hr-reader", "platform-user"]
 
 
 def test_demo_grant_without_role_gets_it() -> None:
@@ -957,11 +957,11 @@ def test_kind_oidc_sets_the_login_policy(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_kind_oidc_saves_project_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The base chart gets the project ID and the admin role from the OIDC step."""
+    """The base chart gets the project ID and the roles from the OIDC step."""
     kind = _KindOidc(monkeypatch)
     local_secrets.ensure_kind_oidc("srdp", "example.test")
     assert kind.projects == [("srdp", "p1")]
-    assert kind.zitadel.roles == ["platform-admin"]
+    assert kind.zitadel.roles == ["platform-admin", "platform-user"]
 
 
 def test_kind_oidc_reports_missing_entra_file(
@@ -1246,13 +1246,13 @@ def test_demo_project_keeps_only_id_in_configmap(tmp_path: Path, monkeypatch: py
 
 
 def test_demo_project_grants_entra_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A known Entra user gets hr-reader through the shared step, and a rerun writes nothing."""
+    """A known Entra user gets hr-reader and platform-user through the shared step, and a rerun writes nothing."""
     kind = _KindDemoAccounts(monkeypatch, None)
     kind.zitadel.users["e1"] = {"userName": "demo-user@tenant.test"}
     accounts = tmp_path / "padc-dev-accounts"
 
     local_secrets.ensure_demo_project(kind.zitadel.management, "srdp", accounts, "demo-user@tenant.test")
-    assert kind.zitadel.grants["e1"] == ["hr-reader"]
+    assert kind.zitadel.grants["e1"] == ["hr-reader", "platform-user"]
 
     kind.zitadel.writes.clear()
     local_secrets.ensure_demo_project(kind.zitadel.management, "srdp", accounts, "demo-user@tenant.test")

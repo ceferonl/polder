@@ -837,9 +837,9 @@ marimo:
 # Streamlit dashboard (projects/cbs-example/streamlit)
 streamlit:
   enabled: true
-  # The role that a user needs for the dashboard, next to the login: hr-reader or platform-admin.
-  # Empty asks for the login only. platform-admin always has access.
-  requiredRole: ""
+  # The role that a user needs for the dashboard, next to the login: platform-user, hr-reader or platform-admin.
+  # platform-admin always has access.
+  requiredRole: platform-user
   resources:
     requests:
       cpu: 50m

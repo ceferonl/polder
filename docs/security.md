@@ -107,13 +107,17 @@ Those protections depend on cluster configuration and do not follow from install
 
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
-Every active Zitadel user can therefore open the apps that ask only for the sign-in.
-Dagster, the SQL console, Marquez and Grafana also ask for the role `platform-admin`, and the HR dashboard and the developer portal ask for `hr-reader` or `platform-admin`.
+Every app therefore also asks for a role, and a user without a role opens only the hub.
+Marimo, Quarto, OpenMetadata, the developer portal and the base dashboard ask for `platform-user`, the base role of every colleague.
+The HR dashboard asks for `hr-reader`.
+Dagster, the SQL console, Marquez and Grafana ask for `platform-admin`, and that role opens every other app too.
+The role `hr-reader` alone does not open an app that asks for the base role.
 Traefik asks the API for that check at `GET /authorize`, after the sign-in.
 Traefik refuses the request when the API does not answer.
 The API also asks for a role before it returns the columns, the row count or the rows of a table.
 A table without a rule needs `platform-admin`.
-Marimo, Quarto, OpenMetadata and the hub ask only for the sign-in.
+The names of tables and the runs and assets of Dagster need `platform-user`.
+The hub asks only for the sign-in, because it shows only links.
 SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Two routes of the platform skip the forwardAuth.
 The route of the Gravitee gateway runs no forwardAuth (`config/traefik/dynamic/gateway.yml`), because the gateway checks the token itself.
@@ -125,8 +129,9 @@ Compose routes them in `config/traefik/dynamic/oeapi.yml`.
 The chart routes them in the Ingress `api-oeapi-ingress`, which exists only with `api.oeapi.enabled`.
 All other API paths keep the forwardAuth.
 OAuth2-Proxy also accepts a Zitadel token in the `Authorization` header, so that a user can call the API outside a browser.
-Traefik removes that header on the hub, Marimo, Quarto and a dashboard without a role check, so these pages open only with a browser session.
-[Toegang](architecture/access.md) lists which API paths ask only for the sign-in and which paths ask for a role.
+The same role check applies to that token.
+Traefik removes that header on the hub, Marimo, Quarto and the base dashboard, so these pages open only with a browser session.
+[Toegang](architecture/access.md#rollen) lists the role of each app and each API path.
 A token for another audience gives 401 on every path with a role check, and a token without the role gives 403.
 
 For an account with a password, the login page shows the same page and message as for an unknown user name.
@@ -141,7 +146,7 @@ An external IdP with creation allowed still creates a Zitadel user at the first 
 The Compose recipe (`just demo-accounts`) and `just azure-up` add the Entra IdP this way with `entra.secrets` in `~/.config/platform/`, and so does path C (`just padc-oidc <env>`).
 The function `ensure_entra_idp` in `src/srdp/setup/local_secrets.py` sets `isCreationAllowed`.
 The chart itself adds no IdP.
-Every account of that Entra tenant can then sign in and open every app that asks for no role.
+Every account of that Entra tenant can then sign in, and opens only the hub until an administrator gives it a role.
 The setting `AllowRegister` does not cover this path.
 Without such an IdP, a user exists only when an administrator adds one.
 
@@ -153,6 +158,7 @@ To add a user:
 4. Enter the user name, the e-mail address and the name.
 5. Set an initial password.
 6. Give the initial password to the user.
+7. Give the user the role `platform-user`, as [Give a user access](#give-a-user-access) describes.
 
 The user changes the password at the first sign-in.
 SRDP configures no SMTP server, so Zitadel sends no e-mail.
@@ -221,18 +227,22 @@ The limit makes guessing slower, and it does not replace a strong password and M
 
 ### Give an administrator access
 
-The recipes that create the OIDC client also create the role `platform-admin`.
+The recipes that create the OIDC client also create the roles `platform-admin` and `platform-user`.
 These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
-They give the role to the first administrator while nobody has the role.
+They give `platform-admin` to the first administrator while nobody has the role.
 [Sign in](03-configuration.md#sign-in) gives the login name of that user.
+To give the role to another administrator, follow the steps below and select `platform-admin`.
 
-To give the role to another user:
+### Give a user access
+
+An administrator gives each colleague the role `platform-user`.
+A colleague who needs HR data also gets `hr-reader`.
 
 1. Sign in to the Zitadel console at `https://auth.<domain>/ui/console` as an administrator.
 2. Open *Projects* and select the project `srdp`.
 3. Open *Authorizations*.
 4. Select *New* and select the user.
-5. Select the role `platform-admin`, or `hr-reader` for HR data only.
+5. Select the roles of the user.
 6. Select *Save*.
 7. Ask the user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
 
@@ -310,7 +320,7 @@ The maintainer assessed both on 2026-12-27, and neither is a real vulnerability 
 
 | Suspicion | Reason |
 |---|---|
-| `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. The notebook calls the route inside the network without a token. Add a role check, or remove the route, before a deployment holds real data. |
+| `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. Since #677 the route asks for `platform-admin`, also inside the network. |
 | Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). dlt 1.34.0 replaced `orjson` with `meteorjson`, so `uv.lock` no longer has it (#682). |
 
 **Trial run on the demo-host (step 1b).**

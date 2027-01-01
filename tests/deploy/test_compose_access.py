@@ -11,8 +11,20 @@ from tests.deploy.test_pinning import ComposeLoader
 HR_FILE = COMPOSE_FILE.with_name("docker-compose.hr.yml")
 DASHBOARD_MOUNT = "../../config/traefik/dynamic/hr-dashboard.yml:/etc/traefik/dynamic/hr-dashboard.yml:ro"
 IDENTITY_HEADER = "X-Auth-Request-Access-Token"
-# These two hosts take a bearer token after the login alone: the API, and OpenMetadata, which checks its own token.
-BEARER_ROUTERS = {"api", "openmetadata", "openmetadata-api"}
+LOGIN = {"zitadel-auth", "zitadel-auth-token"}
+# Only the start page asks for the login alone, see the table under "Rollen" in docs/architecture/access.md.
+LOGIN_ONLY = {"hub"}
+# The login itself, and two services that check the token of the caller themselves.
+WITHOUT_LOGIN = {
+    "zitadel",
+    "zitadel-login",
+    "zitadel-login-https",
+    "zitadel-login-attempts",
+    "zitadel-login-https-attempts",
+    "zitadel-password-checks",
+    "oeapi",
+    "gravitee-gateway",
+}
 
 
 def services(path) -> dict:
@@ -45,12 +57,36 @@ def services(path) -> dict:
             ["zitadel-login-errors", "zitadel-auth-token", "require-hr-reader", "strip-access-token"],
         ),
         (
+            "srdp.yml",
+            "marimo",
+            [
+                "no-authorization",
+                "zitadel-login-errors",
+                "zitadel-auth-token",
+                "require-platform-user",
+                "strip-access-token",
+            ],
+        ),
+        (
+            "srdp.yml",
+            "streamlit",
+            [
+                "no-authorization",
+                "zitadel-login-errors",
+                "zitadel-auth-token",
+                "require-platform-user",
+                "strip-access-token",
+            ],
+        ),
+        # The API keeps the token, because it checks the role per route.
+        ("srdp.yml", "api", ["zitadel-login-errors", "zitadel-auth-token", "require-api-role"]),
+        (
             "gateway.yml",
             "gravitee-portal",
             [
                 "zitadel-login-errors",
                 "zitadel-auth-token",
-                "require-hr-reader",
+                "require-platform-user",
                 "strip-access-token",
                 "no-authorization",
             ],
@@ -59,7 +95,7 @@ def services(path) -> dict:
         (
             "gateway.yml",
             "gravitee-portal-api",
-            ["zitadel-auth-token", "require-hr-reader", "strip-access-token", "no-authorization"],
+            ["zitadel-auth-token", "require-platform-user", "strip-access-token", "no-authorization"],
         ),
     ],
 )
@@ -74,13 +110,70 @@ def test_marquez_asks_for_the_role() -> None:
     assert ["no-encoded-slash", *routers["marquez"]["middlewares"]] == routers["dagster"]["middlewares"]
 
 
-def test_gates_ask_for_the_right_roles() -> None:
-    """hr-reader opens the HR dashboard and the developer portal, and an administrator opens everything."""
-    admin = routing("srdp.yml")["middlewares"]["require-platform-admin"]["forwardAuth"]
-    hr = routing("srdp.yml")["middlewares"]["require-hr-reader"]["forwardAuth"]
-    assert admin["address"] == "http://api:8000/authorize?role=platform-admin"
-    assert hr["address"] == "http://api:8000/authorize?role=hr-reader&role=platform-admin"
-    assert admin["authRequestHeaders"] == hr["authRequestHeaders"] == ["Authorization", IDENTITY_HEADER]
+@pytest.mark.parametrize(("router", "errors"), [("openmetadata", ["zitadel-login-errors"]), ("openmetadata-api", [])])
+def test_openmetadata_asks_for_the_role(router: str, errors: list[str]) -> None:
+    """OpenMetadata keeps its cookie and its own bearer token, and never sees the token of the login."""
+    chain = routing("openmetadata.yml")["routers"][router]["middlewares"]
+    assert chain == [
+        "no-encoded-slash",
+        *errors,
+        "zitadel-auth-token",
+        "require-platform-user",
+        "strip-access-token",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("gate", "query", "headers"),
+    [
+        ("require-platform-admin", "role=platform-admin", ["Authorization", IDENTITY_HEADER]),
+        ("require-hr-reader", "role=hr-reader&role=platform-admin", ["Authorization", IDENTITY_HEADER]),
+        ("require-platform-user", "role=platform-user&role=platform-admin", [IDENTITY_HEADER]),
+        ("require-api-role", "role=platform-user&role=hr-reader&role=platform-admin", [IDENTITY_HEADER]),
+    ],
+)
+def test_gates_ask_for_the_right_roles(gate: str, query: str, headers: list[str]) -> None:
+    """An administrator opens everything, and hr-reader alone opens no app that asks for the base role."""
+    check = routing("srdp.yml")["middlewares"][gate]["forwardAuth"]
+    assert check == {"address": f"http://api:8000/authorize?{query}", "authRequestHeaders": headers}
+
+
+def all_routers() -> dict[str, dict]:
+    """Return every router of the dynamic configuration, by name."""
+    return {
+        name: router
+        for path in sorted(DYNAMIC_DIR.glob("*.yml"))
+        if path.name != "local-tls.yml"  # holds no routes
+        for name, router in routing(path.name)["routers"].items()
+    }
+
+
+def test_every_route_has_a_login_or_a_reason() -> None:
+    """A new route without the login middleware fails here, until someone adds it to the list with a reason."""
+    without = {
+        name
+        for name, router in all_routers().items()
+        if not LOGIN & set(router.get("middlewares", [])) and router["service"] != "oauth2-proxy"
+    }
+    assert without == WITHOUT_LOGIN
+
+
+def test_every_route_behind_the_login_asks_for_a_role() -> None:
+    """A new route behind the login without a role check fails here."""
+    chains = {name: router["middlewares"] for name, router in all_routers().items() if "middlewares" in router}
+    login_only = set()
+    for name, chain in chains.items():
+        if not LOGIN & set(chain):
+            continue
+        gates = [position for position, step in enumerate(chain) if step.startswith("require-")]
+        if not gates:
+            login_only.add(name)
+            continue
+        # The gate reads the token that the login step before it sets.
+        assert chain[gates[0] - 1] == "zitadel-auth-token", name
+        # Only the API gets the token.
+        assert ("strip-access-token" in chain[gates[0] :]) == (name != "api"), name
+    assert login_only == LOGIN_ONLY
 
 
 def test_refusal_page_survives() -> None:
@@ -118,29 +211,16 @@ def test_middleware_names_are_unique() -> None:
     assert sorted(names) == sorted(set(names))
 
 
-def test_login_only_pages_take_no_bearer_token() -> None:
-    """A route without a role check drops the caller's Authorization header before the login check."""
-    routers = {
-        name: router.get("middlewares", [])
-        for path in sorted(DYNAMIC_DIR.glob("*.yml"))
-        if path.name != "local-tls.yml"  # holds no routes
-        for name, router in routing(path.name)["routers"].items()
-    }
-    login_only = {
-        name: chain
-        for name, chain in routers.items()
-        if {"zitadel-auth", "zitadel-auth-token"} & set(chain) and not any(m.startswith("require-") for m in chain)
-    }
-    assert set(login_only) >= {"hub", "marimo", "streamlit", *BEARER_ROUTERS}
-    for name, chain in login_only.items():
-        if name not in BEARER_ROUTERS:
-            assert chain[:2] == ["no-encoded-slash", "no-authorization"], name
+@pytest.mark.parametrize("router", ["hub", "marimo", "streamlit"])
+def test_browser_pages_take_no_bearer_token(router: str) -> None:
+    """A page for the browser drops the caller's Authorization header before the login check."""
+    assert routing("srdp.yml")["routers"][router]["middlewares"][:2] == ["no-encoded-slash", "no-authorization"]
     headers = routing("srdp.yml")["middlewares"]["no-authorization"]["headers"]
     assert headers == {"customRequestHeaders": {"Authorization": ""}}
 
 
 def test_dashboard_router_wins_but_not_over_login() -> None:
-    """The HR router beats the open streamlit router, and /oauth2/ on that host stays with oauth2-proxy."""
+    """The HR router beats the streamlit router of the base stack, and /oauth2/ on that host stays with oauth2-proxy."""
     routers = routing("srdp.yml")["routers"]
     hr = routing("hr-dashboard.yml")["routers"]["streamlit-hr"]
     assert hr["rule"] == routers["streamlit"]["rule"]

@@ -2,7 +2,7 @@
 
 De OEAPI-API leest de rollen van een aanroeper uit het access token van Zitadel.
 De rolcontrole van de catalogus-API, Dagster, de SQL-console, het HR-dashboard en de developer portal leest hetzelfde token.
-`just docker-oidc`, `just local-oidc` en `just padc-oidc <env>` zetten de rolinstellingen en maken de rol `platform-admin`.
+`just docker-oidc`, `just local-oidc` en `just padc-oidc <env>` zetten de rolinstellingen en maken de rollen `platform-admin` en `platform-user`.
 De rol `hr-reader` komt van de recepten hieronder.
 Deze pagina geeft de scopes en de claim die de API valideert, en de console-stappen als uitleg.
 Daarna volgt Entra ID als upstream-IdP van Zitadel.
@@ -24,14 +24,14 @@ Het recept doet het volgende:
 - Het maakt de service accounts uit [Service accounts voor de API-test](#service-accounts-voor-de-api-test) en geeft `demo-client` de rol `hr-reader`.
 - Het zet `SRDP_PROJECT_ID` in `deploy/docker/.env` en maakt oauth2-proxy opnieuw aan.
 - Met `entra.secrets` zet het de IdP uit [De IdP in Zitadel toevoegen](#de-idp-in-zitadel-toevoegen).
-- Met `entra-user.secrets` geeft het de Entra-gebruiker de rol `hr-reader`, zodra die één keer heeft ingelogd.
+- Met `entra-user.secrets` geeft het de Entra-gebruiker de rollen `hr-reader` en `platform-user`, zodra die één keer heeft ingelogd.
 
 Een omgeving van pad C krijgt dezelfde Entra-instellingen met twee recepten.
 `just padc-secrets <env>` zet de waarden uit `entra.secrets` en `entra-user.secrets` op `srdp/srdp-entra` in Secret Manager.
 Het recept stopt als een bestand of een key ontbreekt.
 `just padc-oidc <env>` (en dus `just padc-up <env>`) leest die waarden daar.
-Het zet de IdP `Microsoft` en geeft de Entra-gebruiker `demo-user` de rol `hr-reader`, zodra die één keer heeft ingelogd.
-De rol komt bij de eerstvolgende run van `just padc-oidc <env>` na die eerste Microsoft-login, dus de operator draait het recept dan opnieuw.
+Het zet de IdP `Microsoft` en geeft de Entra-gebruiker `demo-user` de rollen `hr-reader` en `platform-user`, zodra die één keer heeft ingelogd.
+De rollen komen bij de eerstvolgende run van `just padc-oidc <env>` na die eerste Microsoft-login, dus de operator draait het recept dan opnieuw.
 
 Getest op 2026-12-23 op dev van pad C, met Kubernetes `v1.35.11`, als upgrade van een bestaande omgeving (#292).
 De testgebruiker logde in via de knop Microsoft, en `just entra-check dev` vond de rol `hr-reader` in het token.
@@ -50,14 +50,14 @@ Verwijder het dan in de console onder *Users*.
 Een service account krijgt alleen een nieuw secret als het account nieuw is of als het secret niet in het bestand staat.
 Een bestaande IdP `Microsoft` houdt zijn instellingen.
 
-Na de eerste Entra-login draai je het recept nog een keer, zodat de nieuwe gebruiker de rol krijgt.
-Log daarna opnieuw in, want het token krijgt de rol pas bij een nieuwe login.
+Na de eerste Entra-login draai je het recept nog een keer, zodat de nieuwe gebruiker de rollen krijgt.
+Log daarna opnieuw in, want het token krijgt de rollen pas bij een nieuwe login.
 
 Getest op 2026-12-22 op de demo-host, met rootless Podman en Zitadel `v4.11.1`.
 
 Een testrun op Azure heeft geen Secret Manager van OVHcloud nodig.
 `just azure-up` leest `entra.secrets` uit `~/.config/platform/` en zet de IdP `Microsoft`.
-Het recept geeft de rol `hr-reader` niet aan de Entra-gebruiker.
+Het recept geeft de Entra-gebruiker geen rol.
 De secrets van de service accounts komen op Azure in `~/.config/platform/azure/`.
 
 ## Inloggen in de console

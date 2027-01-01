@@ -100,8 +100,8 @@ De login met Entra staat in [Inloggen via Entra ID aanzetten](#inloggen-via-entr
 Deze stappen gelden voor een volgende testrun op Azure.
 De login via Entra ID is nog niet live op Azure getest.
 
-Na deze stappen kan elk account van de Entra-tenant de apps openen die alleen de login vragen.
-Dagster en de SQL-console vragen de rol `platform-admin`, en het HR-dashboard vraagt `hr-reader` of `platform-admin`.
+Na deze stappen kan elk account van de Entra-tenant inloggen, maar zonder rol opent het alleen de startpagina.
+[Rollen](../architecture/access.md#rollen) noemt de rol per onderdeel.
 Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe.
 [Who Can Sign In](../security.md#who-can-sign-in) beschrijft wie er kan inloggen.
 
@@ -136,7 +136,7 @@ Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe
     Zie [Sign in](../03-configuration.md#sign-in).
     De loginnaam is nog niet op Azure getest.
 13. Kies een nieuw wachtwoord, want Zitadel vraagt dat bij de eerste aanmelding.
-14. Geef de Entra-gebruiker met de hand `hr-reader`, volgens [De rol toekennen](../reference/zitadel-entra.md#de-rol-toekennen).
+14. Geef de Entra-gebruiker met de hand `hr-reader` en `platform-user`, volgens [De rol toekennen](../reference/zitadel-entra.md#de-rol-toekennen).
 15. Open in het privévenster `https://api.<domein>/oauth2/sign_out`, zodat een nieuwe login volgt.
 16. Open daarna in hetzelfde venster `https://api.<domein>/token`.
 17. Controleer dat het token de rol `hr-reader` heeft.

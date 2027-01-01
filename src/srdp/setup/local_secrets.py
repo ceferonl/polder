@@ -677,7 +677,7 @@ def _save_project_id(env_path: Path, project_id: str) -> None:
 
 
 def ensure_compose_oidc(env_path: Path, domain: str) -> None:
-    """Create or update the oauth2-proxy app, the admin role and the login policy of the Compose Zitadel.
+    """Create or update the oauth2-proxy app, the roles and the login policy of the Compose Zitadel.
 
     The client and the project ID go in ``.env``.
 
@@ -707,6 +707,8 @@ def ensure_compose_oidc(env_path: Path, domain: str) -> None:
 
 # The role for Dagster, the SQL console and every table without a rule, see src/srdp/api/access.py.
 ADMIN_ROLE = "platform-admin"
+# The role of every colleague, for the other apps behind the login.
+BASE_ROLE = "platform-user"
 HR_READER_ROLE = "hr-reader"
 # The service accounts of the platform, with the key suffix in the secrets file and whether they get HR_READER_ROLE.
 DEMO_ACCOUNTS = (
@@ -839,9 +841,9 @@ def grant_admin_role(api: ZitadelApi, user_id: str) -> None:
 
 
 def provision_access(api: ZitadelApi, domain: str) -> str:
-    """Make ADMIN_ROLE, put the roles in the access tokens and give the role to the first administrator.
+    """Make ADMIN_ROLE and BASE_ROLE, put the roles in the access tokens and give ADMIN_ROLE to the first administrator.
 
-    The first administrator gets the role only while no user has it.
+    The first administrator gets the role only while no user has it. An administrator gives BASE_ROLE to each colleague.
 
     Args:
         api: A caller for the Zitadel management API with an admin token.
@@ -856,6 +858,7 @@ def provision_access(api: ZitadelApi, domain: str) -> str:
     project_id = _oidc_project_id(api)
     _ensure_role_assertion(api, project_id)
     _ensure_role(api, project_id, ADMIN_ROLE)
+    _ensure_role(api, project_id, BASE_ROLE)
     _ensure_roles_in_token(api, project_id)
     queries = [
         {"projectIdQuery": {"projectId": project_id}},
@@ -912,7 +915,7 @@ def provision_demo_accounts(api: ZitadelApi, stored_accounts: str, entra_user: s
     Args:
         api: A caller for the Zitadel management API with an admin token.
         stored_accounts: The text of the secrets file of the service accounts, empty when there is none.
-        entra_user: The email of the Entra test user, which gets the role once it has signed in, or ``None``.
+        entra_user: The email of the Entra test user, which gets HR_READER_ROLE and BASE_ROLE once it has signed in, or ``None``.
 
     Returns:
         The project ID and the new text of the secrets file.
@@ -923,6 +926,7 @@ def provision_demo_accounts(api: ZitadelApi, stored_accounts: str, entra_user: s
     project_id = _oidc_project_id(api)
     _ensure_role_assertion(api, project_id)
     _ensure_role(api, project_id, HR_READER_ROLE)
+    _ensure_role(api, project_id, BASE_ROLE)
     _ensure_roles_in_token(api, project_id)
     accounts = stored_accounts
     for name, suffix, with_role in DEMO_ACCOUNTS:
@@ -942,6 +946,7 @@ def provision_demo_accounts(api: ZitadelApi, stored_accounts: str, entra_user: s
             logger.info("%s has not signed in yet. Sign in with Microsoft once and run this again.", entra_user)
         else:
             _ensure_grant(api, user_id, project_id, HR_READER_ROLE)
+            _ensure_grant(api, user_id, project_id, BASE_ROLE)
     return DemoSetup(project_id=project_id, accounts=accounts)
 
 
@@ -1208,7 +1213,7 @@ def ensure_openmetadata_env(env_path: Path, secrets_dir: Path, mode: str) -> Non
 
 
 def ensure_kind_oidc(namespace: str, domain: str, secrets_dir: Path | None = None) -> None:
-    """Create or update the oauth2-proxy app, the admin role and the login policy, and store the client and the project ID.
+    """Create or update the oauth2-proxy app, the roles and the login policy, and store the client and the project ID.
 
     The client goes in ``srdp-oauth2-proxy``, and oauth2-proxy restarts.
 
@@ -1299,7 +1304,7 @@ def ensure_demo_project(api: ZitadelApi, namespace: str, accounts_path: Path, en
         api: A caller for the Zitadel management API with an admin token.
         namespace: The namespace of the release.
         accounts_path: The private file for the service accounts, made with its folder when missing.
-        entra_user: The email of the Entra test user, which gets hr-reader once it has signed in, or None.
+        entra_user: The email of the Entra test user, which gets hr-reader and platform-user once it has signed in, or None.
 
     Returns:
         The project ID and the text of the accounts file.
