@@ -3,9 +3,11 @@
 from collections.abc import Callable, Sequence
 
 from pydantic import BaseModel
+from record_session import LoginError
 
 HTTP_OK = 200
-HTTP_SERVER_ERROR = 500
+# A redirect to the login, 401 and 403.
+REFUSAL_STATUSES = frozenset({302, 401, 403})
 COOKIE_PREFIX = "_oauth2_proxy"
 CSRF_MARK = "csrf"
 WAVE_RETURNS = 60
@@ -45,8 +47,8 @@ def is_session_cookie(name: str) -> bool:
 
 
 def is_refusal(status: int) -> bool:
-    """Tell whether the status denies access. A server error does not count, because it proves nothing."""
-    return status != HTTP_OK and status < HTTP_SERVER_ERROR
+    """Tell whether the status denies access. Another status, such as 404 or 502, proves nothing."""
+    return status in REFUSAL_STATUSES
 
 
 def judge_wave(outcome: WaveOutcome) -> str:
@@ -77,13 +79,14 @@ def run_checks(checks: Sequence[tuple[str, Callable[[], str]]]) -> list[CheckRes
         checks: Name and action of each check. The action returns the detail of a pass.
 
     Returns:
-        One result per check. An unexpected error gives its type name only, because its message can quote a secret.
+        One result per check. A `LoginError` gives its message, which holds no input.
+        Another unexpected error gives its type name only, because its message can quote a secret.
     """
     results = []
     for name, action in checks:
         try:
             results.append(CheckResult(name=name, passed=True, detail=action()))
-        except CheckFailedError as err:
+        except (CheckFailedError, LoginError) as err:
             results.append(CheckResult(name=name, passed=False, detail=str(err)))
         except Exception as err:  # noqa: BLE001
             results.append(CheckResult(name=name, passed=False, detail=type(err).__name__))

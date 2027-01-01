@@ -69,10 +69,7 @@ class LogoutCheckSettings(BaseSettings):
 
     domain: str = Field(min_length=1)
     ca_file: FilePath | None = Field(default=None, validation_alias="SSL_CERT_FILE")
-    viewer_file: Path = Field(
-        default_factory=lambda: Path.home() / ".config/platform/demo-viewer.secrets",
-        validation_alias="LOGOUT_CHECK_VIEWER_FILE",
-    )
+    viewer_file: Path = Field(validation_alias="LOGOUT_CHECK_VIEWER_FILE")
 
 
 class LogoutChecks:
@@ -96,9 +93,6 @@ class LogoutChecks:
         finally:
             context.close()
 
-    def _on_hub(self, page: Page) -> bool:
-        return page.url == self._hub
-
     def _session_cookies(self, context: BrowserContext) -> dict[str, str]:
         cookies = context.cookies(self._hub)
         return {c.get("name", ""): c.get("value", "") for c in cookies if is_session_cookie(c.get("name", ""))}
@@ -118,8 +112,12 @@ class LogoutChecks:
             raise CheckFailedError(msg)
 
     def _require_hub(self, page: Page, moment: str) -> None:
-        if not self._on_hub(page):
+        if page.url != self._hub:
             msg = f"{moment} the browser is on {urlsplit(page.url).hostname}, not on the start page"
+            raise CheckFailedError(msg)
+        # An error page can have the address of the start page.
+        if not page.get_by_role("link", name=LOGOUT_LINK).is_visible():
+            msg = f"{moment} the page at the address of the start page has no {LOGOUT_LINK} link"
             raise CheckFailedError(msg)
 
     def _open_hub(self, page: Page) -> None:

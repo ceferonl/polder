@@ -1036,6 +1036,11 @@ def test_platform_recipes_depend_on_the_guard(recipe):
     assert dependencies[0]["recipe"] == "_refuse-stack-owner"
 
 
+def test_logout_check_is_allowed(stack):
+    """The logout check runs through demo-host-run."""
+    assert "logout-check" in stack.ALLOWED_RECIPES
+
+
 def test_full_recording_is_allowed(stack):
     """The recording of the whole chain runs on the shared stack through demo-host-run."""
     assert "demo-record-full" in stack.ALLOWED_RECIPES

@@ -12,6 +12,7 @@ from logout_session import (
     report_line,
     run_checks,
 )
+from record_session import LoginError
 
 
 @pytest.mark.parametrize(
@@ -30,9 +31,12 @@ def test_session_cookie_names(name: str, *, expected: bool) -> None:
     assert is_session_cookie(name) is expected
 
 
-@pytest.mark.parametrize(("status", "expected"), [(200, False), (302, True), (401, True), (403, True), (502, False)])
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(302, True), (401, True), (403, True), (200, False), (301, False), (404, False), (429, False), (502, False)],
+)
 def test_refusal_statuses(status: int, *, expected: bool) -> None:
-    """A server error is no proof that the session ended."""
+    """Only a redirect to the login, 401 and 403 prove that the session ended."""
     assert is_refusal(status) is expected
 
 
@@ -75,6 +79,16 @@ def test_failure_does_not_stop_later_checks() -> None:
         "OK third",
     ]
     assert exit_code(results) == 1
+
+
+def test_failed_login_shows_its_message() -> None:
+    """The message of a LoginError holds no input, so the report shows it."""
+
+    def login() -> str:
+        msg = "login on auth.example.test failed"
+        raise LoginError(msg)
+
+    assert report_line(run_checks([("first", login)])[0]) == "FAIL first: login on auth.example.test failed"
 
 
 def test_exit_code_zero_when_all_pass() -> None:
