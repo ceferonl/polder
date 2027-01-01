@@ -272,7 +272,8 @@ The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STR
 The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
 On that date only a white-box scan of a clone at that commit ran.
 The first live run followed on 2026-12-27.
-The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
+The recipe `just demo-host-pentest` starts a `deep` run and reads its secrets from `~/.config/platform/strix.secrets`.
+`just demo-host-pentest quick` starts a short run, which is too short for all goals and only shows that the recipe works.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
 Since issue #707 a `quick` or `deep` run also gets the draft security advisories of the repository.
 Strix first tests freely and then tests each known finding again.
@@ -374,6 +375,77 @@ The run has these limits:
 
 A surface without a finding is no proof that the surface is safe.
 [Issue #703](https://github.com/ceferonl/polder/issues/703) tracks this work.
+
+#### Topics of a run
+
+`deploy/pentest/strix-instructions.md` gives each topic a goal, a limit and the evidence that counts.
+Since issue #735 a run also covers these topics:
+
+- small findings that together give more access
+- the traces that the test leaves in the logs
+- the time that an old session or token works after an administrator ends it
+- the behavior at many requests, with a fixed maximum
+- entries that nobody expects
+
+Two topics need a wider scope, and they stay off until the maintainer approves them:
+
+| Topic | What it needs first |
+|---|---|
+| An attacker who is already inside, in one container or with one leaked key | A design with a technical boundary, and approval that names the container or the key and the period ([issue #751](https://github.com/ceferonl/polder/issues/751)) |
+| The gateway and the portal on OVHcloud dev | Approval, a recipe that can reach dev, and the conditions of OVHcloud for a technical audit ([issue #752](https://github.com/ceferonl/polder/issues/752)) |
+
+OVHcloud lets customers do [technical audits, which include intrusion tests](https://www.ovhcloud.com/en-gb/personal-data-protection/security/), on the services that it hosts for them.
+The conditions are in the contract, or OVHcloud sets them on request.
+A [vulnerability scan of an own Public Cloud instance](https://docs.ovhcloud.com/en/guides/account-and-service-management/account-information/security-specification-pci) needs no notice.
+We found no rule for a penetration test on Managed Kubernetes.
+So ask OVHcloud for the conditions before the first run against dev, and keep the answer with the report.
+
+To approve a topic, change the section "Topics that need a wider scope" of the instructions in a pull request, and undo that change after the run.
+The maintainer also approves each run itself, with or without a wider scope.
+
+The instructions steer the model, and they are not a technical boundary.
+The [command line of Strix](https://docs.strix.ai/usage/cli.md) has no option that limits the hosts or the tools of a run.
+
+No run has used these topics yet.
+The first one is the new run of [issue #707](https://github.com/ceferonl/polder/issues/707).
+
+#### Compare a run with the logs
+
+A run asks Strix for a timeline at the end of `penetration_test_report.md`, in the directory of the run under `~/.local/state/platform/strix/strix_runs/`.
+The timeline starts with the address of the sandbox, and then has one row per step:
+
+| Start (UTC) | End (UTC) | Goal | Host | Path | Account | Status |
+|---|---|---|---|---|---|---|
+
+Loki keeps the logs for seven days, so do the comparison in the week of the run.
+
+1. Before the run, check that the monitoring runs, because a run without Loki leaves nothing to compare.
+2. During the goal "End of access", end the access of the test accounts as [Hoe lang toegang blijft](reference/zitadel-entra.md#hoe-lang-toegang-blijft) describes, and write down the UTC time of each action. This goal is the last one of a `deep` run. A new cookie secret is meant to sign out every user, so tell the other users first.
+3. After the run, open the dashboard "SRDP: logs per container" in Grafana, and set the time range to the start and the end of the run.
+4. Choose the container `srdp-traefik`. Each line of its access log has the client address, the UTC time, the method, the path, the status and the router.
+5. Look up each row of the timeline by the address of the sandbox, the time and the path. The log has no host name, so use the router to tell the hosts apart.
+6. For a step on the login, the API or the gateway, also choose the container of that service.
+7. Write down for each row if a log line exists, if an alert fired, and if a person got a message.
+8. Put the result with the findings in the private advisory. Put only the number of steps with and without a trace on this page.
+
+Strix writes the timeline itself, so a row can be missing or wrong.
+Also look for log lines from the address of the sandbox that have no row in the timeline.
+A step without a log line is a result too, and it shows where an attack stays unseen.
+
+Compose has no alert rule for an attack and no receiver for alerts, so the answer for an alert is "no" until [issue #726](https://github.com/ceferonl/polder/issues/726) and [issue #732](https://github.com/ceferonl/polder/issues/732) are done.
+
+#### When we repeat a test
+
+We start a `deep` run at each of these moments:
+
+- after a series of changes to an entry, a role, a key or the alert rules
+- before a release that an institution starts to use
+- before an environment becomes available to users for the first time, with approval for that target
+- at least every six months while the platform is in use, also without changes
+
+This schedule is our own choice, because no source sets a number for a platform like this one.
+The sources that name a number ask for a test at least every year, and [Zelf testen](reference/aof-verdediging.md#5-zelf-testen) lists them.
+We chose six months because a test only says something about [the day of the test](https://www.ncsc.gov.uk/guidance/penetration-testing).
 
 ## Reporting and Standards
 

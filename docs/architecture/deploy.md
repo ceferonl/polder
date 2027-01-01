@@ -71,7 +71,7 @@ Zij vervangt het image van de API door dat met de OEAPI-API, en regelt de login 
 Zij verhoogt ook het maximum aantal verbindingen van Postgres, en bevat OpenMetadata achter het profiel `openmetadata`.
 De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
-`just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
+`just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet, de uitkomst en hoe je een run [naast de logs in Loki legt](../security.md#compare-a-run-with-the-logs).
 Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
 De modi `quick` en `deep` testen daarna ook de vondsten uit de concept-advisories van de repository opnieuw, en `resume <run>` zet een afgekapte scan voort in plaats van opnieuw te beginnen.
 
