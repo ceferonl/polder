@@ -58,7 +58,7 @@ Het eenmalig overzetten van de stack die nu draait, staat in issue #84.
    git clone "$(git remote get-url origin)" "$(just --evaluate stack_owner)"
    ```
 
-2. Verplaats `deploy/docker/.env`, `deploy/docker/certs/`, `deploy/docker/login-client.pat` en `deploy/zitadel-admin/` uit de oude checkout naar dezelfde paden in de eigenaar-clone.
+2. Verplaats `deploy/docker/.env`, `deploy/docker/certs/`, `deploy/zitadel-login/` en `deploy/zitadel-admin/` uit de oude checkout naar dezelfde paden in de eigenaar-clone.
    Gebruik daarvoor `mv`.
    Toon de inhoud van deze bestanden niet, want ze bevatten geheimen.
 3. Werk daarna niet in de eigenaar-clone.
@@ -126,7 +126,7 @@ Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
 3. Verwijder de oude tokens in `deploy/docker` van de eigenaar-clone.
 
    ```bash
-   rm -f login-client.pat ../zitadel-admin/admin.pat
+   rm -f login-client.pat ../zitadel-login/login-client.pat ../zitadel-admin/admin.pat
    ```
 
 4. Start de stack opnieuw met `just demo-host-up`.
@@ -135,13 +135,13 @@ Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
 ## Pad D: CDC met Debezium
 
 De demo-host-stack laadt standaard `docker-compose.integration.yml` en `docker-compose.hr-integration.yml` na de platform-overlay en de HR-overlay.
-De eerste bevat naast Gravitee ook `srdp-kafka`, `srdp-kafka-init`, `srdp-gold-event-listener` en `srdp-kafka-connect`.
-De tweede bevat `srdp-hr-source-cdc-init`.
+De eerste bevat naast Gravitee ook `integration-kafka`, `integration-kafka-init`, `integration-gold-event-listener` en `integration-kafka-connect`.
+De tweede bevat `hr-source-cdc-init`.
 Het bestand `docker-compose.demo-host-integration.yml` geeft de bind-mounts van deze laag het label `z`.
 Met `SRDP_STACK_PROFILE=lakehouse` laadt de stack deze drie bestanden niet.
 Een bestaand slot `hr_cdc` houdt dan WAL vast, met een grens van 1 GB.
 Volg bij een vervallen slot de sectie [Een vervallen slot](#een-vervallen-slot).
-Debezium in `srdp-kafka-connect` leest de wijzigingen van `srdp-hr-source` en publiceert ze op `srdp-kafka`.
+Debezium in `integration-kafka-connect` leest de wijzigingen van `hr-source` en publiceert ze op `integration-kafka`.
 De job `chain_job` laadt de topics elke tien minuten in `bronze.hr_cdc_<tabel>` en leidt `silver.hr_cdc_<tabel>` af.
 Dezelfde job bouwt daarna Silver, de koppelingen, de quarantaine, Gold, de ODS en Platinum uit die tabellen.
 Er is geen aparte CDC-job meer.
@@ -149,13 +149,13 @@ De werking staat in [Integratie](../architecture/integration.md#wijzigingen-uit-
 
 ### De demo draaien
 
-1. Controleer dat `srdp-kafka` en `srdp-kafka-connect` gezond zijn.
+1. Controleer dat `integration-kafka` en `integration-kafka-connect` gezond zijn.
 
    ```bash
-   podman inspect srdp-kafka srdp-kafka-connect --format '{{.Name}} {{.State.Health.Status}}'
+   podman inspect integration-kafka integration-kafka-connect --format '{{.Name}} {{.State.Health.Status}}'
    ```
 
-   De eenmalige diensten `srdp-kafka-init` en `srdp-hr-source-cdc-init` tonen `exited` met code 0.
+   De eenmalige diensten `integration-kafka-init` en `hr-source-cdc-init` tonen `exited` met code 0.
 2. Voeg medewerker `999001` toe, wijzig hem en verwijder hem met `just demo-host-run hr-seed cdc-demo`.
 3. Start de job `chain_job` in Dagster, of wacht op de volgende tick van `chain_schedule`.
 4. Toon de drie events in `bronze.hr_cdc_employee` met `_cdc_op` `c`, `u` en `d`.
@@ -185,8 +185,8 @@ Draai dan eerst `just demo-host-run hr-seed reset` en daarna `just demo-host-run
 
 ### Een vervallen slot
 
-`srdp-hr-source` laat een slot vervallen dat meer dan 1 GB WAL vasthoudt.
-De connector faalt dan, en de healthcheck van `srdp-kafka-connect` wordt `unhealthy`.
+`hr-source` laat een slot vervallen dat meer dan 1 GB WAL vasthoudt.
+De connector faalt dan, en de healthcheck van `integration-kafka-connect` wordt `unhealthy`.
 
 1. Neem de lease met `just demo-host-claim`.
 2. Verwijder het slot met `just demo-host-run hr-cdc-drop-slot`.
@@ -204,7 +204,7 @@ Haal het slot daarom weg voordat je een commit zonder `wal_level=logical` uitrol
 
 1. Neem de lease met `just demo-host-claim`.
 2. Rol de huidige commit uit zonder de integratielaag met `SRDP_STACK_PROFILE=lakehouse just demo-host-up`.
-   Het recept verwijdert `srdp-kafka-connect`, zodat het slot niet meer actief is.
+   Het recept verwijdert `integration-kafka-connect`, zodat het slot niet meer actief is.
    `wal_level=logical` blijft staan, want het staat in `docker-compose.hr.yml`.
 3. Verwijder het slot met `SRDP_STACK_PROFILE=lakehouse just demo-host-run hr-cdc-drop-slot`.
 4. Zet je worktree op de oude commit.
@@ -510,29 +510,29 @@ Het target `uc3-camel` was `up` zonder fout.
 
 ## Pad D: Kafka-events
 
-De integratie-overlay `docker-compose.integration.yml` bevat `srdp-kafka`, `srdp-kafka-init` en `srdp-gold-event-listener`.
+De integratie-overlay `docker-compose.integration.yml` bevat `integration-kafka`, `integration-kafka-init` en `integration-gold-event-listener`.
 De sensor `gold_event_sensor` publiceert goudevents op `srdp.gold.materialized`.
 De demo staat in `docs/demo/kafka-events.md`.
 
-1. Controleer dat `srdp-kafka` gezond is.
+1. Controleer dat `integration-kafka` gezond is.
 
    ```bash
-   docker inspect srdp-kafka --format '{{.State.Health.Status}}'
+   docker inspect integration-kafka --format '{{.State.Health.Status}}'
    ```
 
    Controleer dat de uitvoer `healthy` is.
-2. Controleer dat `srdp-gold-event-listener` draait.
+2. Controleer dat `integration-gold-event-listener` draait.
 
    ```bash
-   docker inspect srdp-gold-event-listener --format '{{.State.Status}}'
+   docker inspect integration-gold-event-listener --format '{{.State.Status}}'
    ```
 
    Controleer dat de uitvoer `running` is.
 
-3. Controleer dat de eenmalige dienst `srdp-kafka-init` met code 0 eindigde.
+3. Controleer dat de eenmalige dienst `integration-kafka-init` met code 0 eindigde.
 
    ```bash
-   docker inspect srdp-kafka-init --format '{{.State.ExitCode}}'
+   docker inspect integration-kafka-init --format '{{.State.ExitCode}}'
    ```
 
    Controleer dat de uitvoer `0` is.

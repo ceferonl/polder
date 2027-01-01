@@ -36,8 +36,8 @@ def test_kubectl_argv_without_stdin() -> None:
 
 def test_kubectl_argv_unknown_container() -> None:
     """A container without a workload raises StackError with its name."""
-    with pytest.raises(StackError, match="srdp-gold-event-listener"):
-        kubectl_argv(["exec", "srdp-gold-event-listener", "python"], "srdp")
+    with pytest.raises(StackError, match="integration-gold-event-listener"):
+        kubectl_argv(["exec", "integration-gold-event-listener", "python"], "srdp")
 
 
 def test_kubectl_argv_rejects_non_exec() -> None:

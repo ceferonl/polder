@@ -5,11 +5,38 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+import yaml
 from tests.deploy.test_cloud_names import tracked_lines
+from tests.deploy.test_compose_integration import OverlayLoader
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HISTORY = ("docs/specs/", "docs/research/", "docs/adr/", "spikes/", "CHANGELOG.md", "DEMO-CHANGES.md")
 OLD_GITOPS_FOLDER = re.compile(r"gitops/srdp\b|(?<![\w/])srdp/(base|ovhcloud|scaleway)\b|\.\./srdp/")
+COMPOSE_DIR = REPO_ROOT / "deploy/docker"
+OLD_CONTAINERS = frozenset(
+    {
+        "srdp-kafka",
+        "srdp-kafka-init",
+        "srdp-kafka-connect",
+        "srdp-gold-event-listener",
+        "srdp-gravitee-db",
+        "srdp-gravitee-management-api",
+        "srdp-gravitee-gateway",
+        "srdp-gravitee-portal",
+        "srdp-gravitee-setup",
+        "srdp-soap-keys-init",
+        "srdp-soap-stub",
+        "srdp-camel",
+        "srdp-hr-source",
+        "srdp-hr-source-cdc-init",
+    }
+)
+OLD_NETWORKS = frozenset({"srdp-gravitee", "srdp-integration"})
+# Secrets are called srdp-kafka, srdp-gravitee and srdp-hr-source too, so these names are not in the pattern.
+OLD_CONTAINER_IN_RECIPE = re.compile(
+    r"srdp-(gold-event-listener|kafka-init|gravitee-(db|management-api|gateway|portal|setup)"
+    r"|soap-(keys-init|stub)|camel|hr-source-cdc-init)\b|grep -qx srdp-kafka\b"
+)
 
 
 @dataclass(frozen=True)
@@ -37,11 +64,37 @@ def old_name_hits(pattern: re.Pattern[str]) -> list[str]:
     ]
 
 
+def compose_names(path: Path) -> set[str]:
+    """Return each container name and each network name that a Compose file sets."""
+    config = yaml.load(path.read_text(), Loader=OverlayLoader)  # noqa: S506
+    parts = ((config.get("services") or {}, "container_name"), (config.get("networks") or {}, "name"))
+    return {entry[key] for entries, key in parts for entry in entries.values() if entry and entry.get(key)}
+
+
 def test_no_old_gitops_folder() -> None:
     """The folder is deploy/gitops/lakehouse, and no file names the old folder."""
     assert not (REPO_ROOT / "deploy/gitops/srdp").exists()
     assert (REPO_ROOT / "deploy/gitops/lakehouse/base/helmchart.yaml").is_file()
     assert old_name_hits(OLD_GITOPS_FOLDER) == []
+
+
+def test_compose_has_no_old_name() -> None:
+    """No Compose file gives a container or a network an old name."""
+    names = {name for path in COMPOSE_DIR.glob("docker-compose*.yml") for name in compose_names(path)}
+    assert names & (OLD_CONTAINERS | OLD_NETWORKS) == set()
+
+
+def test_integration_compose_has_own_names() -> None:
+    """In the integration overlay only the UC3 names still start with srdp, until #694."""
+    names = compose_names(COMPOSE_DIR / "docker-compose.integration.yml")
+    assert "integration-kafka" in names
+    assert [name for name in sorted(names) if name.startswith("srdp-") and "uc3" not in name] == []
+
+
+def test_recipes_name_new_containers() -> None:
+    """The Justfile and e2e name no old container."""
+    lines = tracked_lines("Justfile", "e2e")
+    assert [f"{name}:{number}: {line}" for name, number, line in lines if OLD_CONTAINER_IN_RECIPE.search(line)] == []
 
 
 @pytest.mark.parametrize(

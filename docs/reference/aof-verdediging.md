@@ -22,7 +22,7 @@ Dit zijn de belangrijkste gaten:
 3. **Er is geen draaiboek voor een incident.** Alleen het vervangen van een gelekte S3-sleutel is geoefend.
 4. **Binnen het lakehouse is weinig afgescheiden.** Niet elke app vraagt een rol, en uitgaand verkeer heeft daar geen grens.
 5. **Onze eigen AI-agents hebben geen regel voor tekst van buiten.** De plannen voor de MCP-server hebben die regel wel.
-6. **De pentest met AI-agents kijkt alleen van buiten.** Hij liep nooit tegen OVHcloud dev, en hij meet niet of een aanval sporen achterlaat.
+6. **De pentest met AI-agents keek tot nu toe alleen van buiten.** Hij liep nooit tegen OVHcloud dev. De instructies vragen nu ook naar sporen in de logs, en daarmee is nog geen run gedaan.
 
 Het [advies per gat](#advies-per-gat) noemt voor elk gat wat we nu doen, later doen of accepteren.
 
@@ -359,25 +359,61 @@ Er was [één scan van de code, en daarna drie afgeronde runs](../security.md#pe
 OVHcloud dev was nooit een doel.
 Er liep geen langzame run naast, en er is niet gemeten of een aanval een spoor in de logs achterliet.
 
-De [instructies](../../deploy/pentest/strix-instructions.md) beginnen alleen van buiten, via de openbare ingang en met testaccounts.
-Deze onderwerpen ontbreken daarin:
+De [instructies](../../deploy/pentest/strix-instructions.md) vragen sinds [#735](https://github.com/ceferonl/polder/issues/735) ook naar deze onderwerpen, elk met een doel, een grens en het gevraagde bewijs:
 
-- een start van binnen, alsof een dienst al is overgenomen;
 - het verband tussen kleine bevindingen, en de tijd die een aanval kost;
-- de sporen in de logs, en of iemand een bericht had gekregen;
-- het beëindigen van een sessie of sleutel tijdens de test;
-- het gedrag van de limieten, binnen een veilig maximum.
+- de sporen in de logs, met een tijdlijn die naast Loki te leggen is;
+- het beëindigen van toegang tijdens de test;
+- het gedrag van de limieten, binnen een vast maximum;
+- ingangen die niemand verwacht.
+
+Twee onderwerpen vragen een ruimere scope en blijven uit zonder akkoord van de maintainer.
+Dat zijn een start van binnen, alsof een dienst al is overgenomen ([#751](https://github.com/ceferonl/polder/issues/751)), en de gateway en het portal op OVHcloud dev ([#752](https://github.com/ceferonl/polder/issues/752)).
+[Security](../security.md#topics-of-a-run) beschrijft hoe dat akkoord werkt en hoe je een run [naast de logs legt](../security.md#compare-a-run-with-the-logs).
 
 [NCSC-NL](https://www.ncsc.nl/artificial-intelligence-ai/ai-gestuurde-frameworks-voor-offensieve-doeleinden-versnellen) waarschuwt om hulpmiddelen van aanvallers, zoals ARTEX, niet zomaar los te laten.
 Er is ook [een ARTEX-image met een achterdeur](https://cloudsecurityalliance.org/artifacts/aof) verspreid.
 
-**Wat onbekend is.**
-Het onderzoek naar andere hulpmiddelen, de precieze dekking van Strix en de aanbevolen frequentie is niet afgerond.
-Wij weten dus niet of een ander hulpmiddel iets toevoegt, en ook niet welke frequentie de bronnen aanraden.
+### Andere hulpmiddelen
+
+Strix blijft de basis, en een tweede pentester met AI voegt nu niets toe.
+Wij hebben geen van de andere hulpmiddelen gedraaid, dus dit oordeel komt uit hun documentatie.
+
+| Hulpmiddel | Wat het toevoegt aan Strix | Advies |
+|---|---|---|
+| [ZAP](https://github.com/zaproxy/zaproxy) | Een webscan met vaste regels, zodat een bekende fout opvalt als hij terugkomt | `later doen`, in [#749](https://github.com/ceferonl/polder/issues/749) |
+| [Kubescape](https://github.com/kubescape/kubescape) | Een controle op de configuratie van het draaiende cluster. De chart kan Trivy ook scannen, met `scans.yml` van SRDP, en die workflow staat hier uit | `later doen`, in [#750](https://github.com/ceferonl/polder/issues/750) |
+| [Nuclei](https://github.com/projectdiscovery/nuclei) | Weinig, want het zit [al in de sandbox van Strix](https://docs.strix.ai/tools/overview.md) | niet |
+| [Prowler](https://github.com/prowler-cloud/prowler) | Een controle van het [Public Cloud-project via OpenStack](https://docs.prowler.com/user-guide/providers/openstack/getting-started-openstack.md). Voor Kubernetes gaat de helft van de controles over de control plane, die OVHcloud beheert, en code en images scant het met Trivy | één keer proberen, in [#750](https://github.com/ceferonl/polder/issues/750) |
+| [CAI](https://github.com/aliasrobotics/cai) | Niets, want de repository is sinds 28 augustus 2026 gearchiveerd | niet |
+| [PentestGPT](https://github.com/GreyDGL/PentestGPT) | Weinig, want het richt zich vooral op oefenopdrachten | niet |
+
+Een langzame run naast de gewone run doen wij later.
+Hij laat zien of een alert ook een trage aanval opmerkt, en zulke alerts bestaan pas na [#726](https://github.com/ceferonl/polder/issues/726) en [#732](https://github.com/ceferonl/polder/issues/732).
+
+### Hoe vaak testen
+
+Geen bron noemt een frequentie die voor ons verplicht is.
+
+| Bron | Wat de bron vraagt | Voor wie |
+|---|---|---|
+| [DORA, artikel 24 en 26](https://eur-lex.europa.eu/eli/reg/2022/2554/oj/eng) | Elk jaar een passende test van kritieke systemen, en elke drie jaar een test op basis van dreigingen | Verplicht voor financiële instellingen, en de test om de drie jaar alleen als de toezichthouder hen aanwijst |
+| [PCI SSC, gids voor pentests](https://listings.pcisecuritystandards.org/documents/Penetration-Testing-Guidance-v1_1.pdf), paragraaf 2.6 | Minstens elk jaar en na elke grote wijziging | Verplicht voor wie kaartgegevens verwerkt. De gids hoort bij een oudere versie van PCI DSS |
+| [CIS Control 18](https://cas.docs.cisecurity.org/en/latest/source/Controls18/), onderdeel 18.2 en 18.5 | Minstens elk jaar, van buiten en van binnen | Advies |
+| [NIST SP 800-115](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-115.pdf), paragraaf 5.2 | Elk jaar kan genoeg zijn, met vaker een lichtere scan | Advies |
+| [NIST SP 800-53](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-53r5.pdf), CA-8 | De organisatie kiest de frequentie zelf | Verplicht voor de Amerikaanse overheid |
+| [NCSC-UK](https://www.ncsc.gov.uk/guidance/penetration-testing) | Geen getal. Een test zegt alleen iets over de dag van de test, en er gaat vaak een jaar of meer voorbij | Advies |
+
+Het [rapport van NCSC-NL](https://www.ncsc.nl/artificial-intelligence-ai/ai-gestuurde-frameworks-voor-offensieve-doeleinden-versnellen) noemt geen frequentie voor een pentest.
+Het raadt wel aan om het eigen netwerk continu te scannen, en om alerts in te stellen op de snelheid van gedrag.
+
+NIST SP 800-115 vraagt de testers ook om een logboek met elke stap.
+De organisatie kan hun acties dan onderscheiden van die van een echte aanvaller, en daarom vraagt een run van ons om een tijdlijn.
 
 **Onze keuze.**
-Wij herhalen de test na een reeks beveiligingswijzigingen, en voor een release die een instelling gaat gebruiken.
-Dat is een eigen keuze en geen advies uit een bron.
+Wij testen na een reeks beveiligingswijzigingen, voor een release die een instelling gaat gebruiken, en minstens elk half jaar.
+[Security](../security.md#when-we-repeat-a-test) noemt de momenten met de modus per moment.
+Het halve jaar is een eigen keuze en geen advies uit een bron.
 
 ## Advies per gat
 
@@ -394,7 +430,7 @@ Een gat met meer onderdelen kan in meer rijen staan.
 | Draaiboek met vooraf goedgekeurde acties, bewijs, afsluiten, sessies en andere geheimen dan de S3-sleutel (4, 8, 11, 13, E6, E19) | `nu doen` | Bij een aanval van uren is er geen tijd om dit te bedenken | [#733](https://github.com/ceferonl/polder/issues/733) |
 | Register van goedgekeurde tests (9) | `nu doen` | Een beheerder kan een test dan onderscheiden van een aanval | [#733](https://github.com/ceferonl/polder/issues/733) |
 | Regels voor onze eigen agents (5, 19) | `nu doen` | De agents werken nu al zelfstandig | [#734](https://github.com/ceferonl/polder/issues/734) |
-| Ontbrekende onderwerpen in de pentest, foutmeldingen en de sporen van een test (6, E11) | `nu doen` | De test zegt nu niets over detectie en ingrijpen. Het issue weegt ook een langzame run en OVHcloud dev als doel | [#735](https://github.com/ceferonl/polder/issues/735) |
+| Ontbrekende onderwerpen in de pentest, foutmeldingen en de sporen van een test (6, E11) | `nu doen` | De instructies vragen nu om een tijdlijn en om een meting van het ingrijpen. De eerste run daarmee volgt in [#707](https://github.com/ceferonl/polder/issues/707) | [#735](https://github.com/ceferonl/polder/issues/735) |
 | Een rol op elke app, en regels voor inkomend verkeer in `srdp` (3, 15, E2) | `nu doen` | Een overgenomen account of dienst komt dan minder ver | [#677](https://github.com/ceferonl/polder/issues/677) |
 | Limiet op inlogpogingen per adres, met de controle op dev (3, E13) | `nu doen` | Hij is gebouwd, en op dev nog niet gemeten | [#725](https://github.com/ceferonl/polder/issues/725) |
 
@@ -442,7 +478,8 @@ Deze notitie koppelt de maatregelen niet aan NIS2, en zegt niets over conformite
 
 ## Wat onbekend blijft
 
-- Of een ander hulpmiddel dan Strix iets toevoegt, en hoe vaak de bronnen aanraden om te testen.
+- Of ZAP en Kubescape op deze stack werken zonder aanpassingen, want ze zijn niet gedraaid.
+- Welke voorwaarden OVHcloud aan een pentest op Managed Kubernetes stelt, want die staan in het contract of volgen op verzoek.
 - Welke sporen een echte aanval in onze logs achterlaat, want dat is nooit gemeten.
 - Of het access log op de demo-host het echte adres van een client toont.
 - Hoelang de kwetsbaarheid uit [PR #721](https://github.com/ceferonl/polder/pull/721) al bekend was voordat de release stopte.

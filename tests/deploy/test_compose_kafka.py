@@ -84,7 +84,7 @@ def test_listener_is_hardened() -> None:
     assert listener["restart"] == "unless-stopped"
     assert listener["networks"] == ["db"]
     assert listener["command"] == ["python", "-m", "srdp.events.listener"]
-    assert listener["container_name"] == "srdp-gold-event-listener"
+    assert listener["container_name"] == "integration-gold-event-listener"
     assert listener["image"] == code["image"]
     assert listener["build"] == code["build"]
     assert "extends" not in listener
@@ -245,7 +245,7 @@ def test_events_recipe_follows_listener_log() -> None:
     """The events recipe follows the log of the listener container."""
     lines = JUSTFILE.read_text().splitlines()
     body = lines[lines.index("events:") + 1]
-    assert body.strip() == "docker logs --follow srdp-gold-event-listener"
+    assert body.strip() == "docker logs --follow integration-gold-event-listener"
 
 
 def test_kafka_recipes_pass_demo_host_run() -> None:
