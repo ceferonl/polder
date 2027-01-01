@@ -36,6 +36,7 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 - The developer portal needs the platform sign-in.
   Run `just docker-oidc` on Compose or `just padc-oidc <env>` on OVHcloud once after the upgrade, so Zitadel knows the callback of the portal.
 - The logs of Traefik, the API, OAuth2-Proxy and Marquez hold no query string, and Alloy redacts tokens before Loki.
+  One line is an exception. When the call to Zitadel at sign-out fails, the container log of OAuth2-Proxy holds the ID token.
   The access log of Zitadel is off on Compose, as in the chart.
 - On new installations, the login page shows the same page and message for an account with a password as for an unknown user name.
   Run `just docker-oidc`, `just local-oidc` or `just padc-oidc <env>` once on an existing installation, as [Upgrade to the new login settings](docs/06-deployment.md#upgrade-to-the-new-login-settings) describes.

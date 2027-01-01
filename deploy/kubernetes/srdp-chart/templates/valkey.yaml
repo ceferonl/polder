@@ -59,6 +59,7 @@ spec:
             # valkey-cli exits 0 when the password is refused, so the reply is checked.
             exec:
               command: ["/bin/sh", "-c", "valkey-cli ping | grep -q PONG"]
+            timeoutSeconds: 3
 ---
 apiVersion: v1
 kind: Service

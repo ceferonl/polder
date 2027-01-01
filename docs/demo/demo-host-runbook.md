@@ -266,7 +266,7 @@ Prometheus heeft deze jobs.
 De rol `monitoring` gebruikt de secret `srdp-postgres-monitoring` met de sleutel `password`.
 De `.env`-naam is `POSTGRES_MONITORING_PASSWORD`.
 `just demo-host-up` draait `just docker-secrets`, en dat vult een ontbrekende waarde in een bestaande `deploy/docker/.env` aan.
-Een losse `docker compose`-opdracht met een `.env` zonder `POSTGRES_MONITORING_PASSWORD` of `GRAFANA_ADMIN_PASSWORD` stopt al bij de interpolatie, ook zonder het profiel `monitoring`.
+Een losse `docker compose`-opdracht met een `.env` zonder `POSTGRES_MONITORING_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` of `VALKEY_PASSWORD` stopt al bij de interpolatie, ook zonder het profiel `monitoring`.
 Rol de stack dan eerst uit met `just demo-host-up`.
 `GRAFANA_ADMIN_PASSWORD` staat in het blok "Monitoring profile" van `.env.example`.
 
@@ -275,6 +275,9 @@ Het leest ook gestopte containers, zoals de init-containers.
 Alloy vervangt `code`, `state`, tokenparameters, elk JWT en de waarde van `password=` door `<redacted>` voordat een regel naar Loki gaat.
 `docker logs` toont de regel zoals de dienst hem schrijft.
 Traefik, de API, oauth2-proxy en Marquez schrijven geen querystring in hun log.
+Eén regel is de uitzondering.
+Mislukt bij het uitloggen de aanroep naar Zitadel, dan staat het ID-token in de containerlog van oauth2-proxy.
+Lees die regel in Loki en deel de regel uit de containerlog niet.
 De access log van Zitadel staat uit, want Traefik logt dezelfde aanroepen.
 Alloy heeft geen containersocket en leest de logs via `tcp://socket-proxy:2375`.
 De demo-host-override koppelt de rootless Podman-socket alleen aan `socket-proxy`.

@@ -154,7 +154,10 @@ icon: lucide/life-buoy
 - Check that the Secret `srdp-valkey` with the key `password` exists, as [Upgrade to the session store](06-deployment.md#upgrade-to-the-session-store) describes.
 - While Valkey is down, no browser gets into an app.
   On Compose, a call with a Bearer token keeps working while OAuth2-Proxy runs.
-  On Kubernetes, the readiness probe of OAuth2-Proxy also checks Valkey, so Traefik refuses those calls too after about 30 seconds.
+  On Kubernetes, the readiness probe of OAuth2-Proxy also checks Valkey, so the pod is not Ready after about 40 seconds.
+  Do not rely on calls with a Bearer token then.
+  In one test they kept working for 90 seconds, and in another test they timed out after 53 seconds.
+- After Valkey returns, the old cookie is refused, and the browser comes back without a password.
 
 ### Sign-out does not end the session
 
@@ -163,7 +166,11 @@ icon: lucide/life-buoy
   Click *Uitloggen* again.
 - The log of OAuth2-Proxy shows `error while calling backend logout`.
   Zitadel did not answer, so its session stays.
+  Sign-out then takes up to 30 seconds and goes on.
   Sign in and sign out again when Zitadel answers.
+  This line in the container log of OAuth2-Proxy holds the ID token.
+  Read the line in Loki, where Alloy redacts the token.
+  Do not share the line from the container log.
 
 ### The login page shows `An internal error occurred`
 

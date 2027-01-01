@@ -174,6 +174,10 @@ Het recept logt in als `demo-viewer`.
 
 - Voor `demo-host` leest het de login uit `~/.config/platform/demo-viewer.secrets`.
 - Voor `dev`, `stage` en `prod` leest het de login uit `~/.config/platform/padc-<env>/demo-viewer.secrets`.
+- Zet je `LOGOUT_CHECK_VIEWER_FILE`, dan leest het recept dat bestand.
+
+Op kind werkt het bestand van `demo-host` alleen als kind het account `demo-viewer` met hetzelfde wachtwoord heeft.
+Anders zet je `LOGOUT_CHECK_VIEWER_FILE` op een bestand met de login van kind.
 
 Het bestand heeft de keys `VIEWER_LOGIN_NAME` en `VIEWER_PASSWORD` en mode 600.
 Op de demo-host maakt `just demo-host-run demo-record-viewer` het account en het bestand.
@@ -181,7 +185,8 @@ Nog geen recept maakt dat account op een omgeving van pad C.
 Maak het account en het bestand daar dus eerst zelf.
 
 De controle met een Entra-account blijft handmatig.
-Het recept is alleen met Compose op de demo-host getest.
+Het recept is op 2027-01-01 getest met Compose op de demo-host en met een verse uitrol van de chart op kind, met een account met een wachtwoord.
+Een upgrade van een bestaande release van de chart, OVHcloud en een login via Entra zijn niet getest.
 
 ## Demo-video van de run
 

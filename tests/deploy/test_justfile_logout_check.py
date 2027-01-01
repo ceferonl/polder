@@ -79,6 +79,7 @@ def stubs(tmp_path: Path) -> tuple[dict[str, str], Path]:
         "STUB_LOG": str(log),
     }
     env.pop("SSL_CERT_FILE", None)
+    env.pop("LOGOUT_CHECK_VIEWER_FILE", None)
     return env, log
 
 
@@ -137,6 +138,15 @@ def test_padc_env_drops_ssl_cert_file(stubs: tuple[dict[str, str], Path]) -> Non
     lines = read_log(log)
     assert "SSL_CERT_FILE=unset" in lines
     assert "PY_SSL_CERT_FILE=unset" in lines
+
+
+@pytest.mark.parametrize("env_name", ["demo-host", "dev"])
+def test_caller_sets_the_viewer_file(stubs: tuple[dict[str, str], Path], env_name: str) -> None:
+    """A LOGOUT_CHECK_VIEWER_FILE of the caller reaches the check."""
+    env, log = stubs
+    result = run_recipe({**env, "LOGOUT_CHECK_VIEWER_FILE": "/synthetic/viewer.secrets"}, env_name)
+    assert result.returncode == 0, result.stderr
+    assert "LOGOUT_CHECK_VIEWER_FILE=/synthetic/viewer.secrets" in read_log(log)
 
 
 @pytest.mark.parametrize("env_name", ["test", "", "Dev", "demo-host2"])

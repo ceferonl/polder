@@ -377,7 +377,7 @@ services:
       # The cookie holds a reference to the session in Valkey.
       OAUTH2_PROXY_SESSION_STORE_TYPE: redis
       OAUTH2_PROXY_REDIS_CONNECTION_URL: redis://valkey:6379
-      OAUTH2_PROXY_REDIS_PASSWORD: "${VALKEY_PASSWORD}"
+      OAUTH2_PROXY_REDIS_PASSWORD: "${VALKEY_PASSWORD:?set it in deploy/docker/.env}"
     depends_on:
       valkey:
         condition: service_healthy
@@ -408,9 +408,9 @@ services:
       - --maxmemory-policy
       - volatile-ttl
       - --requirepass
-      - "${VALKEY_PASSWORD}"
+      - "${VALKEY_PASSWORD:?set it in deploy/docker/.env}"
     environment:
-      VALKEYCLI_AUTH: "${VALKEY_PASSWORD}"
+      VALKEYCLI_AUTH: "${VALKEY_PASSWORD:?set it in deploy/docker/.env}"
     healthcheck:
       # valkey-cli exits 0 when the password is refused, so the reply is checked.
       test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]

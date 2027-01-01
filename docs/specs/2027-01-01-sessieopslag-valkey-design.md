@@ -71,7 +71,7 @@ Zitadel toont daarna een accountkeuze.
 Een klik op het account vraagt het wachtwoord.
 
 - `backend-logout-url` wordt `https://auth.<domein>/oidc/v1/end_session?id_token_hint={id_token}`.
-- Zitadel stuurt na een geslaagde afmelding door naar `/logout/done`, en die pagina bestaat in onze opzet niet. oauth2-proxy logt dan een fout met code 404, ook al lukte het. Traefik krijgt daarom een route van `/logout/done` op `auth.<domein>` naar de bestaande pagina `/ui/v2/login/logout/done`.
+- Zitadel stuurt na een geslaagde afmelding door naar `/logout/done`, en die pagina bestaat in onze opzet niet. oauth2-proxy logt dan een fout met code 404, ook al lukte het. Traefik krijgt daarom een route voor een GET van `/logout/done` op `auth.<domein>` naar de bestaande pagina `/ui/v2/login/logout/done`.
 - De knop staat rechtsboven in de kop van de startpagina. De andere pagina's zijn grotendeels van externe programma's en krijgen geen knop.
 - Zitadel 4.23.2 beëindigt volgens zijn broncode een sessie van Login V2 op basis van het ID-token alleen, zonder cookie. De proef bevestigt dat.
 
@@ -91,9 +91,9 @@ Wie Valkey leest, heeft dus nog geen bruikbare sessie.
 
 | Situatie | Gedrag |
 |---|---|
-| Valkey is onbereikbaar | Niemand komt via de browser in de apps. Een aanroep met een Bearer-token heeft geen sessie nodig en blijft in Compose werken. In de chart controleert de readinessProbe via `/ready` ook Valkey, dus na ongeveer 30 seconden weigert Traefik daar ook die aanroepen. Een start van oauth2-proxy mislukt zolang Valkey weg is. |
+| Valkey is onbereikbaar | Niemand komt via de browser in de apps. Een aanroep met een Bearer-token heeft geen sessie nodig en blijft in Compose werken. In de chart controleert de readinessProbe via `/ready` ook Valkey, dus na ongeveer 40 seconden is de pod niet meer Ready. Reken daar niet op aanroepen met een Bearer-token. In één run werkten ze 90 seconden door, en in een andere liepen ze na 53 seconden op een time-out. Een start van oauth2-proxy mislukt zolang Valkey weg is. Na de terugkeer van Valkey wordt de oude cookie geweigerd en komt de browser zonder wachtwoord terug. |
 | De sessie van oauth2-proxy is al weg als iemand op *Uitloggen* klikt, bijvoorbeeld na een herstart van Valkey | oauth2-proxy heeft dan geen ID-token om de sessie bij Zitadel te beëindigen. De browser komt vanzelf weer op de startpagina, en een tweede klik logt wel uit. |
-| Zitadel antwoordt niet tijdens het uitloggen | De sessie van oauth2-proxy stopt wel, die van Zitadel loopt door. oauth2-proxy schrijft `error while calling backend logout` in zijn log. |
+| Zitadel antwoordt niet tijdens het uitloggen | Het uitloggen duurt tot 30 seconden en gaat dan verder. De sessie van oauth2-proxy stopt wel, die van Zitadel loopt door. oauth2-proxy schrijft `error while calling backend logout` in zijn log. |
 | Valkey antwoordt enkele seconden niet | oauth2-proxy wist de sessie van wie in die tijd iets opent. De browser gaat daarna langs Zitadel en komt zonder wachtwoord terug, maar een half ingevuld formulier kan verloren gaan. |
 | Alle sessies moeten direct stoppen | Herstart Valkey. Een nieuw cookiesecret is daarvoor niet meer nodig. |
 
@@ -154,7 +154,19 @@ Gemeten op 2027-01-01 op de demo-host met `just demo-host-run logout-check`, op 
 - Een sessie van Entra kan groter zijn, omdat de tokens dan meer gegevens bevatten.
 - De logs van oauth2-proxy, Traefik, Zitadel, de inlogpagina en Valkey bevatten geen token.
 
-Niet getest zijn de chart, OVHcloud en een login via Entra.
+Deze uitslag gaat over Compose.
+
+### Uitslag van de chart op kind
+
+Gemeten op 2027-01-01 op kind, met een verse uitrol van de chart en een account met een wachtwoord.
+
+- Alle zes controles slagen.
+- Bij de golf kwamen 60 van de 60 browsers terug, in 5,2 seconden en zonder HTTP 429.
+- De pod `hub` krijgt geen verbinding met `valkey:6379`.
+- Loki toont de mislukte afmelding met `id_token_hint=<redacted>` en zonder token.
+- Zonder Valkey is de pod van oauth2-proxy na ongeveer 40 seconden niet meer Ready. Aanroepen met een Bearer-token werkten in één run 90 seconden door, en liepen in een andere na 53 seconden op een time-out.
+
+Niet getest zijn een upgrade van een bestaande release van de chart, OVHcloud en een login via Entra.
 
 ## 6. Tests
 

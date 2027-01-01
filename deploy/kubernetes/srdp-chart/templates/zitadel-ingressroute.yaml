@@ -13,7 +13,7 @@ spec:
     - websecure
   routes:
     # Zitadel redirects here after a logout without a return address. The login app has the page under its base path.
-    - match: Host(`auth.{{ .Values.global.domain }}`) && Path(`/logout/done`)
+    - match: Host(`auth.{{ .Values.global.domain }}`) && Path(`/logout/done`) && Method(`GET`)
       kind: Rule
       priority: 130
       middlewares:

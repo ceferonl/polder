@@ -14,6 +14,9 @@ LOGOUT_URL = "https://auth.{domain}/oidc/v1/end_session?id_token_hint={{id_token
 COMPOSE_DOMAIN = "${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}"
 
 
+REQUIRED_FORM = "${VALKEY_PASSWORD:?set it in deploy/docker/.env}"
+
+
 def compose_file() -> dict[str, Any]:
     """Return the base Compose file, without interpolation."""
     return yaml.safe_load(COMPOSE_FILE.read_text())
@@ -83,8 +86,20 @@ def test_compose_valkey_keeps_nothing() -> None:
 def test_compose_valkey_asks_for_password() -> None:
     """The healthcheck reads the reply, because valkey-cli exits 0 when the password is refused."""
     valkey = compose_services()["valkey"]
-    assert valkey["command"][9:] == ["--requirepass", "${VALKEY_PASSWORD}"]
+    assert valkey["command"][9:] == ["--requirepass", REQUIRED_FORM]
     assert valkey["healthcheck"]["test"] == ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+
+
+def test_compose_refuses_empty_password() -> None:
+    """Each use of the password stops Compose when the value is empty."""
+    proxy, valkey = (compose_services()[name] for name in ("oauth2-proxy", "valkey"))
+    uses = [
+        proxy["environment"]["OAUTH2_PROXY_REDIS_PASSWORD"],
+        valkey["command"][-1],
+        valkey["environment"]["VALKEYCLI_AUTH"],
+    ]
+    assert uses == [REQUIRED_FORM] * 3
+    assert COMPOSE_FILE.read_text().count("${VALKEY_PASSWORD") == len(uses)
 
 
 def test_compose_logout_page_exists() -> None:
@@ -92,6 +107,7 @@ def test_compose_logout_page_exists() -> None:
     router = http["routers"]["zitadel-logout-done"]
     assert router["service"] == "zitadel-login"
     assert router["priority"] == 10000
+    assert router["rule"].endswith("&& Path(`/logout/done`) && Method(`GET`)")
     assert http["middlewares"]["zitadel-logout-done"] == {"replacePath": {"path": "/ui/v2/login/logout/done"}}
 
 
@@ -116,6 +132,8 @@ def test_chart_valkey_matches_compose(local: list[Manifest]) -> None:
     assert container["image"] == compose["image"]
     assert container["args"][:-1] == compose["command"][:-1]
     assert container["args"][-1] == "$(VALKEY_PASSWORD)"
+    assert container["readinessProbe"]["timeoutSeconds"] == 3
+    assert compose["healthcheck"]["timeout"] == "3s"
     assert spec["strategy"] == {"type": "Recreate"}
     assert_hardened(spec["template"]["spec"])
 
@@ -147,6 +165,7 @@ def test_chart_without_proxy_has_no_valkey() -> None:
 def test_chart_logout_page_exists(local: list[Manifest]) -> None:
     routes = find(local, "IngressRoute", "zitadel-ingressroute")["spec"]["routes"]
     [route] = [r for r in routes if "Path(`/logout/done`)" in r["match"]]
+    assert route["match"].endswith("&& Path(`/logout/done`) && Method(`GET`)")
     assert route["services"] == [{"name": "srdp-zitadel-login", "port": 3000}]
     assert [m["name"] for m in route["middlewares"]] == ["no-encoded-slash", "zitadel-logout-done"]
     assert find(local, "Middleware", "zitadel-logout-done")["spec"] == {

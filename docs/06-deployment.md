@@ -3639,12 +3639,22 @@ From that release, OAuth2-Proxy keeps each session in Valkey, and it does not st
 
 1. Create the Secret `srdp-valkey` before the new chart.
    It has the key `password`, with 32 letters and digits.
-   - On path C, run `just padc-secrets <env>`.
+   - On path C, follow the steps below. Flux syncs the ExternalSecret from git before it applies a chart pin.
    - The recipes that create the other platform Secrets also create this one, such as `just local-deploy` on kind and `just azure-up`.
-   - On Compose, `just docker-up` and `just demo-host-up` fill `VALKEY_PASSWORD` in `deploy/docker/.env`.
+   - On Compose, `just docker-up`, `just docker-up-release` and `just demo-host-up` fill `VALKEY_PASSWORD` in `deploy/docker/.env`.
    - On another cluster, create the Secret yourself.
 2. Upgrade the installation.
 3. Tell the users that each of them passes the login page once.
+
+On path C, do these steps for step 1:
+
+1. Before you merge the change that brings the ExternalSecret `srdp-valkey`, run `just padc-secrets <env>` from a checkout of that change.
+2. After the sync, check the Secret with `kubectl -n srdp get secret srdp-valkey`.
+3. When the Secret is missing, sync the ExternalSecret again:
+
+   ```bash
+   kubectl -n srdp annotate externalsecret srdp-valkey force-sync="$(date +%s)" --overwrite
+   ```
 
 The upgrade was tested only on Compose, on the demo-host.
 Nobody has tested the upgrade of the chart on a cluster.

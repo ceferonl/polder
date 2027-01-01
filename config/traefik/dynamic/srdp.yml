@@ -62,7 +62,7 @@ http:
       entryPoints:
         - "websecure"
       service: "zitadel-login"
-      rule: 'Host(`auth.{{ env "SRDP_DOMAIN" }}`) && Path(`/logout/done`)'
+      rule: 'Host(`auth.{{ env "SRDP_DOMAIN" }}`) && Path(`/logout/done`) && Method(`GET`)'
       priority: 10000
       middlewares:
         - "no-encoded-slash"

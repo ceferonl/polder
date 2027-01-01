@@ -385,7 +385,8 @@ Dat is even lang als het toegangstoken in de sessie.
 Uitloggen op de startpagina verwijdert de sessie uit Valkey en beëindigt de sessie in Zitadel, zoals [Wie kan inloggen](../security.md#who-can-sign-in) beschrijft.
 Op 2027-01-01 weigerde de demo-host na het uitloggen een kopie van de cookie, en vroeg Zitadel weer het wachtwoord.
 Dat is gemeten met Compose, oauth2-proxy 7.15.6, Zitadel 4.23.2, Valkey 9.2.2 en een account met een wachtwoord.
-De chart op een cluster, OVHcloud en een login via Entra zijn niet getest.
+Op dezelfde dag slaagde dezelfde controle op een verse uitrol van de chart op kind.
+Een upgrade van een bestaande release van de chart, OVHcloud en een login via Entra zijn niet getest.
 Bij Entra blijft de sessie van Microsoft bestaan, en of Microsoft daarna een wachtwoord vraagt is niet getest.
 
 Een eerdere meting gaat over de opzet met de hele sessie in de cookie, van vóór Valkey.
