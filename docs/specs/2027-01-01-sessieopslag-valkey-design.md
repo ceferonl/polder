@@ -29,6 +29,7 @@ Uitloggen verwijdert die sessie en beëindigt ook de sessie bij Zitadel.
 - Een sessie direct beëindigen als een beheerder het account in Zitadel deactiveert. Die sessie loopt tot het einde van de 12 uur.
 - De sessies van OpenMetadata, Grafana en de console van Zitadel, voor zover die een eigen sessie bijhouden.
 - Uitloggen op andere apparaten of in andere browsers.
+- Een bericht of een dashboardpaneel bij een mislukte afmelding. Dat hoort bij #726.
 
 ### 2.3 Wat dit werk mislukt maakt
 
@@ -89,8 +90,7 @@ Wie Valkey leest, heeft dus nog geen bruikbare sessie.
 | Zitadel antwoordt niet tijdens het uitloggen | De sessie van oauth2-proxy stopt wel, die van Zitadel loopt door. oauth2-proxy schrijft `error while calling backend logout` in zijn log. |
 | Alle sessies moeten direct stoppen | Herstart Valkey. Een nieuw cookiesecret is daarvoor niet meer nodig. |
 
-Het platform heeft nog geen alertregels in Grafana.
-Mislukte afmeldingen krijgen daarom een paneel op het dashboard met de logs.
+Een mislukte afmelding staat alleen in de log van oauth2-proxy, tot #726 daar een bericht voor maakt.
 De foutmelding van oauth2-proxy kan de URL met het ID-token bevatten.
 Alloy maskeert `id_token_hint` al, en een test moet dat voor deze melding vastleggen.
 
@@ -135,5 +135,4 @@ Nog niet uitgevoerd.
 ## 7. Keuzes die aan de bouwer zijn
 
 - De vormgeving van de knop, binnen de stijl van de startpagina.
-- De plaats van het paneel op het dashboard.
 - De limieten voor CPU en geheugen, op basis van de meting uit de proef.
