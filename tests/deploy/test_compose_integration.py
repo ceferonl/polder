@@ -208,7 +208,7 @@ def test_pad_d_recipes_load_the_overlay() -> None:
 def test_camel_is_hardened() -> None:
     """The SOAP endpoint runs read-only as 65532 without ports or dependencies."""
     camel = integration_services()["camel"]
-    assert camel["container_name"] == "srdp-camel"
+    assert camel["container_name"] == "integration-camel"
     assert camel["read_only"] is True
     assert str(camel["user"]) == "65532"
     assert camel["cap_drop"] == ["ALL"]

@@ -142,7 +142,7 @@ Een ketenrun duurde daar 60 tot 70 seconden.
 | Stap | Wanneer | Actie | Klaar als |
 |---|---|---|---|
 | VB-1 | uiterlijk 2 dagen ervoor | De controles van #89 op de omgeving van de demo | #89 noemt datum en uitkomst |
-| VB-2 | T−75 min | `<start>`, `<exclusief>` en `just demo-host-status` | De stack draait op de gekozen commit, `docker inspect --format '{{.State.ExitCode}}' srdp-gravitee-setup` geeft `0`, en geen andere sessie kan de stack overnemen |
+| VB-2 | T−75 min | `<start>`, `<exclusief>` en `just demo-host-status` | De stack draait op de gekozen commit, `docker inspect --format '{{.State.ExitCode}}' integration-gravitee-setup` geeft `0`, en geen andere sessie kan de stack overnemen |
 | VB-3 | T−70 min | `<run> platform-demo` | Twee keer `7 passed` |
 | VB-4 | T−50 min | Zet `chain_schedule` uit in Dagster, en wacht tot geen run meer actief is | De schedule staat uit |
 | VB-5 | T−45 min | `<run> uc3 start uc3-sftp-receiver`, `<run> uc3-replay`, `<run> uc3-reset`, `<run> hr-seed reset`, `<run> hr-seed init`, 60 seconden wachten en een ketenrun | De run eindigt in `SUCCESS` |
