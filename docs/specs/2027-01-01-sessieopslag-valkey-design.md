@@ -1,0 +1,139 @@
+# Ontwerp: uitloggen beëindigt de sessie, met Valkey als sessieopslag
+
+Status: concept, wacht op de proef en op goedkeuring van de maintainer.
+Regelnummers ontbreken bewust, omdat de bestanden nog wijzigen.
+
+## 1. Doel en waarom
+
+Wie uitlogt, hoort overal in die browser uitgelogd te zijn.
+Nu staat de hele sessie van oauth2-proxy versleuteld in de cookie, en `/oauth2/sign_out` wist alleen die cookie in de browser.
+[Wie kan inloggen](../security.md) en [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijven dat gedrag.
+De sessie bij Zitadel loopt na het uitloggen door, en het platform heeft geen uitlogknop.
+
+Na dit werk staat in de cookie alleen een verwijzing naar een sessie in Valkey.
+Uitloggen verwijdert die sessie en beëindigt ook de sessie bij Zitadel.
+
+## 2. Afbakening
+
+### 2.1 Doelen
+
+- Na uitloggen weigert het platform elke kopie van de oude cookie.
+- Na uitloggen vraagt Zitadel bij het volgende bezoek weer om een login.
+- De startpagina heeft een knop *Uitloggen*.
+- Wie niet uitlogt, merkt niets: de sessie blijft 12 uur geldig, zoals nu.
+- Compose en de Helm-chart krijgen hetzelfde gedrag.
+
+### 2.2 Buiten dit ontwerp
+
+- Het toegangstoken zelf. Een token dat iemand van `/token` kopieerde, blijft als Bearer-token geldig tot het verloopt, standaard 12 uur na uitgifte.
+- Een sessie direct beëindigen als een beheerder het account in Zitadel deactiveert. Die sessie loopt tot het einde van de 12 uur.
+- De sessies van OpenMetadata, Grafana en de console van Zitadel, voor zover die een eigen sessie bijhouden.
+- Uitloggen op andere apparaten of in andere browsers.
+
+### 2.3 Wat dit werk mislukt maakt
+
+- Gebruikers moeten vaker inloggen dan nu, zonder dat ze uitlogden.
+- Een storing van Valkey geeft toegang in plaats van een weigering.
+- Een ID-token of het wachtwoord van Valkey staat leesbaar in Loki.
+
+## 3. Aanpakken
+
+De maintainer koos op 2027-01-01 voor B, met Valkey, en met A als terugval.
+
+| Aanpak | Voordeel | Nadeel |
+|---|---|---|
+| A. Uitloggen bij Zitadel via de browser | Standaardroute van OIDC. De browser raakt ook zijn cookie van Zitadel kwijt. | Het terugkeeradres moet in Zitadel staan, dus bestaande omgevingen draaien het OIDC-recept opnieuw. Het ID-token staat even in de URL van de browser. |
+| **B. oauth2-proxy meldt af bij Zitadel, met `backend-logout-url`** | Geen token in de browser en geen terugkeeradres. Elke weg naar `/oauth2/sign_out` logt volledig uit. | De gebruiker ziet niet dat de afmelding bij Zitadel mislukte. |
+| Alleen Valkey, zonder afmelding bij Zitadel | Minste werk. | Viel af, omdat de browser bij het volgende bezoek waarschijnlijk zonder wachtwoord weer binnenkomt. |
+
+Een kortere sessie van 1 uur is ook besproken.
+Die dekt ook een gedeactiveerd account, maar stopt een sessie na het uitloggen niet direct.
+De sessieduur blijft daarom 12 uur.
+
+Valkey kreeg de voorkeur boven Redis door de BSD-licentie, het beheer door de Linux Foundation en de beheerde dienst van OVHcloud.
+De documentatie van oauth2-proxy noemt alleen Redis, dus de proef controleert Valkey.
+
+## 4. Ontwerp
+
+### 4.1 Uitloggen
+
+```text
+Startpagina: [Uitloggen]
+   -> /oauth2/sign_out
+        1. oauth2-proxy roept end_session van Zitadel aan met het ID-token
+        2. oauth2-proxy verwijdert de sessie uit Valkey en de cookie uit de browser
+        3. de browser gaat naar de startpagina, en die vraagt een login
+```
+
+- `backend-logout-url` wordt `https://auth.<domein>/oidc/v1/end_session?id_token_hint={id_token}`.
+- De knop staat rechtsboven in de kop van de startpagina. De andere pagina's zijn grotendeels van externe programma's en krijgen geen knop.
+- Zitadel 4.23.2 beëindigt volgens zijn broncode een sessie van Login V2 op basis van het ID-token alleen, zonder cookie. De proef controleert dat.
+
+### 4.2 Valkey
+
+- Eén container in Compose en één pod in de chart, met het image `dhi.io/valkey`, versie 9, vastgepind op digest.
+- Geen opslag en geen back-up. Na een herstart van Valkey zijn alle sessies weg en gaat elke browser opnieuw langs Zitadel. Zolang de sessie bij Zitadel loopt, kan dat waarschijnlijk zonder wachtwoord.
+- Een limiet van 64 MB op de data, met `volatile-ttl`. Bij een volle opslag vervalt de sessie die het eerst afloopt.
+- Een eigen wachtwoord in het Secret `srdp-valkey`, sleutel `password`, via `deploy/secrets.toml`.
+- In Compose een eigen intern netwerk met alleen oauth2-proxy en Valkey. In de chart een NetworkPolicy die alleen oauth2-proxy toelaat, volgens de opzet van #677. Notebooks en andere apps bereiken Valkey dus niet.
+- Op OVHcloud draait dezelfde pod. De beheerde dienst kost geld en netwerkwerk voor gegevens die verloren mogen gaan.
+
+oauth2-proxy versleutelt elke sessie in Valkey met een sleutel die alleen in de cookie staat.
+Wie Valkey leest, heeft dus nog geen bruikbare sessie.
+
+### 4.3 Als er iets uitvalt
+
+| Situatie | Gedrag |
+|---|---|
+| Valkey is onbereikbaar | Niemand komt via de browser in de apps. Aanroepen met een Bearer-token hebben geen sessie nodig. |
+| Zitadel antwoordt niet tijdens het uitloggen | De sessie van oauth2-proxy stopt wel, die van Zitadel loopt door. oauth2-proxy schrijft `error while calling backend logout` in zijn log. |
+| Alle sessies moeten direct stoppen | Herstart Valkey. Een nieuw cookiesecret is daarvoor niet meer nodig. |
+
+Het platform heeft nog geen alertregels in Grafana.
+Mislukte afmeldingen krijgen daarom een paneel op het dashboard met de logs.
+De foutmelding van oauth2-proxy kan de URL met het ID-token bevatten.
+Alloy maskeert `id_token_hint` al, en een test moet dat voor deze melding vastleggen.
+
+### 4.4 Uitrol
+
+- De eerste uitrol maakt alle bestaande cookies ongeldig, dus iedereen gaat één keer opnieuw langs Zitadel.
+- Op bestaande omgevingen moet het Secret `srdp-valkey` er zijn vóór de nieuwe chart.
+- Terugdraaien is de sessieopslag weer op `cookie` zetten. Ook dan gaat iedereen één keer opnieuw langs Zitadel.
+
+### 4.5 Samenloop met ander werk
+
+- #677 en #725 wijzigen ook de login in Compose en de chart. De bouw begint daarom pas als die twee op `main` staan.
+- #725 beperkt het aantal inlogpogingen per adres. Na een herstart van Valkey gaan alle gebruikers tegelijk langs Zitadel, vaak vanaf één adres. Een test moet laten zien dat de limiet die golf doorlaat.
+
+## 5. Proef
+
+De proef draait op de demo-host, uit een aparte branch die niet wordt gemerged.
+
+| Nr. | Vraag | Geslaagd als |
+|---|---|---|
+| 1 | Werkt oauth2-proxy 7.15.6 met Valkey 9? | Een login opent een app, en de cookie bevat alleen een verwijzing. |
+| 2 | Stopt uitloggen een kopie van de cookie? | Dezelfde cookie geeft na het uitloggen geen toegang meer. |
+| 3 | Stopt uitloggen de sessie bij Zitadel zonder cookie van de browser? | Dezelfde browser krijgt daarna een loginpagina. Zonder `backend-logout-url` komt hij vanzelf weer binnen. |
+| 4 | Blijft het ID-token uit de logs? | De logs van oauth2-proxy, Traefik en Zitadel bevatten het token niet leesbaar in Loki. |
+| 5 | Wat gebeurt er als Valkey stopt en weer start? | Tijdens de storing is er geen toegang. Daarna komt de browser weer binnen. |
+| 6 | Hoeveel geheugen kost Valkey? | De meting staat in dit document. |
+
+Mislukt vraag 3, dan volgt aanpak A.
+
+### Uitslag
+
+Nog niet uitgevoerd.
+
+## 6. Tests
+
+- Compose en de chart zetten de sessieopslag op `redis` en hebben `backend-logout-url`.
+- Alleen oauth2-proxy bereikt Valkey, en alleen oauth2-proxy en Valkey krijgen het wachtwoord.
+- De startpagina heeft de knop met het juiste adres.
+- Alloy maskeert het ID-token in de foutmelding van de afmelding.
+- Een test in de browser bewaart de cookie, logt uit en krijgt met de bewaarde cookie geen toegang.
+
+## 7. Keuzes die aan de bouwer zijn
+
+- De vormgeving van de knop, binnen de stijl van de startpagina.
+- De plaats van het paneel op het dashboard.
+- De limieten voor CPU en geheugen, op basis van de meting uit de proef.
