@@ -524,3 +524,11 @@ Keep the key in one backup with the databases `lakekeeper` and `openfga`.
 
 - Cause: you ran `docker compose down -v`, which removes all persistent volumes.
 - Fix: use `docker compose down` (without `-v`) to stop the stack. Only use `-v` when you intend to reset all data.
+
+### A changed configuration file has no effect (Docker Compose)
+
+- Symptom: You change a mounted file, such as `config/alloy/config.alloy` or `deploy/docker/marquez.yml`, and run `just docker-up -d` again.
+  The service keeps its old configuration.
+- Cause: Compose recreates a container when its definition or its image changes. It does not compare the content of a mounted file.
+- Fix: Recreate the service, for example with `just docker-up -d --no-deps --force-recreate alloy marquez`.
+  Use the same arguments with `just platform-up` or `just integration-up` if you started the stack with that recipe.

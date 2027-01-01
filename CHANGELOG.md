@@ -30,6 +30,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Changed
 
+- `helm upgrade` restarts each pod that reads a changed ConfigMap of the chart.
+  The first upgrade to this version restarts the API, marimo, Streamlit, the SQL console, Marquez, and Garage and the monitoring pods when they are on.
+  The Dagster code locations are an exception, see [Configuration changes](docs/06-deployment.md#configuration-changes).
 - The API answers 404 on a path with an extra slash at the end, and no longer redirects to the path without it.
 - A session of OAuth2-Proxy lasts 12 hours instead of 168, and its pages have no footer.
 - The hub, marimo, Quarto and a dashboard without a role check open only with a browser session, and no longer with a bearer token.
