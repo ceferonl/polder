@@ -24,7 +24,7 @@ The model lives in the `architecture/` folder of the repository.
 ## Service topology
 
 Both deployment targets (Docker Compose and Helm) run the same logical services.
-Compose runs 18 containers (15 long-running, 3 that run once).
+Compose runs 19 containers (16 long-running, 3 that run once).
 The profile `s3` adds 1 container, the profile `iceberg` adds 4, and the profile `monitoring` adds 7.
 Quarto is a Helm chart service that is off by default.
 Compose does not run it.
@@ -39,6 +39,7 @@ Compose does not run it.
 | `srdp-zitadel` | Identity provider (OIDC) | `ghcr.io/zitadel/zitadel:v4.23.2` | API, console, OIDC endpoints |
 | `srdp-zitadel-login` | Hosted login UI | `ghcr.io/zitadel/zitadel-login:v4.23.2` | Separate Next.js app since Zitadel v4 |
 | `srdp-oauth2-proxy` | Forward-auth middleware | `quay.io/oauth2-proxy/oauth2-proxy:v7.15.6` | |
+| `srdp-valkey` | Sessions of OAuth2-Proxy, in memory only | `valkey/valkey:9.2.2-alpine` | A restart ends every session |
 | `srdp-dagster-code` | User pipeline code (gRPC) | Built from `projects/cbs-example/Dockerfile` | Separate so pipeline code can update independently |
 | `srdp-dagster-webserver` | Orchestration UI | Built from `deploy/docker/dagster-webserver.Dockerfile` | No source code, connects to code server over gRPC |
 | `srdp-dagster-daemon` | Schedule & sensor execution | Same image as webserver | Must be a separate process per Dagster's architecture |
@@ -125,6 +126,9 @@ sequenceDiagram
         B-->>C: response
     end
 ```
+
+OAuth2-Proxy keeps each session in Valkey, and the session cookie holds only a reference to it.
+[Who Can Sign In](security.md#who-can-sign-in) describes the lifetime of a session and the sign-out.
 
 Standalone is rejected because SRDP fronts several apps on separate hostnames behind one Zitadel. Standalone fronts essentially **one** app per instance and lacks host-based routing, multi-domain TLS/ACME, load balancing (algorithms, health checks, failover), and middleware chaining. The reverse proxy is mandatory; the auth checker plugs into it. Traefik could be swapped for nginx/Envoy/a cloud load balancer, but it cannot be deleted in favour of OAuth2-Proxy.
 
@@ -266,6 +270,7 @@ srdp-zitadel
 srdp-zitadel-init
 srdp-zitadel-login
 srdp-oauth2-proxy
+srdp-valkey
 srdp-dagster-webserver
 srdp-dagster-daemon
 srdp-dagster-code
@@ -295,6 +300,7 @@ Every container has an explicit `container_name` in `docker-compose.yml` to prev
 | `srdp-issuer` | Way of the Dagster code servers and Lakekeeper to the login on Traefik |
 | `srdp-lake-compare` | Lakekeeper without login and OpenFGA, with PostgreSQL and Garage, only with the overlay of [the comparison setup](#comparing-both-formats) |
 | `srdp-monitoring` | Traffic between Prometheus, Loki, Alloy, Grafana and the two exporters, with the `monitoring` profile |
+| `srdp-sessions` | Internal network for OAuth2-Proxy and Valkey only |
 | `srdp-socket` | Internal network for `socket-proxy` and Alloy only, with the `monitoring` profile |
 
 ### Volumes

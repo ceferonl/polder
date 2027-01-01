@@ -130,9 +130,11 @@ flowchart LR
     direction TB
     traefik["Traefik<br/>routing and TLS"]
     o2p["oauth2-proxy<br/>SSO gate"]
+    valkey["Valkey<br/>sessions"]
     zitadel["Zitadel<br/>tenants, users, roles"]
     traefik -- "forward auth" --> o2p
     o2p -- "OIDC" --> zitadel
+    o2p -- "sessions" --> valkey
   end
   subgraph services["Applications and services"]
     direction TB

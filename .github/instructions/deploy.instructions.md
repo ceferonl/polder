@@ -71,8 +71,10 @@ Never delete the Postgres volume or PVC to fix a password mismatch, because that
 Rerun the deploy instead, as `docs/07-troubleshooting.md` describes.
 
 No password lives in the chart's values files.
-Every consumer reads a Secret with a fixed name: `srdp-postgres`, `srdp-zitadel`, `srdp-oauth2-proxy`, `srdp-dagster` and `srdp-marquez`.
+Every consumer reads a Secret with a fixed name: `srdp-postgres`, `srdp-zitadel`, `srdp-oauth2-proxy`, `srdp-valkey`, `srdp-dagster` and `srdp-marquez`.
 `deploy/secrets.toml` lists every Secret and key.
+Valkey holds the sessions of oauth2-proxy in memory, in the Compose container `srdp-valkey` or the Deployment `valkey`.
+You can give `srdp-valkey` a new password at a restore.
 The DuckLake catalog has two roles, with the Secrets `srdp-ducklake-pg-writer` (Dagster) and `srdp-ducklake-pg-reader` (the apps).
 Never give an app the writer Secret or the `srdp-postgres` Secret, because the reader role can only read the catalog.
 DuckLake on S3 (`ducklakeStorage.backend: s3`) adds `srdp-ducklake-s3-writer` for Dagster and `srdp-ducklake-s3-reader` for the apps.

@@ -146,6 +146,25 @@ icon: lucide/life-buoy
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
+### OAuth2-Proxy does not start, or no app opens
+
+- Cause: OAuth2-Proxy cannot reach Valkey.
+  Its log shows `unable to set a redis initialization key`.
+- Check the container `srdp-valkey` on Compose, or the pods with `kubectl -n srdp get pods -l app=valkey` on Kubernetes.
+- Check that the Secret `srdp-valkey` with the key `password` exists, as [Upgrade to the session store](06-deployment.md#upgrade-to-the-session-store) describes.
+- While Valkey is down, no browser gets into an app.
+  On Compose, a call with a Bearer token keeps working while OAuth2-Proxy runs.
+  On Kubernetes, the readiness probe of OAuth2-Proxy also checks Valkey, so Traefik refuses those calls too after about 30 seconds.
+
+### Sign-out does not end the session
+
+- The first click on *Uitloggen* returns to the start page, and you are still signed in.
+  The session of OAuth2-Proxy was already gone, for example after a restart of Valkey.
+  Click *Uitloggen* again.
+- The log of OAuth2-Proxy shows `error while calling backend logout`.
+  Zitadel did not answer, so its session stays.
+  Sign in and sign out again when Zitadel answers.
+
 ### The login page shows `An internal error occurred`
 
 - Possible cause: one client address made more login attempts than the limit allows, and Traefik answers HTTP 429.

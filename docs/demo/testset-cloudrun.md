@@ -158,6 +158,30 @@ Release `0.1.0-rc.15` is de eerste met deze instelling.
 Met een oudere release blijft de controle op OVHcloud rood en stopt de testset daar.
 De overgeslagen controle is alleen offline getest.
 
+## Controle op uitloggen
+
+Het recept `logout-check` controleert in een echte browser dat uitloggen de sessie beëindigt.
+Het staat los van de testset, dus draai het apart.
+
+```bash
+just logout-check <env>
+```
+
+`<env>` is `demo-host` (standaard, ook voor kind), `dev`, `stage` of `prod`.
+Op de demo-host draai je `just demo-host-run logout-check`.
+
+Het recept logt in als `demo-viewer`.
+
+- Voor `demo-host` leest het de login uit `~/.config/platform/demo-viewer.secrets`.
+- Voor `dev`, `stage` en `prod` leest het de login uit `~/.config/platform/padc-<env>/demo-viewer.secrets`.
+
+Het bestand heeft de keys `VIEWER_LOGIN_NAME` en `VIEWER_PASSWORD` en mode 600.
+Nog geen recept maakt dat account op een omgeving van pad C.
+Maak het account en het bestand daar dus eerst zelf.
+
+De controle met een Entra-account blijft handmatig.
+Het recept is alleen met Compose op de demo-host getest.
+
 ## Demo-video van de run
 
 Maak van elke testrun op een cloud een demo-video.

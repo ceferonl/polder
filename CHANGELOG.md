@@ -6,6 +6,11 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Added
 
+- The start page has the button *Uitloggen*.
+  Sign-out deletes the session, so a copy of the cookie stops working, and ends the session at Zitadel.
+  With Entra, the session at Microsoft stays.
+  A token from `/token` stays valid until it expires.
+- `just logout-check <env>` checks the sign-out in a real browser.
 - `ducklakeStorage.s3.keySecrets` in the chart names the Secret with the S3 key of each app (`api`, `duckdbUi`, `marimo` and `streamlit`).
   The default is `srdp-ducklake-s3-reader` for every app, so an existing deploy does not change.
 - The local stacks generate their own credentials, so no password lives in a tracked file.
@@ -42,6 +47,10 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Changed
 
+- OAuth2-Proxy keeps its sessions in Valkey, on Compose and in the chart, and does not start without it.
+  Create the new Secret `srdp-valkey` (key `password`) before you upgrade the chart, as [Upgrade to the session store](docs/06-deployment.md#upgrade-to-the-session-store) describes.
+  Each user passes the login page once after the upgrade.
+  A restart of Valkey ends every session.
 - `helm upgrade` restarts each pod that reads a changed ConfigMap of the chart.
   The first upgrade to this version restarts the API, marimo, Streamlit, the SQL console, Marquez, and Garage and the monitoring pods when they are on.
   The Dagster code locations are an exception, see [Configuration changes](docs/06-deployment.md#configuration-changes).

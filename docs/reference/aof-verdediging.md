@@ -301,7 +301,7 @@ Ons voorstel is het FRAF te volgen voor de beheerder, en voor ingrepen op het he
 |---|---|---|
 | Een gebruiker deactiveren in Zitadel | Ja | Deels. Een bewaarde sessie van de apps [bleef daarna werken](zitadel-entra.md#hoe-lang-toegang-blijft), tot hooguit 12 uur |
 | De S3-sleutel van één dienst vervangen | Nee, de dienst werkt verder met een nieuwe sleutel | Ja, [één keer op dev](../12-leaked-s3-key.md#do-not-only-revoke-the-credential). Het recept duurde 66 seconden, en de controle tot S3 de oude sleutel blijvend weigerde ruim 24 minuten |
-| Alle sessies beëindigen met een nieuw cookiesecret | Nee, iedereen logt opnieuw in | [Niet getest](zitadel-entra.md#hoe-lang-toegang-blijft) |
+| Alle sessies van de apps beëindigen met een herstart van Valkey | Nee, iedereen gaat opnieuw langs Zitadel, zonder wachtwoord zolang die sessie loopt | Ja, [in een proef op de demo-host](zitadel-entra.md#hoe-lang-toegang-blijft). Na de herstart kwam de browser zonder wachtwoord terug |
 | De openbare gateway los van de rest afsluiten | Ja | Deels. Zonder bestemming gaf de gateway 503 en [bleef de API bereikbaar](integratielaag-op-dev.md#token-en-paden), op dev |
 | Een dienst isoleren met een netwerkregel | Ja | Deels. De techniek werkt [in een proef](eu-cloud-checks.md#netwerkverkeer), en niet als stap bij een incident |
 | Een ander geheim intrekken, zoals een databasewachtwoord | Nee | Niet getest als ingreep |
