@@ -582,8 +582,15 @@ De controles op de oude topics horen daarom bij een uitrol van een commit met de
 4. Bekijk de contractmutaties en de afgekeurde SOAP-berichten met `just demo-host-run hr-contract-events dump`.
    Voor SOAP bestaat geen replay, dus deze berichten vervallen in stap 7.
 5. Zet je worktree terug op de commit met de nieuwe topics, en draai `just demo-host-up`.
-6. Herhaal de controle van stap 3.
-   Ga terug naar stap 2 als `LAG` op het oude topic boven 0 is.
+6. Controleer de achterstand van alle groepen.
+
+   ```bash
+   kafka_admin kafka-consumer-groups.sh --describe --all-groups
+   ```
+
+   Ga terug naar stap 2 als `LAG` op een oud topic boven 0 is.
+   De groep `gold-event-listener` kan tot vijf minuten na de uitrol nog geen regel voor het nieuwe topic hebben.
+   De listener start vóór `integration-kafka-init`, en vraagt pas na vijf minuten opnieuw naar het topic.
 7. Verwijder de rechten, de oude topics en de oude netwerken.
 
    ```bash
@@ -591,7 +598,7 @@ De controles op de oude topics horen daarom bij een uitrol van een commit met de
      kafka_admin kafka-acls.sh --remove --force --topic "$topic"
      kafka_admin kafka-topics.sh --delete --if-exists --topic "$topic"
    done
-   docker network rm srdp-gravitee srdp-integration
+   docker network rm -f srdp-gravitee srdp-integration
    ```
 
 8. Controleer dat de lijst geen topic met `srdp.` heeft.
@@ -611,7 +618,7 @@ De oude code kent het veld `topic` in de cursor van `uc3_delivery_sensor` niet.
 2. Verwijder de cursor van de sensor.
 
    ```bash
-   docker exec srdp-dagster-webserver dagster sensor cursor uc3_delivery_sensor --delete -w /app/config/dagster/workspace.yaml -l hr
+   docker exec srdp-dagster-webserver dagster sensor cursor uc3_delivery_sensor --delete -w /app/config/dagster/workspace.platform.yaml -l hr
    ```
 
    De volgende tick van de sensor leest het topic vanaf het begin.
