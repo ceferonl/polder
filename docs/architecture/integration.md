@@ -70,7 +70,7 @@ Elke client meldt zich aan met SASL/PLAIN of met mTLS, en `src/srdp/kafka_auth.p
 In Compose maakt `deploy/docker/kafka-init.sh` de topics, en geeft het elk account alleen rechten op de topics en groepen die het nodig heeft.
 Elk topic heeft één partitie, zodat de events van een run op volgorde blijven.
 De CDC-topics bewaren alles, zodat brons opnieuw op te bouwen is.
-`srdp.gold.materialized` bewaart zeven dagen en hoogstens 64 MiB, in Compose en met Strimzi in segmenten van een dag.
+`lakehouse.gold.materialized` bewaart zeven dagen en hoogstens 64 MiB, in Compose en met Strimzi in segmenten van een dag.
 De redenen achter de broker, de client en de login staan in [Keuzes rond Kafka](../reference/kafka-keuzes.md).
 
 ### Wijzigingen uit een bron
@@ -84,17 +84,17 @@ In Compose publiceert `deploy/docker/hr-cdc-source.sql` alle tabellen van de bro
 ### SOAP-ontvangst
 
 De Camel-route in `integration/camel` ontvangt ondertekende SOAP-berichten over contractmutaties.
-Zij publiceert elk geldig bericht als CloudEvent op `srdp.hr.contract.changed`.
+Zij publiceert elk geldig bericht als CloudEvent op `hr.contract.changed`.
 Het event heeft het `BerichtId` als `ce_id`, het contractnummer als key en de mutatiedatum in UTC als `ce_time`.
 De value is de volledige stand van het contract met de veldnamen van goud, zodat een afnemer niets hoeft op te zoeken.
 Dit event bevat dus wel persoonsgegevens, omdat het SOAP-bericht de enige bron van de mutatie is.
-Het heeft een eigen type, `srdp.hr.contract.changed`, omdat de mutatie nog niet door goud is gegaan.
+Het heeft tot [#624](https://github.com/ceferonl/polder/issues/624) een eigen type, `srdp.hr.contract.changed`, omdat de mutatie nog niet door goud is gegaan.
 Er is nog geen afnemer.
 De module `integration/soap-stub` is de testzender.
 
 ### Goud-events en leveringen
 
-De sensor in `src/srdp/events` publiceert na een geslaagde run per goudtabel één CloudEvent op `srdp.gold.materialized`.
+De sensor in `src/srdp/events` publiceert na een geslaagde run per goudtabel één CloudEvent op `lakehouse.gold.materialized`.
 Een code location zet die sensor zelf aan, zoals [HR](hr.md#goud-events) doet.
 Het event gebruikt CloudEvents in binary mode, dus een afnemer filtert op de `ce_`-headers zonder de value te lezen.
 De value bevat onder meer het aantal rijen en de hoogste wijzigingstijd (`max_modified_at`).
@@ -127,7 +127,7 @@ De stappen staan in [Kafka on dev](../06-deployment.md#kafka-on-dev).
 
 ### Integratielaag op een andere cloud
 
-Op Azure en Scaleway draait Kafka met Strimzi in hetzelfde cluster als het lakehouse, met Kafka Connect, UC3, Camel en Gravitee.
+Op Azure en Scaleway beheert Strimzi het Kafka-cluster `integration`, in hetzelfde Kubernetes-cluster als het lakehouse, met Kafka Connect, UC3, Camel en Gravitee.
 De reden is dat één cluster genoeg is voor een testrun van een dag, en dat Strimzi werkt zonder dienst van één cloud.
 Deze opzet draaide op 27 december 2026 live als verse installatie, met een groene testset, op [Azure](../demo/testrun-azure.md#uitkomst-van-de-testrun-van-27-december-2026) ([#523](https://github.com/ceferonl/polder/issues/523)) en op [Scaleway](../demo/testrun-scaleway.md#uitkomst-van-de-testrun-van-27-december-2026) ([#541](https://github.com/ceferonl/polder/issues/541)).
 De draaiboeken voor [Azure](../demo/testrun-azure.md) en [Scaleway](../demo/testrun-scaleway.md) beschrijven de run en de koppelingen.
@@ -150,7 +150,7 @@ Een domein kan ook eigen zilverassets op brons bouwen, zoals [HR](hr.md#twee-rou
 1. De route `uc3-gold-event` reageert alleen op het event van `gold/hr_employee`.
 2. Zij haalt de personen die sinds de vorige levering zijn gewijzigd op bij de OEAPI-API, via de gateway.
 3. Zij schrijft het CSV-bestand via SFTP en legt de levering vast in de eigen database.
-4. Zij meldt de levering op `srdp.uc3.delivered`.
+4. Zij meldt de levering op `hr.employee.delivered`.
 5. De leveringssensor in Dagster leest dat topic en legt de materialisatie vast.
 6. Een tweede sensor stuurt de lineage van de levering naar Marquez.
    Het run-id daarvan volgt uit de `ce_id` van het goud-event, zodat een herhaald leverevent hetzelfde run-id geeft.
@@ -161,7 +161,7 @@ Een domein kan ook eigen zilverassets op brons bouwen, zoals [HR](hr.md#twee-rou
    Dat gebeurt vóór de toets aan het schema, zodat de route alleen inhoud van een vertrouwde afzender verwerkt.
 2. De route toetst het bericht aan het XSD-schema en zet het om naar JSON.
 3. De afzender krijgt een bevestiging nadat het event op Kafka staat.
-4. Een afgekeurd bericht gaat met de [reden](../demo/soap-contractmutatie.md#redenen-op-de-dead-letter-topic) naar `srdp.hr.contract.changed.dlt`.
+4. Een afgekeurd bericht gaat met de [reden](../demo/soap-contractmutatie.md#redenen-op-de-dead-letter-topic) naar `hr.contract.changed.dlt`.
    Eén interceptor schrijft dat topic, voor fouten van het endpoint en van de route.
 
 ## Invarianten
@@ -184,7 +184,7 @@ Een domein kan ook eigen zilverassets op brons bouwen, zoals [HR](hr.md#twee-rou
 - De fout over een onleesbaar CDC-bericht bevat geen waarde uit dat bericht: `tests/test_cdc.py:test_broken_message_hides_its_values`.
 - `kafka-init.sh` geeft de CDC-topics en de contracttopics `cleanup.policy=delete`: `tests/deploy/test_compose_kafka.py:test_history_topics_are_never_compacted`.
 - Kan de sensor een goud-event niet afleveren, dan faalt de tick met het run-id: `tests/events/test_sensor.py:test_delivery_error_fails_the_tick`.
-- De leveringssensor begint op een nieuw Kafka-cluster vooraan: `tests/delivery/test_delivery_sensor.py:test_new_cluster_starts_at_beginning`.
+- De leveringssensor begint op een nieuw Kafka-cluster of een ander topic vooraan: `tests/delivery/test_delivery_sensor.py:test_other_topic_starts_at_beginning`.
 - De consumer van de leveringssensor heeft automatisch vastleggen van offsets uit: `tests/delivery/test_delivery_sensor.py:test_consumer_never_commits`.
 - De lineagesensor slaat geen levering over als er twee tussen twee ticks komen: `tests/delivery/test_lineage_sensor.py:test_sensor_reads_every_delivery_in_order`.
 - De replay van UC3 start in Compose alleen op verzoek: `tests/deploy/test_compose_integration_uc3.py:test_replay_starts_only_on_demand`.
@@ -294,7 +294,7 @@ Over goud-events en leveringen:
 - Een goudtabel zonder `max_modified_at` in de metadata laat de eventsensor falen, en dan gaat er geen enkel event van die run uit.
 - De listener bevestigt ook een ongeldig bericht, zodat het niet terugkomt.
   Alleen een regel in de log laat zien dat het er was.
-- Een ander Kafka-cluster begint weer bij de eerste offset.
-  De leveringssensor bewaart daarom ook het id van het cluster, en begint op een nieuw cluster vooraan.
+- Een ander Kafka-cluster en een ander topic beginnen bij de eerste offset.
+  De leveringssensor bewaart daarom ook het id van het cluster en het topic, en begint vooraan als een van beide verandert.
 
 De overige valkuilen staan bij [de SOAP-koppeling](../demo/soap-contractmutatie.md#valkuilen-van-de-koppeling) en bij [de gateway](../demo/api-gateway.md#valkuilen-van-de-gateway).

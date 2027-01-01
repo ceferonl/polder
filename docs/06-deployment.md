@@ -1465,7 +1465,7 @@ Run these checks while Kafka is on.
 |:---|:---|:---|
 | `just padd-kafka-probe dev` | A pod in the namespace `default` of each cluster reaches Kafka with a client certificate. A Java client with PEM files does so from the integration cluster | That the NetworkPolicies of `integration` allow Kafka |
 | `just padd-netcheck dev` | A pod in `integration` reaches Kafka with the certificate of the user `verify`. Kafka refuses a client without a certificate | That a workload produces or reads messages |
-| `just padd-soap-send dev` | Camel accepts one signed SOAP message, and a new event is on `srdp.hr.contract.changed`. The user `verify` reads it | That the content of the event is correct, because the log holds only timestamps |
+| `just padd-soap-send dev` | Camel accepts one signed SOAP message, and a new event is on `hr.contract.changed`. The user `verify` reads it | That the content of the event is correct, because the log holds only timestamps |
 | `just padd-uc3-check dev` | After a change in the HR source, a new `.csv` with its `.done` file is on the SFTP receiver | That the file holds the changed surname |
 | `just padd-uc3-replay dev` | The Job that delivers failed UC3 events again ends without an error | That there was a failed event to deliver |
 
@@ -1638,7 +1638,7 @@ The clients were `apache/kafka:4.4.0` and `openssl` in temporary pods.
 | mTLS from the integration cluster | Accepted, also with a check of the host name |
 | Java client with PEM files from the integration cluster | Accepted |
 | Client without a certificate | Refused with TLS alert 116 |
-| `cleanup.policy` of `hr-cdc.public.contract` and `srdp.hr.contract.changed` | `delete`, the default of the broker |
+| `cleanup.policy` of `hr-cdc.public.contract` and the topic for contract changes | `delete`, the default of the broker |
 | `cdc-connect` makes `hr-cdc.connect-configs` with `compact` | Accepted |
 | `cdc-reader` writes to a CDC topic | Refused with `ClusterAuthorizationException` |
 | Duration of the apply | 470 s for 36 resources |
@@ -3685,8 +3685,8 @@ helm show chart oci://ghcr.io/ceferonl/charts/integration-chart --version <versi
 A release `platform-v*` has the fourteen images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
 The image `platform-hub` exists from the first release after `0.1.0-rc.10`.
 The images `dagster-webserver`, `marimo` and `cbs-example` exist from the first release after `0.1.0-rc.17`.
-The images `oeapi-api`, `hr-dashboard` and `platform-setup` have these names from the first release after `0.1.0-rc.22`.
-Up to that release, each of these three names starts with `srdp-`.
+The releases up to `0.1.0-rc.22` have the images `srdp-oeapi-api`, `srdp-hr-dashboard` and `srdp-platform-setup`.
+Each later release has these images as `oeapi-api`, `hr-dashboard` and `platform-setup`.
 The release `platform-v0.1.0-rc.7` has only `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard`, `srdp-platform-setup` and `charts/srdp-chart`.
 A release `<old-tag>` has only the images that its `<old-workflow>` lists.
 Use the same `cosign verify` call for `charts/srdp-chart` and `charts/integration-chart`.

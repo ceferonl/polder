@@ -39,7 +39,6 @@ OLD_CONTAINER_IN_RECIPE = re.compile(
     r"|soap-(keys-init|stub)|camel|hr-source-cdc-init)\b|grep -qx srdp-kafka\b"
 )
 
-
 OWN_TOPICS = {
     "lakehouse.gold.materialized",
     "hr.contract.changed",
@@ -59,6 +58,12 @@ TOPIC_RULES = {
 }
 
 
+# A dot can also be written as [.], as in the --include pattern of a recipe.
+OLD_TOPICS = re.compile(r"srdp(\.|\[\.\])(gold\1materialized|hr\1contract\1changed|uc3\1(dlt|delivered))")
+OLD_IMAGES = re.compile(r"srdp-(oeapi-api|hr-dashboard|platform-setup)\b")
+REPORTS = ("docs/demo/testrun-azure.md", "docs/demo/testrun-scaleway.md")
+
+
 @dataclass(frozen=True)
 class Allowed:
     """A line that keeps an old name: its file, a pattern that the line matches and the reason."""
@@ -68,7 +73,23 @@ class Allowed:
     reason: str
 
 
-ALLOWED: tuple[Allowed, ...] = ()
+CE_TYPE = "the CloudEvents type changes with #624"
+OLD_RELEASES = "old releases keep their names"
+SOAP_ROUTE = "integration/camel/src/main/resources/routes/soap-contractmutatie.camel.yaml"
+SOAP_ROUTE_TEST = "integration/camel/src/test/java/org/example/integration/soap/SoapRouteTest.java"
+ALLOWED = (
+    Allowed(SOAP_ROUTE, r"constant: srdp\.hr\.contract\.changed$", CE_TYPE),
+    Allowed(SOAP_ROUTE_TEST, r'headers\.get\("ce_type"\)', CE_TYPE),
+    Allowed("tests/integration/test_soap_contractmutatie.py", r"ce_type|^EVENT_TYPE = ", CE_TYPE),
+    Allowed("docs/architecture/integration.md", r"eigen type, `srdp\.hr\.contract\.changed`", CE_TYPE),
+    Allowed("docs/demo/soap-contractmutatie.md", r"`ce_type: srdp\.hr\.contract\.changed`", CE_TYPE),
+    Allowed(
+        "tests/spikes/test_camel_kafka.py", r'^(TOPIC|DLT) = "', "the test of spikes/camel-kafka, which is history"
+    ),
+    Allowed("docs/demo/demo-host-runbook.md", r"^OLD_TOPICS=", "the one-time cleanup of the old topics"),
+    Allowed("docs/06-deployment.md", r"^The releases up to `0\.1\.0-rc\.22` have the images", OLD_RELEASES),
+    Allowed("docs/06-deployment.md", r"^The release `platform-v0\.1\.0-rc\.7` has only", OLD_RELEASES),
+)
 
 
 def old_name_hits(pattern: re.Pattern[str]) -> list[str]:
@@ -79,6 +100,7 @@ def old_name_hits(pattern: re.Pattern[str]) -> list[str]:
         for name, number, line in tracked_lines()
         if name != own
         and not name.startswith(HISTORY)
+        and name not in REPORTS
         and pattern.search(line)
         and not any(a.path == name and re.search(a.pattern, line) for a in ALLOWED)
     ]
@@ -142,6 +164,19 @@ def test_release_images_have_own_names() -> None:
     images = workflow()["env"]["PROJECT_IMAGES"].split()
     assert {"oeapi-api", "hr-dashboard", "platform-setup"} <= set(images)
     assert [image for image in images if image.startswith("srdp")] == []
+
+
+@pytest.mark.parametrize("pattern", [OLD_TOPICS, OLD_IMAGES], ids=["topics", "images"])
+def test_no_old_name_in_repo(pattern: re.Pattern[str]) -> None:
+    """Outside the history, the dated reports and the allowed lines, no file names an old topic or image."""
+    assert old_name_hits(pattern) == []
+
+
+@pytest.mark.parametrize("allowed", ALLOWED, ids=lambda a: a.path)
+def test_allowed_line_still_exists(allowed: Allowed) -> None:
+    """Each exception still covers a line with an old name, so a solved one leaves the list."""
+    lines = (REPO_ROOT / allowed.path).read_text().splitlines()
+    assert [x for x in lines if re.search(allowed.pattern, x) and (OLD_TOPICS.search(x) or OLD_IMAGES.search(x))]
 
 
 @pytest.mark.parametrize(

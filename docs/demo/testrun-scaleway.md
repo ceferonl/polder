@@ -589,8 +589,9 @@ De kolommen voor Compose en OVHcloud staan in [het draaiboek voor Azure](testrun
 Deze afkortingen staan in de tabel.
 
 - **OKMS** is de secret manager van OVHcloud, die External Secrets uitleest.
-- **Bootstrap Scaleway** is `srdp-kafka-kafka-bootstrap.kafka-profile.svc:9093`.
-- **Cluster-CA** is de CA van Strimzi uit het Secret `srdp-kafka-cluster-ca-cert`, die de brokers ondertekent.
+- **Bootstrap Scaleway** is `integration-kafka-bootstrap.kafka-profile.svc:9093`.
+  Tijdens de testrun heette het Kafka-cluster nog `srdp-kafka`.
+- **Cluster-CA** is de CA van Strimzi uit het Secret `integration-cluster-ca-cert`, die de brokers ondertekent.
 - **Postgres-host** is de Managed Database op het Private Network, uit het Secret `srdp-chart-values` of `integration-db`.
 - **Database-CA** is de CA `postgres-ca` uit Secret Manager.
 

@@ -3,8 +3,8 @@
 Deze pagina laat zien hoe Camel een ondertekend SOAP-bericht controleert en als event op Kafka zet.
 De afzender `soap-stub` stuurt een contractmutatie naar `camel`.
 `camel` controleert de XSD, de handtekening en de tijdstempel.
-Een geldig bericht wordt het event `srdp.hr.contract.changed`.
-Een ongeldig bericht komt als record op `srdp.hr.contract.changed.dlt`.
+Een geldig bericht komt als event op het topic `hr.contract.changed`.
+Een ongeldig bericht komt als record op `hr.contract.changed.dlt`.
 De werking staat in [Integratie](../architecture/integration.md#soap-ontvangst).
 De redenen staan onder [Redenen op de dead-letter-topic](#redenen-op-de-dead-letter-topic).
 
@@ -144,7 +144,7 @@ Persoonsgegevens op Kafka vragen ook een besluit over de bewaartijd en de toegan
 
 ## Redenen op de dead-letter-topic
 
-`camel` schrijft elk afgekeurd bericht naar `srdp.hr.contract.changed.dlt`, met de eerste reden uit deze tabel die past.
+`camel` schrijft elk afgekeurd bericht naar `hr.contract.changed.dlt`, met de eerste reden uit deze tabel die past.
 De faultcode is de SOAP-faultcode die de afzender krijgt.
 
 | `dlt_reason` | `dlt_stage` | Oorzaak | Faultcode |
