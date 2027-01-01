@@ -157,7 +157,7 @@ Labs is de site waarop OVHcloud producten in ontwikkeling beschrijft.
 |---|---|---|
 | Rechten | per lakehouse, catalogus of schema ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | het platform geeft [rechten op het hele warehouse](../04-architecture.md#lakekeeper-and-openfga), met één account om te schrijven en één om te lezen. Rechten per tabel kan Lakekeeper ook, en die zijn alleen [gemeten in spike #389](lakekeeper-rechten.md#lezen-en-weigeren) |
 | Login | eigen gebruikers en credentials in het lakehouse ([begrippen](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts)). Via de API vervalt een credential standaard na 90 dagen, dus iemand moet het op tijd vervangen ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | accounts uit Zitadel, met [rollen die ook in Lakekeeper staan](lakekeeper-rechten.md#rollen) |
-| Bereikbaarheid | standaard kan elk adres met een geldig credential bij de catalogus, het SQL-endpoint en de bucket. Een [IP-filter](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-network-access) is optioneel, met [hoogstens 32 regels](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-quotas) | Lakekeeper en OpenFGA hebben [geen poort op de host en geen route](../04-architecture.md#lakekeeper-and-openfga). Op Kubernetes staat de bucket buiten het cluster |
+| Bereikbaarheid | standaard kan elk adres met een geldig credential bij de catalogus, het SQL-endpoint en de bucket. Een [IP-filter](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-network-access) is optioneel, met [hoogstens 32 regels](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-quotas) | Lakekeeper en OpenFGA hebben [geen poort op de host en geen route](../04-architecture.md#lakekeeper-and-openfga). Onze eigen bucket op OVHcloud neemt een geldige sleutel ook van elk adres aan, zolang de voorwaarde op het bronadres uit [#665](https://github.com/ceferonl/polder/issues/665) [nog niet in de policy staat](eu-cloud-checks.md#keuze) |
 | S3-sleutel | hoort bij een credential en schrijft alleen als de rol dat mag. De weigering is gemeten op 1 januari 2027 | het platform gebruikt [één sleutel om te schrijven en één om te lezen](../04-architecture.md#lakekeeper-and-openfga). Een leessleutel per tabel is alleen [gemeten in spike #369](lake-op-objectopslag.md#leessleutel-per-tabel) |
 | Intrekken | de catalogus weigert direct. De S3-sleutel werkt nog tot 30 minuten, of hooguit 3 minuten met `Revoke all` ([toegang](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-manage-access)) | een eigen S3-sleutel las ongeveer 1540 seconden na het intrekken van het credential nog. Na het verwijderen van de S3-gebruiker weigerde S3 de sleutels binnen 34 en 177 seconden, en in een oefening op dev pas na 993 seconden ([metingen](ovhcloud-s3-toegang.md#een-sleutel-intrekken)) |
 | Kosten | opslag en rekentijd, zonder bedrag ([Labs](https://labs.ovhcloud.com/en/lakehouse/)) | de bucket en ruimte in het eigen cluster. Lakekeeper en OpenFGA gebruikten in rust [samen 94 tot 110 MiB](lakekeeper-rechten.md#geheugen-en-beheer), zonder PostgreSQL |
@@ -236,6 +236,7 @@ Stopt een recept met exitcode 75, dan is het nog niet klaar.
 Volg dan de melding van het recept, of draai het opnieuw als er geen melding is.
 Na een afgebroken `just spike-lakehouse-up` gaat `just spike-lakehouse-up resume` verder.
 Een mislukte proef of controle geeft exitcode 0, dus lees altijd de tabel van `just spike-lakehouse-run <doel> report`, met `local` of `ovh` als doel.
+Alleen het deel `schemas` geeft wel een foutcode als API v2 de schema's niet maakt.
 
 1. Controleer de regio, de rechten en de lijst van lakehouses met `just spike-lakehouse-check`.
 2. Draai opzet A lokaal met `just spike-lakehouse-local`, op dezelfde dag (UTC) als de run op OVHcloud.
@@ -246,6 +247,6 @@ Een mislukte proef of controle geeft exitcode 0, dus lees altijd de tabel van `j
 7. Verwijder het lakehouse, de lokale omgeving en de geheimen met `just spike-lakehouse-destroy`, ook na een fout.
 8. Controleer met `just spike-lakehouse-check` dat er geen lakehouse meer is.
 
-`just spike-lakehouse-destroy` bewaart de rapporten in `~/.config/platform/ovhcloud-lakehouse-spike-report/`.
+`just spike-lakehouse-destroy` verwijdert eerst het lakehouse, en kopieert daarna de rapporten naar `~/.config/platform/ovhcloud-lakehouse-spike-report/`.
 Na een proef zonder OVHcloud ruimt `just spike-lakehouse-down` de lokale omgeving op.
-Dat recept weigert zolang er nog een lakehouse bekend is.
+Dat recept en `just spike-lakehouse-local start` weigeren zolang er nog een lakehouse bekend is.
