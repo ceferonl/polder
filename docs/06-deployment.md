@@ -3550,9 +3550,10 @@ Follow these steps once, when an installation upgrades to the first release afte
 1. Upgrade the installation.
 2. Run `just docker-oidc` on Compose, `just demo-host-oidc` on the demo-host, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
    On another cluster, run the command `oidc-kind` of `src/srdp/setup/local_secrets.py`, as step D of section 7 shows.
-   On Compose with `docker-compose.prod.yml`, turn on *Ignore unknown usernames* under *Default settings*, *Login Behavior and Security* in the Zitadel console.
+   On Compose with `docker-compose.prod.yml`, turn on *Ignore unknown Usernames* under *Default settings*, *Login Behavior and Security* in the Zitadel console.
 3. Check that the recipe logs `The login page of Zitadel now gives one answer for every user name.`
    A second run does not log this line.
+4. Wait 15 minutes, because the login page keeps the login settings in a cache for that time.
 
 A session that is older than 12 hours ends at the upgrade, and the user signs in again.
 A script that opens the hub, Marimo, Quarto or a dashboard without a role check with a bearer token stops working.

@@ -132,6 +132,7 @@ A token for another audience gives 401 on every path with a role check, and a to
 
 The login page gives the same answer for a known and an unknown user name.
 An account that signs in only with an external IdP or a passkey is the exception, because Zitadel sends it straight to that step.
+Someone without a Zitadel account who signs in through Entra for the first time selects *Microsoft* on the login page, because a typed name leads to the password step.
 A session of OAuth2-Proxy lasts 12 hours, as long as the access token in it.
 `/oauth2/sign_out` removes the session cookie from the browser.
 OAuth2-Proxy keeps no list of sessions, so it does not end a copy of that cookie before the 12 hours.
@@ -160,7 +161,7 @@ SRDP configures no SMTP server, so Zitadel sends no e-mail.
 
 The recipe that creates the OIDC client also sets the login page of an existing installation.
 These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
-An organization with its own login policy keeps that policy, so set *Ignore unknown usernames* there yourself.
+An organization with its own login policy keeps that policy, so set *Ignore unknown Usernames* there yourself.
 
 The setting for self-registration applies when Zitadel creates its instance.
 To turn self-registration off on an existing installation:

@@ -297,5 +297,5 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een account uitschakelen in Entra blokkeert alleen een nieuwe login via Entra, en een lopende sessie van Zitadel [gaf in de spike nog nieuwe tokens](../reference/zitadel-entra.md#hoe-lang-toegang-blijft).
   Een token blijft geldig tot `exp`, want de OEAPI-API vraagt Zitadel niet per aanroep of het nog geldig is.
 - De apps achter de login hebben ook een eigen sessie in de cookie van oauth2-proxy, die 12 uur duurt en niet eerder stopt als je de gebruiker in Zitadel deactiveert.
-  [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft hoe je alle sessies hoort te beëindigen, en dit gedrag is niet getest.
+  [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft de metingen en hoe je alle sessies hoort te beëindigen.
 - Lakekeeper meldt een ontbrekend leesrecht op een tabel als [HTTP 404](../reference/lakekeeper-rechten.md#lezen-en-weigeren), alsof de tabel niet bestaat.
