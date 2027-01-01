@@ -80,10 +80,10 @@ Er zijn twee rollen, en de API leest ze uit het token van Zitadel.
 | Kolommen, aantal rijen en voorbeeldrijen van `gold.hr_*` en `platinum.fte_per_ou` | `hr-reader` of `platform-admin` |
 | Kolommen, aantal rijen en voorbeeldrijen van elke andere tabel | `platform-admin` |
 | HR-dashboard | `hr-reader` of `platform-admin` |
-| Dagster en de SQL-console | `platform-admin` |
+| Dagster, de SQL-console, Marquez en Grafana | `platform-admin` |
 | Namen van schema's en tabellen, runs en assets van Dagster, `/token`, `POST /ingest/income` van `cbs-example` en de andere apps | alleen de login |
 
-Voor Dagster, de SQL-console en het HR-dashboard doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
+Voor Dagster, de SQL-console, Marquez, Grafana en het HR-dashboard doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
 De API controleert het token en antwoordt met 204, 401 of 403.
 Alleen een antwoord 2xx laat de aanroep door, dus zonder werkende API gaan deze apps dicht.
 Traefik haalt het token van de sessie daarna uit de aanroep, zodat de app het niet krijgt.
@@ -208,6 +208,8 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Alleen de API krijgt het toegangstoken van de gebruiker door: `tests/deploy/test_chart.py:test_only_the_api_gets_the_token`.
 - Geen app achter de login krijgt cookies, behalve OpenMetadata, dat zijn eigen sessie in een cookie bewaart: `tests/deploy/test_chart.py:test_no_app_receives_the_login_cookie`.
 - Dagster en de SQL-console vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role` en `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`.
+- Marquez vraagt `platform-admin`: `test_marquez_asks_for_the_role` in `tests/deploy/test_compose_access.py` en `tests/deploy/test_chart.py`.
+- Grafana vraagt `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role` en `tests/deploy/test_chart.py:test_monitoring_grafana_asks_for_the_role`.
 - Compose en de chart vragen dezelfde rollen: `tests/deploy/test_chart.py:test_role_gates_match_compose`.
 - Zelfregistratie staat uit in een nieuwe Zitadel uit de chart: `tests/deploy/test_chart.py:test_self_registration_is_off`.
 - In de chart voor pad C noemt de pod van elke app en elke code location van het lake alleen het S3-secret van die dienst: `tests/deploy/test_chart.py:test_padc_service_reads_only_its_s3_key`.
@@ -268,7 +270,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een verschil tussen het domein, de redirect in Zitadel en de uitgever in oauth2-proxy geeft een [inloglus](../07-troubleshooting.md#oauth-login-loops-or-401s).
 - Een nieuwe rol staat pas in het token nadat de gebruiker opnieuw inlogt.
 - Een ingetrokken rol werkt door tot het lopende token verloopt, want de API leest de rol alleen uit het token.
-- Zonder project-id geeft de rolcontrole 503 met `Role check not configured`, en [het recept voor de OIDC-client](../07-troubleshooting.md#dagster-or-the-sql-console-refuses-access) zet dat ID.
+- Zonder project-id geeft de rolcontrole 503 met `Role check not configured`, en [het recept voor de OIDC-client](../07-troubleshooting.md#dagster-the-sql-console-marquez-or-grafana-refuses-access) zet dat ID.
 - Met een verkeerd project-id keurt de API elk token af, en dan blijft de browser naar de inlogpagina gaan.
 - Een Entra-gebruiker bestaat pas in Zitadel na de eerste aanmelding, en kan pas daarna de rol krijgen.
 - Draaide `srdp-setup` niet, dan meldt een app [`permission denied for table ducklake_metadata`](../07-troubleshooting.md#an-app-fails-with-permission-denied-for-table-ducklake_metadata).

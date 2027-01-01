@@ -146,7 +146,7 @@ icon: lucide/life-buoy
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
-### Dagster or the SQL console refuses access
+### Dagster, the SQL console, Marquez or Grafana refuses access
 
 - A page that names a role means that your account does not have that role.
   Ask an administrator for the role, as [Give an administrator access](security.md#give-an-administrator-access) describes.

@@ -161,6 +161,12 @@ Op Azure installeert `just azure-up` de chart met Helm.
 `src/srdp/hub` maakt bij de start één pagina met links naar de onderdelen die aanstaan.
 Monitoring is optioneel en bestaat onder meer uit Prometheus, Loki, Alloy en Grafana.
 De bewaartijd is 7 dagen, en de dashboards tonen de API, het platform, de host en de logs.
+Grafana toont logs van alle diensten, dus alleen een beheerder met [de rol `platform-admin`](access.md#rollen) opent het.
+
+Een querystring kan een token bevatten, en daarom loggen Traefik, de API, oauth2-proxy en Marquez hem niet.
+Alloy vervangt daarna in elke regel de waarde van tokenparameters, elk JWT en de waarde van `password=`, voor diensten met een eigen logformaat.
+In de chart staat de access log van Traefik uit.
+
 De demo gebruikt Grafana omdat het Prometheus direct leest ([#147](https://github.com/ceferonl/polder/issues/147)).
 Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien op het platform zelf ([#377](https://github.com/ceferonl/polder/issues/377)).
 

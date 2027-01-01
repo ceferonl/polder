@@ -2786,7 +2786,8 @@ Restart the Deployment `monitoring-prometheus` after you turn on the exporter in
 Prometheus does not reload its configuration by itself.
 
 Grafana has the three dashboards of Compose and the dashboard "SRDP logs per pod".
-It runs on `/grafana` of the platform domain, behind the login of the platform.
+It runs on `/grafana` of the platform domain, for users with the role `platform-admin`.
+Traefik asks the API for that role, so Grafana needs `api.enabled`.
 
 ### Postgres metrics on OVHcloud
 
@@ -3006,6 +3007,7 @@ Then check the pods, the logs and the access.
 2. Open the dashboard "SRDP logs per pod" and check that it lists each running pod of `srdp`.
 3. Open `https://<domain>/grafana/` without a cookie.
    It must send you to the login.
+   Sign in with an account that has the role `platform-admin`.
    `<domain>` is the value of `global.domain` in `deploy/gitops/clusters/ovhcloud/dev/apps/srdp-values.yaml`.
 4. Connect to the mesh and get the address of the ops load balancer.
    It is the output `ops_lb_ip` of OpenTofu, which the recipe `padd-netcheck` reads in the same way.
@@ -3511,6 +3513,7 @@ The chart fails the render when it does.
 
 Follow these steps once, when an installation upgrades to the first release with the role `platform-admin`.
 From that release, Dagster, the SQL console and the table previews of the API need that role.
+Marquez and Grafana need it from the first release after chart `0.1.0-rc.18`.
 The HR dashboard needs `hr-reader` or `platform-admin`.
 
 1. Create the role before the upgrade, with the code of the new release.
@@ -3526,7 +3529,7 @@ The HR dashboard needs `hr-reader` or `platform-admin`.
 5. Ask each user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
 
 An old session has a token without the role, so step 5 is necessary.
-Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
+Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster, the SQL console, Marquez or Grafana.
 
 On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
 These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
