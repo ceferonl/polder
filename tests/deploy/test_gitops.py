@@ -5,7 +5,8 @@ import re
 import shutil
 import subprocess
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from tests.deploy.test_chart import (
     find,
     hub_environment,
     render,
+    route_chains,
 )
 from tests.deploy.test_integration_chart import (
     INTEGRATION_CHART,
@@ -1745,6 +1747,71 @@ def test_leaf_rw_dagster_policy(env: str, tmp_path: Path) -> None:
         }
     ]
     assert "ports" not in rule
+
+
+@pytest.mark.parametrize("env", PADC_ENVS)
+@pytest.mark.parametrize(
+    ("policy_name", "deployment", "port"), [("private-login", "srdp-oauth2-proxy", 4180), ("private-role", "api", 8000)]
+)
+def test_both_entries_reach_the_login(env: str, policy_name: str, deployment: str, port: int, tmp_path: Path) -> None:
+    """The private Traefik needs the login and the role check, and the public one keeps both during an upgrade."""
+    spec = find(ops_build(env), "NetworkPolicy", policy_name)["spec"]
+    chart = render_leaf(env, tmp_path)
+    assert selects(spec["podSelector"], find(chart, "Deployment", deployment)["spec"]["template"]["metadata"]["labels"])
+    (rule,) = spec["ingress"]
+    assert rule["ports"] == [{"protocol": "TCP", "port": port}]
+    private, public = rule["from"]
+    assert private["namespaceSelector"] == {"matchLabels": {"kubernetes.io/metadata.name": PRIVATE_NAMESPACE}}
+    traefik = next(d for d in render_private_traefik(tmp_path) if d["kind"] == "Deployment")
+    assert selects(private["podSelector"], traefik["spec"]["template"]["metadata"]["labels"])
+    assert set(public) == {"podSelector"}
+    public_pod = find(chart, "Deployment", "srdp-traefik")["spec"]["template"]["metadata"]["labels"]
+    assert selects(public["podSelector"], public_pod)
+
+
+# A route in git without a role check, with the reason.
+GITOPS_WITHOUT_ROLE = {
+    ("integration-gateway", "Host(`gateway.{{ .Values.global.domain }}`)"): "Gravitee checks the token of the caller",
+    ("monitoring-write-ingress", ""): "the agent of the integration cluster signs in with basic auth",
+}
+
+
+def nested_routes(node: object) -> Iterator[dict]:
+    """Yield each Ingress and IngressRoute in a document, also in the values or the patch of a HelmRelease."""
+    if isinstance(node, str):
+        assert not re.search(r"kind: Ingress", node), "write this route as YAML and not as text, so this test reads it"
+    elif isinstance(node, dict):
+        if node.get("kind") in {"Ingress", "IngressRoute"} and {"rules", "routes"} & set(node.get("spec") or {}):
+            yield node
+        for child in node.values():
+            yield from nested_routes(child)
+    elif isinstance(node, list):
+        for child in node:
+            yield from nested_routes(child)
+
+
+def routes_without_role(documents: list) -> set[tuple[str, str]]:
+    """Return the routes without a role check right after the login, except the routes of the login itself."""
+    return {
+        route
+        for route, chain in route_chains(list(nested_routes(documents))).items()
+        if not any(first == "oauth-auth-token" and second.startswith("require-") for first, second in pairwise(chain))
+    }
+
+
+def test_every_gitops_route_asks_for_a_role() -> None:
+    """A new route in git without a role check fails here, until someone adds it with a reason."""
+    files = [file for suffix in ("*.yaml", "*.yml") for file in GITOPS.rglob(suffix)]
+    documents = [document for file in files for document in yaml.safe_load_all(file.read_text())]
+    assert routes_without_role(documents) == GITOPS_WITHOUT_ROLE.keys()
+
+
+@pytest.mark.parametrize("env", PADC_ENVS)
+@pytest.mark.parametrize("folder", ["apps", "apps/ops"])
+def test_no_patch_removes_a_role(env: str, folder: str) -> None:
+    """The patches of an environment leave the role check of each route in place."""
+    built = list(yaml.safe_load_all(kustomize_build(ovhcloud(f"{env}/{folder}"))))
+    assert routes_without_role(built) <= GITOPS_WITHOUT_ROLE.keys()
 
 
 @pytest.mark.parametrize("env", PADC_ENVS)

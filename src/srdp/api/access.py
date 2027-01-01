@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict
 from srdp.oeapi.auth import HTTP_FORBIDDEN, HTTP_UNAVAILABLE, OeapiProblemError, TokenValidator
 
 ADMIN_ROLE = "platform-admin"
+# The role of every colleague. hr-reader does not replace it, so a role for outsiders opens no app of the platform.
+BASE_ROLE = "platform-user"
 FORWARDED_TOKEN_HEADER = "x-auth-request-access-token"  # noqa: S105  # header name
 HTTP_NO_CONTENT = 204
 
@@ -65,6 +67,18 @@ def require_table_role(request: Request, schema: str, table: str) -> None:
     """Allow the request only for a role that reads the table in its path."""
     access: CatalogAccess = request.app.state.access
     access.authorize(request, access.table_roles(schema, table))
+
+
+def require_base_role(request: Request) -> None:
+    """Allow the request only for the base role of the platform or for an administrator."""
+    access: CatalogAccess = request.app.state.access
+    access.authorize(request, frozenset({BASE_ROLE, ADMIN_ROLE}))
+
+
+def require_admin_role(request: Request) -> None:
+    """Allow the request only for an administrator."""
+    access: CatalogAccess = request.app.state.access
+    access.authorize(request, frozenset({ADMIN_ROLE}))
 
 
 def _refused_page(roles: frozenset[str]) -> str:

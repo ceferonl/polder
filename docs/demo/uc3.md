@@ -1,12 +1,12 @@
 # Demo van UC3: van Gold naar een CSV op SFTP (pad D)
 
 Deze pagina laat zien hoe Camel een wijziging in Gold als CSV-bestand op een SFTP-ontvanger zet.
-De dienst `uc3-camel` leest het goudevent `gold/hr_employee` op `srdp.gold.materialized`.
+De dienst `uc3-camel` leest het goudevent `gold/hr_employee` op `lakehouse.gold.materialized`.
 `uc3-camel` haalt de personen op via de OEAPI-router achter de gateway.
 `uc3-camel` schrijft het bestand `hr-medewerkers-<run_id>.csv` met een `.done`-bestand naar `uc3-sftp-receiver`.
-Daarna meldt `uc3-camel` de levering op `srdp.uc3.delivered`.
+Daarna meldt `uc3-camel` de levering op `hr.employee.delivered`.
 Dagster maakt van die melding een materialisatie van `uc3/hr_csv_delivery`, en Marquez toont het pad van Gold naar de levering.
-Een levering die na vijf pogingen faalt, komt op de dead-letter-topic `srdp.uc3.dlt`.
+Een levering die na vijf pogingen faalt, komt op de dead-letter-topic `hr.employee.delivery.dlt`.
 De werking staat in [Integratie](../architecture/integration.md#goud-events-en-leveringen).
 De details staan in [Aflevering met Camel en Kafka](../reference/camel-aflevering.md).
 
@@ -28,14 +28,14 @@ Voer op de demo-host deze stappen in deze volgorde uit.
    Dit brengt de nieuwe code op de stack.
    `gravitee-setup` verwijdert de oude applicaties, dus vanaf hier weigert de gateway de oude accounts.
 2. Zet de schedule uit met `just demo-host-run uc3-schedule off`.
-   Een levering die tussen deze stappen draait, faalt en komt op `srdp.uc3.dlt`.
+   Een levering die tussen deze stappen draait, faalt en komt op `hr.employee.delivery.dlt`.
 3. Draai `just demo-host-zitadel`.
    Dit hernoemt de accounts.
 4. Draai `just demo-host-up` opnieuw.
    `uc3-camel` krijgt dan de nieuwe client-waarden.
 5. Zet de schedule aan met `just demo-host-run uc3-schedule on`.
 6. Bekijk mislukte leveringen met `just demo-host-run uc3-dlt`.
-   Het recept toont de headers van alle berichten op `srdp.uc3.dlt`.
+   Het recept toont de headers van alle berichten op `hr.employee.delivery.dlt`.
 7. Verstuur ze opnieuw met `just demo-host-run uc3-replay`.
    Het recept stopt `uc3-camel`, draait de replay en start `uc3-camel` weer.
 
@@ -176,7 +176,7 @@ De panels gebruiken deze betekenissen.
 |---|---|
 | Geslaagd | Een CSV-bestand staat op SFTP en de levering is vastgelegd. |
 | Mislukt | Een gold-event komt in `uc3-dead`, na alle pogingen of direct bij een configuratiefout. |
-| Dead letter | `uc3-dead` heeft het bericht met succes naar `srdp.uc3.dlt` geschreven. |
+| Dead letter | `uc3-dead` heeft het bericht met succes naar `hr.employee.delivery.dlt` geschreven. |
 | Doorlooptijd | De tijd van de ontvangst van het gold-event in `uc3-gold-event` tot het vastleggen van het bestand, met de pogingen erbij. |
 
 De panels `UC3 deliveries` en `UC3 delivery time (mean)` tonen een venster van 5 minuten.
@@ -185,7 +185,7 @@ Het panel `UC3 dead letters` toont het totaal sinds de start van `uc3-camel`.
 Er zijn twee grenzen.
 
 - Prometheus schraapt `uc3-replay` niet, dus een replay telt niet mee in de panels.
-- Een herstart van `uc3-camel` zet de tellers op nul, terwijl `srdp.uc3.dlt` de berichten 30 dagen bewaart.
+- Een herstart van `uc3-camel` zet de tellers op nul, terwijl `hr.employee.delivery.dlt` de berichten 30 dagen bewaart.
 
 ## Grens: een afnemer die bestanden weghaalt
 

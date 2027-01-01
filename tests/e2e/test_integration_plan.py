@@ -116,7 +116,7 @@ def test_empty_delivery_is_refused(log: str) -> None:
 
 
 def _event(received: int, sent: int) -> str:
-    return f"new message on srdp.hr.contract.changed with timestamp {received} ms, the send started at {sent} ms\n"
+    return f"new message on hr.contract.changed with timestamp {received} ms, the send started at {sent} ms\n"
 
 
 def test_event_shows_both_moments() -> None:

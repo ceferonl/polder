@@ -158,8 +158,8 @@ def main(argv: list[str]) -> None:
     """Provision the Zitadel client for ``argv = [namespace, domain, env]`` and write its client ID to stdout.
 
     The Entra values come from ``srdp/srdp-entra`` in Secret Manager, where ``just padc-secrets`` puts them.
-    It sets the login policy and the Zitadel IdP ``Microsoft``, and gives the first administrator ``platform-admin``. It also makes the demo project, gives the Entra user the role
-    ``hr-reader``, writes the project ID to ConfigMap ``srdp-oeapi`` and keeps the service accounts
+    It sets the login policy and the Zitadel IdP ``Microsoft``, and gives the first administrator ``platform-admin``. It also makes the demo project, gives the Entra user the roles
+    ``hr-reader`` and ``platform-user``, writes the project ID to ConfigMap ``srdp-oeapi`` and keeps the service accounts
     in ``~/.config/platform/padc-<env>-accounts`` with mode 600.
 
     The credentials for Secret Manager come from ``OVH_CLIENT_ID``, ``OVH_CLIENT_SECRET``, ``OKMS_ID``

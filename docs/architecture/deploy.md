@@ -67,11 +67,11 @@ Dit gebied zet het platform neer, op Docker Compose of op Kubernetes, met op bei
 `deploy/docker/docker-compose.yml` is de basis, en overlays voegen er onderdelen aan toe.
 `just docker-up` bouwt en start de basis, `just platform-up` voegt de platformlaag en HR toe, en `just integration-up` ook de integratielaag.
 De platformlaag staat in `deploy/docker/docker-compose.platform.yml`.
-Zij vervangt het image van de API door dat met de OEAPI-API, en regelt de login via het publieke loginadres.
+Zij vervangt het image van de API door `oeapi-api`, het image met de OEAPI-API, en regelt de login via het publieke loginadres.
 Zij verhoogt ook het maximum aantal verbindingen van Postgres, en bevat OpenMetadata achter het profiel `openmetadata`.
 De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
-`just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
+`just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet, de uitkomst en hoe je een run [naast de logs in Loki legt](../security.md#compare-a-run-with-the-logs).
 Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
 De modi `quick` en `deep` testen daarna ook de vondsten uit de concept-advisories van de repository opnieuw, en `resume <run>` zet een afgekapte scan voort in plaats van opnieuw te beginnen.
 
@@ -85,7 +85,7 @@ Elke uitrol maakt alle containers opnieuw aan, omdat Compose een gewijzigd besta
 
 ### Kubernetes
 
-`deploy/kubernetes/srdp-chart` is de Helm-chart van het platform.
+`deploy/kubernetes/srdp-chart` is de Helm-chart van het platform, en maakt ook de [NetworkPolicies tussen de pods](../security.md#connections-between-services).
 Lagen van values-bestanden bepalen wat er aanstaat, bijvoorbeeld `values-platform.yaml` voor de platformlaag en `values-hr.yaml` voor HR.
 In de chart voegt de platformlaag alleen het image en de instellingen van de OEAPI-API toe.
 `just kind-up` en `just local-deploy` zetten de chart op een lokaal cluster.
@@ -119,8 +119,8 @@ Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één ve
 
 ### Omgeving, regio en domein
 
-De demo is één Compose-stack op één machine, met één container per dienst.
-De databases van het platform delen één PostgreSQL (`srdp-postgres`).
+De demo is één Compose-stack op één machine, met één container per dienst en met namen volgens [de regel voor `srdp`](../reference/srdp.md#waar-srdp-in-een-naam-blijft).
+De databases van het platform delen één PostgreSQL (`srdp-postgres`), met 1 GB [gedeeld geheugen](../07-troubleshooting.md#an-asset-fails-with-could-not-resize-shared-memory-segment).
 De HR-bron, Gravitee en OpenMetadata hebben elk een eigen PostgreSQL-container.
 Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)), voor back-up, herstel en minder gedeelde uitval.
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
@@ -138,7 +138,7 @@ Het vorige testdomein wordt niet verlengd ([#425](https://github.com/ceferonl/po
 
 ### Images, code en beschikbaarheid
 
-Images komen uit publieke registries, met onze eigen images op `ghcr.io`, en in pad C horen daar de images van Dagster, marimo en de voorbeeldcode bij ([#672](https://github.com/ceferonl/polder/issues/672)).
+Images komen uit publieke registries, met onze eigen images, zoals `oeapi-api`, `hr-dashboard` en `platform-setup`, op `ghcr.io`, en in pad C horen daar de images van Dagster, marimo en de voorbeeldcode bij ([#672](https://github.com/ceferonl/polder/issues/672)).
 Een beheerde Harbor daarnaast is alleen op papier vergeleken ([#439](https://github.com/ceferonl/polder/issues/439)).
 Meer pods per dienst voor hoge beschikbaarheid zijn niet getest ([#411](https://github.com/ceferonl/polder/issues/411)).
 De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een spike in lighthouse](https://github.com/CorneeldH/lighthouse/issues/1123) beschrijft.
@@ -146,7 +146,7 @@ De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een 
 ### Flux
 
 In pad C en op Scaleway installeert Flux het platform.
-Flux haalt de chart uit het register en de manifesten uit deze repository.
+Flux haalt de chart uit het register en de manifesten uit deze repository, en alle pins noemen dezelfde release, omdat de topicnamen in de chart en in de images zitten.
 Elk cluster met Flux volgt precies één map onder `deploy/gitops/clusters`.
 Flux controleert de handtekening van de chart voordat het die installeert.
 Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform uit `deploy/gitops/lakehouse`.
@@ -238,7 +238,7 @@ Een map zonder manifest is geen bruikbare back-up.
 
 ## Invarianten
 
-- Elke service zonder `build` in `deploy/docker/docker-compose.yml` heeft standaard een image met een vaste digest: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest`.
+- In Compose heeft elke service zonder `build` uit het basisbestand standaard een image met een vaste digest, en koppelt geen service `deploy/docker` als geheel aan: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest` en `tests/deploy/test_compose_demo_host.py:test_no_service_mounts_the_compose_folder`.
 - De chart rendert geen secret van het platform zelf, met de basiswaarden, de lokale waarden en een externe Postgres: `tests/deploy/test_chart.py:test_chart_renders_no_platform_secret`.
 - marimo accepteert op Compose en in de chart alleen een WebSocket van zijn publieke adres: `tests/deploy/test_compose.py:test_marimo_accepts_its_public_origin` en `tests/deploy/test_chart.py:test_marimo_accepts_its_public_origin`.
 - Een nieuwe versie van een ConfigMap uit een chart herstart elke pod die hem leest, behalve [de code locations van Dagster](../06-deployment.md#configuration-changes): `tests/deploy/test_chart_restarts.py:test_changed_config_restarts_its_readers`.

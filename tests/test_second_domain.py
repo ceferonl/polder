@@ -116,8 +116,9 @@ def test_second_domain_reports_delivery(dagster_instance):
     value = VALUE.replace(b'["edu", "roster_delivery"]', b'["edu", "payload_delivery"]')
     consumer = FakeConsumer([delivery(offset=41, value=value)])
     sensor = make_delivery_sensor(ROUTE, lambda: consumer)
+    cursor = DeliveryCursor(cluster_id="cluster-1", topic=ROUTE.topic, next_offset=30).model_dump_json()
 
-    result = sensor(dg.build_sensor_context(cursor="30", instance=dagster_instance))
+    result = sensor(dg.build_sensor_context(cursor=cursor, instance=dagster_instance))
 
     assert [(part.topic, part.partition, part.offset) for part in consumer.assigned] == [(ROUTE.topic, 0, 30)]
     assert [event.asset_key for event in result.asset_events] == [dg.AssetKey(["edu", "roster_delivery"])]

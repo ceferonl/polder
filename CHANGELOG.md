@@ -21,7 +21,14 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   A project can give a table another role with `CatalogAccess`, and `streamlit.requiredRole` in the chart asks for a role on the dashboard.
   Follow [Upgrade to the role check](docs/06-deployment.md#upgrade-to-the-role-check) before you upgrade.
 - Marquez and Grafana need the role `platform-admin`, on Compose and in the chart.
-- The developer portal needs the platform sign-in and the role `hr-reader` or `platform-admin`.
+- Every app behind the sign-in asks for a role, except the hub, on Compose and in the chart.
+  Marimo, Quarto, OpenMetadata, the developer portal and the base dashboard need the new role `platform-user` or `platform-admin`.
+  The names of schemas and tables and the runs and assets of Dagster in the API need the same role, and every other path of the API host needs one of the roles.
+  Users without a role lose access, so follow [Upgrade to the base role](docs/06-deployment.md#upgrade-to-the-base-role) before you upgrade.
+- The chart makes NetworkPolicies, which refuse every incoming connection between pods that SRDP does not need.
+  `networkPolicies.enabled` is on by default, and the open policy of the PostgreSQL subchart is gone.
+  A pod of your own in the namespace needs a policy for its clients, so follow [Upgrade to the network policies](docs/06-deployment.md#upgrade-to-the-network-policies) before you upgrade.
+- The developer portal needs the platform sign-in.
   Run `just docker-oidc` on Compose or `just padc-oidc <env>` on OVHcloud once after the upgrade, so Zitadel knows the callback of the portal.
 - The logs of Traefik, the API, OAuth2-Proxy and Marquez hold no query string, and Alloy redacts tokens before Loki.
   The access log of Zitadel is off on Compose, as in the chart.
@@ -38,10 +45,12 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 - `helm upgrade` restarts each pod that reads a changed ConfigMap of the chart.
   The first upgrade to this version restarts the API, marimo, Streamlit, the SQL console, Marquez, and Garage and the monitoring pods when they are on.
   The Dagster code locations are an exception, see [Configuration changes](docs/06-deployment.md#configuration-changes).
+- `streamlit.requiredRole` in the chart is `platform-user` by default, and the chart refuses an empty value.
+- `POST /ingest/income` of the example project needs the role `platform-admin`, and the notebook asks for an access token.
 - The API answers 404 on a path with an extra slash at the end, and no longer redirects to the path without it.
 - A session of OAuth2-Proxy lasts 12 hours instead of 168, and its pages have no footer.
-- The hub, marimo, Quarto and a dashboard without a role check open only with a browser session, and no longer with a bearer token.
-  The API and the routes with a role check still accept a bearer token.
+- The hub, marimo, Quarto and the base dashboard open only with a browser session, and no longer with a bearer token.
+  The API and the other routes with a role check still accept a bearer token.
 - marimo starts with `--allow-origins` and its public address on both targets, because marimo 0.26.1 refuses a WebSocket from another origin.
 - Apps behind the login receive no cookies, so an app cannot use cookies of its own. OpenMetadata keeps them, because it stores its session in a cookie.
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.
@@ -255,6 +264,7 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Fixed
 
+- Compose gives Postgres 1 GB of shared memory, so an asset no longer fails with `could not resize shared memory segment` on a large DuckLake catalog.
 - A dbt model can be built more than once. Before, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
 - The marimo example shows the age breakdown and the CBS income data again.
 - A partitioned asset that uses the lake IO manager now fails with a clear error. Before, every write replaced the whole table, so only the last partition was kept.

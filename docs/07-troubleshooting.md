@@ -169,6 +169,14 @@ icon: lucide/life-buoy
 - A browser that returns to the login page again and again can mean that the project ID is wrong.
   Run the same recipe again.
 
+### A connection between two pods times out
+
+- The chart refuses a connection that `deploy/kubernetes/srdp-chart/templates/networkpolicies.yaml` does not name.
+  Run `kubectl -n srdp get networkpolicy` to see the policies.
+- For a new connection inside the chart, add the client to the policy of the service, and change the table in `tests/deploy/test_chart_network.py`.
+- For a client outside the chart, such as your own ingress controller, add a NetworkPolicy to your own deployment.
+- To find out whether a policy is the cause, set `networkPolicies.enabled: false` on a test cluster.
+
 ### Browser rejects the self-signed cert
 
 - Run `just docker-tls` or `just local-tls` again, which installs mkcert's local CA into your system trust store, and restart the browser.
@@ -218,6 +226,24 @@ icon: lucide/life-buoy
 - Fix: Check the logs of the setup Job (`kubectl -n srdp logs job/srdp-setup`) or service (`docker logs srdp-setup`) and rerun the deploy.
   Setup grants the rights and creates the catalog tables on every run.
 - With `setup.manageDatabases: false`, grant the rights yourself, as the deployment page describes.
+
+### An asset fails with `could not resize shared memory segment`
+
+An asset stops with `Failed to probe DuckLake metadata`, and the message ends with `No space left on device`.
+Postgres has no room left in `/dev/shm`.
+Each connection to DuckLake reads the whole catalog, and Postgres uses `/dev/shm` for the parallel part of that query.
+The use grows with the number of tables in the catalog and with the number of steps that run at the same time.
+
+The Compose stack gives Postgres 1 GB since #718.
+An older stack has the default of the container engine, which is 64 MB.
+
+1. Show the size and the use.
+
+   ```bash
+   docker exec srdp-postgres df -h /dev/shm
+   ```
+
+2. Deploy the current version of the stack, so that Compose creates the Postgres container again with 1 GB.
 
 ### The nightly backup fails with `LakeLockedError`
 

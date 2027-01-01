@@ -68,7 +68,7 @@ Het verkeer van de edge naar Gravitee blijft binnen het integratiecluster en geb
 | De edge haalt `Cookie` weg op beide hosts, en `Authorization` op de portalhost. | Niemand op internet mag het wachtwoord van `admin` kunnen raden. Gravitee mag ook de SSO-cookie van het domein niet krijgen. |
 | De publieke Traefik begrenst per client-IP. De gateway krijgt gemiddeld 120 aanroepen per minuut met burst 60, en de portal 20 per seconde met burst 100. | Deze limiet geldt ook zonder token, en komt boven op de 60 per minuut per abonnement. Traefik ziet het client-IP door de PROXY-header van de load balancer. |
 | De node-adressen gaan van OpenTofu via Secret Manager naar een EndpointSlice op het datacluster. | De publieke load balancer van dev leest node-adressen op dezelfde manier. Na een nodewissel is `just padd-apply dev` nodig. |
-| De publieke Traefik vraagt op de portalhost de login van het platform en de rol `hr-reader` of `platform-admin`. | De portal is voor ontwikkelaars met een account. De controle hangt zo niet af van wat Gravitee zelf afschermt. De gateway controleert zijn token zelf, dus die host vraagt geen login. |
+| De publieke Traefik vraagt op de portalhost de login van het platform en de rol `platform-user` of `platform-admin`. | De portal is voor ontwikkelaars met een account. De controle hangt zo niet af van wat Gravitee zelf afschermt. De gateway controleert zijn token zelf, dus die host vraagt geen login. |
 
 Door het weghalen van de headers werkt de eigen login van Gravitee niet.
 De login van het platform komt ervoor in de plaats.
@@ -118,7 +118,7 @@ Het dataplatform kreeg die ochtend een upgrade van `srdp-chart` `0.1.0-rc.7` naa
 
 - De eerste installatie van de HelmRelease `integration` slaagde in 32 s, en `gravitee-setup` was klaar.
 - `just padd-netcheck dev` gaf bij elke controle `OK`, ook voor Kafka met en zonder clientcertificaat.
-- `just padd-soap-send dev` gaf een nieuw bericht op `srdp.hr.contract.changed`.
+- `just padd-soap-send dev` gaf een nieuw bericht op het topic voor contractmutaties.
 - `just padd-uc3-check dev` gaf een nieuw CSV-bestand met 200 medewerkers en een regel met kolomnamen.
 - Een nieuwe achternaam in de bron stond daarna in het CSV-bestand, met de hand gelezen.
 - Een tweede controle leverde een bestand met alleen de gewijzigde medewerker.
@@ -262,7 +262,7 @@ Uit de test van de keten:
 - Het herstel van een mislukte levering met `just padd-uc3-replay dev`.
   De Job eindigde zonder fout, maar er stond geen mislukte levering klaar.
 - De stappen van "Remove Kafka by hand" uit het runbook.
-- De inhoud van het bericht op `srdp.hr.contract.changed`.
+- De inhoud van het bericht op het topic voor contractmutaties.
   `padd-soap-send` leest alleen het tijdstip.
 - Stage en prod (#280).
 

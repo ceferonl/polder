@@ -504,7 +504,7 @@ def test_soap_keystores_are_split(full: list[Manifest]) -> None:
 def test_kafka_verify_reads_the_soap_topic(full: list[Manifest]) -> None:
     script = container(full, "kafka-verify")["command"][-1]
     for part in (
-        "--topic srdp.hr.contract.changed",
+        "--topic hr.contract.changed",
         "--partition 0",
         "--offset earliest",
         "print.timestamp=true",

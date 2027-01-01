@@ -3,7 +3,7 @@ kind: KafkaNodePool
 metadata:
   name: brokers
   labels:
-    strimzi.io/cluster: srdp-kafka
+    strimzi.io/cluster: integration
 spec:
   replicas: 3
   roles:
@@ -33,13 +33,13 @@ spec:
             - topologyKey: kubernetes.io/hostname
               labelSelector:
                 matchLabels:
-                  strimzi.io/cluster: srdp-kafka
+                  strimzi.io/cluster: integration
                   strimzi.io/pool-name: brokers
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
-  name: srdp-kafka
+  name: integration
 spec:
   kafka:
     listeners:

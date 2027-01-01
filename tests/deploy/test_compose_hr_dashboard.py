@@ -10,7 +10,7 @@ def test_streamlit_uses_the_hr_dashboard_image() -> None:
     """The HR overlay builds streamlit from projects/hr/report/Dockerfile."""
     streamlit = hr_services()["streamlit"]
     assert streamlit["build"]["dockerfile"] == "projects/hr/report/Dockerfile"
-    assert streamlit["image"].endswith("/srdp-hr-dashboard:${SRDP_VERSION:-dev}")
+    assert streamlit["image"].endswith("/hr-dashboard:${SRDP_VERSION:-dev}")
 
 
 def test_streamlit_overlay_keeps_the_reader_role() -> None:

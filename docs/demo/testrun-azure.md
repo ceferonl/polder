@@ -28,9 +28,9 @@ Het profiel `integratie` vraagt in `azure_platform_version` een release met #516
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
 De chart vraagt sinds #643 `0.1.0-rc.15` of nieuwer, omdat Traefik de rolcontrole van de API gebruikt.
 Sinds #672 vraagt de chart een release na `0.1.0-rc.17`, omdat pad C de images `dagster-webserver`, `marimo` en `cbs-example` uit de platformrelease haalt.
-De huidige waarde `0.1.0-rc.22` voldoet aan alle drie.
+De huidige waarde `0.1.0-rc.24` voldoet aan alle drie.
 De live run van 27 december 2026 gebruikte `0.1.0-rc.14`, met een chart van vóór #643.
-`0.1.0-rc.22` is nog niet live op Azure getest.
+`0.1.0-rc.24` is nog niet live op Azure getest.
 
 ### Instellingen
 
@@ -100,8 +100,8 @@ De login met Entra staat in [Inloggen via Entra ID aanzetten](#inloggen-via-entr
 Deze stappen gelden voor een volgende testrun op Azure.
 De login via Entra ID is nog niet live op Azure getest.
 
-Na deze stappen kan elk account van de Entra-tenant de apps openen die alleen de login vragen.
-Dagster en de SQL-console vragen de rol `platform-admin`, en het HR-dashboard vraagt `hr-reader` of `platform-admin`.
+Na deze stappen kan elk account van de Entra-tenant inloggen, maar zonder rol opent het alleen de startpagina.
+[Rollen](../architecture/access.md#rollen) noemt de rol per onderdeel.
 Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe.
 [Who Can Sign In](../security.md#who-can-sign-in) beschrijft wie er kan inloggen.
 
@@ -136,7 +136,7 @@ Zonder `entra.secrets` in `~/.config/platform/` voegt `azure-up` de IdP niet toe
     Zie [Sign in](../03-configuration.md#sign-in).
     De loginnaam is nog niet op Azure getest.
 13. Kies een nieuw wachtwoord, want Zitadel vraagt dat bij de eerste aanmelding.
-14. Geef de Entra-gebruiker met de hand `hr-reader`, volgens [De rol toekennen](../reference/zitadel-entra.md#de-rol-toekennen).
+14. Geef de Entra-gebruiker met de hand `hr-reader` en `platform-user`, volgens [De rol toekennen](../reference/zitadel-entra.md#de-rol-toekennen).
 15. Open in het privévenster `https://api.<domein>/oauth2/sign_out`, zodat een nieuwe login volgt.
 16. Open daarna in hetzelfde venster `https://api.<domein>/token`.
 17. Controleer dat het token de rol `hr-reader` heeft.
@@ -388,9 +388,10 @@ De kolom Azure beschrijft de code van de testrun van 27 december 2026.
 Deze afkortingen staan in de tabel.
 
 - **OKMS** is de secret manager van OVHcloud, die External Secrets uitleest.
-- **Bootstrap Azure** is `srdp-kafka-kafka-bootstrap.kafka-profile.svc:9093`.
+- **Bootstrap Azure** is `integration-kafka-bootstrap.kafka-profile.svc:9093`.
+  Tijdens de testrun heette het Kafka-cluster nog `srdp-kafka`.
 - **Bootstrap OVHcloud** is het adres van de managed Kafka uit het veld `bootstrap` in OKMS.
-- **Cluster-CA** is de CA van Strimzi uit het Secret `srdp-kafka-cluster-ca-cert`, die de brokers ondertekent.
+- **Cluster-CA** is de CA van Strimzi uit het Secret `integration-cluster-ca-cert`, die de brokers ondertekent.
 - **Postgres-host** is de beheerde Postgres uit het Secret `srdp-chart-values` of `integration-db`.
 
 | Koppeling | Compose | OVHcloud | Azure |

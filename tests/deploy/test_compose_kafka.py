@@ -25,7 +25,7 @@ INIT_SCRIPT = REPO_ROOT / "deploy" / "docker" / "kafka-init.sh"
 JUSTFILE = REPO_ROOT / "Justfile"
 JUST = shutil.which("just")
 SECRETS_TOML = REPO_ROOT / "deploy" / "secrets.toml"
-TOPIC = "srdp.gold.materialized"
+TOPIC = "lakehouse.gold.materialized"
 GOLD_TOPIC_LINE = (
     f"topic --topic {TOPIC} --config cleanup.policy=delete"
     " --config retention.ms=604800000 --config retention.bytes=67108864"
@@ -84,7 +84,7 @@ def test_listener_is_hardened() -> None:
     assert listener["restart"] == "unless-stopped"
     assert listener["networks"] == ["db"]
     assert listener["command"] == ["python", "-m", "srdp.events.listener"]
-    assert listener["container_name"] == "srdp-gold-event-listener"
+    assert listener["container_name"] == "integration-gold-event-listener"
     assert listener["image"] == code["image"]
     assert listener["build"] == code["build"]
     assert "extends" not in listener
@@ -179,8 +179,8 @@ def test_history_topics_are_never_compacted(tmp_path: Path) -> None:
         "hr-cdc.public.organisation_unit",
         "hr-cdc.public.employee",
         "hr-cdc.public.contract",
-        "srdp.hr.contract.changed",
-        "srdp.hr.contract.changed.dlt",
+        "hr.contract.changed",
+        "hr.contract.changed.dlt",
     ]
     assert {name: policies[name] for name in history} == dict.fromkeys(history, "delete")
 
@@ -245,7 +245,7 @@ def test_events_recipe_follows_listener_log() -> None:
     """The events recipe follows the log of the listener container."""
     lines = JUSTFILE.read_text().splitlines()
     body = lines[lines.index("events:") + 1]
-    assert body.strip() == "docker logs --follow srdp-gold-event-listener"
+    assert body.strip() == "docker logs --follow integration-gold-event-listener"
 
 
 def test_kafka_recipes_pass_demo_host_run() -> None:

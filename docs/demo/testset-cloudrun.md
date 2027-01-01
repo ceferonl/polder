@@ -76,9 +76,10 @@ De set draait eerst de stappen 0 tot en met 5 van het demoscript (`e2e/test_demo
 Op target `kubernetes` bereikt de set de containers via `kubectl` in plaats van `docker`.
 Die weg is live getest op Azure ([uitkomst](testrun-azure.md#uitkomst-van-de-testrun-van-24-december-2026)).
 De chart zet `CHECK_GRAPHQL_URL` voor `hr` op de Dagster-webserver in de eigen namespace, zodat de set de GraphQL-API van Dagster bereikt.
-Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml`).
-Die NetworkPolicy laat alleen de privé-Traefik bij de webserver.
-Onder die NetworkPolicy bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
+`values-hr.yaml` opent die verbinding met `networkPolicies.codeLocationsToDagster`, en `values-padc.yaml` sluit haar weer.
+Azure en Scaleway laden `values-padc.yaml` ook en openen de verbinding daarna in hun eigen waarden, in `values-azure.yaml` en in `deploy/gitops/clusters/scaleway/lakehouse/apps/srdp-values.yaml`.
+Op OVHcloud komt alleen de privé-Traefik bij de webserver (`deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml`).
+Daar bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
 Op 29 december 2026 draaide het profiel `lakehouse` op OVHcloud dev met chart `0.1.0-rc.18` ([#672](https://github.com/ceferonl/polder/issues/672)).
 Een lokaal hulpscript voerde de GraphQL-aanroepen toen uit in de pod van de webserver, en de NetworkPolicy bleef ongewijzigd.
 Van de 14 tests slaagden er 13.
@@ -108,7 +109,7 @@ Op 27 december 2026 was het profiel live groen op Azure ([uitkomst](testrun-azur
 | ODS | `test_ods_matches_gold` | `just testset <domein> integratie` | ja |
 | Kafka-toegang | `test_kafka_access_rules`, gelijk aan `just check-kafka-access` | `just testset <domein> integratie` | Ja, op Azure en Scaleway. Op OVHcloud vanaf een release met #552, en dan zonder de groepscontrole. |
 | UC3 door Camel | `test_uc3_delivery_lineage` | `just testset <domein> integratie` | ja |
-| SOAP | geen pytest-test | `just soap-send valid` met Compose, `just azure-testset integratie` op Azure, `just scaleway-testset integratie` op Scaleway | Ja, via het recept van de omgeving. Dat start een Job met de soap-stub en controleert of er een nieuw bericht op `srdp.hr.contract.changed` staat. |
+| SOAP | geen pytest-test | `just soap-send valid` met Compose, `just azure-testset integratie` op Azure, `just scaleway-testset integratie` op Scaleway | Ja, via het recept van de omgeving. Dat start een Job met de soap-stub en controleert of er een nieuw bericht op `hr.contract.changed` staat. |
 | Gateway | `test_gateway_serves_oeapi_v2` | `just testset <domein> integratie` | ja |
 | TLS van `gateway` en `portal` | `test_tls_certificate_valid_integration` | `just testset <domein> integratie` | Alleen met een publieke gateway. Met `SRDP_TESTSET_GATEWAY_URL` slaat de controle zich over, en een publieke route volgt in #444. |
 | Login op de portal | `test_portal_asks_for_the_login` | `just testset <domein> integratie` | Alleen met een publieke gateway, zoals de TLS-controle hierboven. |
@@ -125,13 +126,13 @@ De controle op Kafka-toegang heeft twee varianten.
 De Job verdwijnt na afloop.
 De recepten `azure-integration-up` en `scaleway-integration-up` maken het Secret `kafka-subscriber` in de namespace van de release.
 De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 komen.
-`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.22`, en die release voldoet.
+`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.24`, en die release voldoet.
 De controlemodule is tegen een lokale broker gedraaid.
 De Job slaagde op 27 december 2026 live op Azure (#523) en op Scaleway (#541).
 
 Het profiel `integratie` op target `kubernetes` heeft het Secret `kafka-subscriber` nodig.
 Op OVHcloud synchroniseert `just padd-kafka-up dev` dat Secret, samen met de andere Kafka-Secrets.
-OpenTofu maakt daar de gebruiker `subscriber`, met alleen `read` op `srdp.gold.materialized`.
+OpenTofu maakt daar de gebruiker `subscriber`, met alleen `read` op `lakehouse.gold.materialized`.
 Het certificaat gaat via OKMS en External Secrets naar de namespace van de release.
 Op 25 december 2026 zijn de drie controles op dev op OVHcloud gemeten, met chart en image `0.1.0-rc.14`.
 De [meting op #552](https://github.com/ceferonl/polder/issues/552#issuecomment-8076569865) geeft deze uitkomsten.

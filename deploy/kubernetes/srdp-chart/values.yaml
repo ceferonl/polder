@@ -38,6 +38,14 @@ global:
     runAsGroup: 65532
     fsGroup: 65532
 
+# Which pod may connect to which pod (templates/networkpolicies.yaml). Every other connection to a pod in the
+# namespace is refused, when the network plugin of the cluster enforces NetworkPolicies.
+networkPolicies:
+  enabled: true
+  # Lets the code locations start runs through the GraphQL API of the read-write Dagster webserver.
+  # Only the HR checks use this, so values-hr.yaml turns it on.
+  codeLocationsToDagster: false
+
 # The wait containers of the subcharts and of the other values files repeat these values, a test checks.
 waitContainers:
   resources: &wait-resources
@@ -162,7 +170,12 @@ zitadel-db:
       limits:
         cpu: "2"
         memory: 1Gi
+    # The policy of the subchart lets every pod in. templates/networkpolicies.yaml has the clients.
+    networkPolicy:
+      enabled: false
   primary:
+    networkPolicy:
+      enabled: false
     extendedConfiguration: *postgres-fips-tls-groups
     resources: *postgres-resources
     persistence:
@@ -837,9 +850,9 @@ marimo:
 # Streamlit dashboard (projects/cbs-example/streamlit)
 streamlit:
   enabled: true
-  # The role that a user needs for the dashboard, next to the login: hr-reader or platform-admin.
-  # Empty asks for the login only. platform-admin always has access.
-  requiredRole: ""
+  # The role that a user needs for the dashboard, next to the login: platform-user, hr-reader or platform-admin.
+  # platform-admin always has access.
+  requiredRole: platform-user
   resources:
     requests:
       cpu: 50m
@@ -1145,7 +1158,7 @@ setup:
   enabled: true
   image:
     # The setup code of this demo, which reads ducklake_catalog and pgDatabase below.
-    repository: srdp-platform-setup
+    repository: platform-setup
     project: true
     pullPolicy: IfNotPresent
   # false when someone else creates the databases and roles. The Job then only checks them.

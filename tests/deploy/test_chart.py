@@ -1966,7 +1966,7 @@ def test_gated_hosts_match_compose(local: list[Manifest]) -> None:
 
 
 PROJECT_REGISTRY = tomllib.loads((REPO_ROOT / "srdp.toml").read_text())["deploy"]["project_registry"]
-OWN_REGISTRY_IMAGES = {"srdp-oeapi-api", "hr", "srdp-hr-dashboard", "srdp-platform-setup", "platform-hub"}
+OWN_REGISTRY_IMAGES = {"oeapi-api", "hr", "hr-dashboard", "platform-setup", "platform-hub"}
 
 
 def chart_version() -> str:
@@ -1982,9 +1982,9 @@ def test_project_images_come_from_project_registry() -> None:
     assert all(i.startswith(f"{PROJECT_REGISTRY}/") for i in own), own
     # The chart's own images follow the chart version, the subchart image is pinned by a release.
     assert set(own) == {
-        f"{PROJECT_REGISTRY}/srdp-oeapi-api:{chart_version()}",
-        f"{PROJECT_REGISTRY}/srdp-hr-dashboard:{chart_version()}",
-        f"{PROJECT_REGISTRY}/srdp-platform-setup:{chart_version()}",
+        f"{PROJECT_REGISTRY}/oeapi-api:{chart_version()}",
+        f"{PROJECT_REGISTRY}/hr-dashboard:{chart_version()}",
+        f"{PROJECT_REGISTRY}/platform-setup:{chart_version()}",
         f"{PROJECT_REGISTRY}/hr:{chart_version()}",
         f"{PROJECT_REGISTRY}/hr:dev",
         f"{PROJECT_REGISTRY}/platform-hub:{chart_version()}",
@@ -2006,23 +2006,20 @@ def setup_image(*values_files: str, set_values: tuple[str, ...] = ()) -> str:
 )
 def test_setup_job_runs_the_project_image(values_files: tuple[str, ...]) -> None:
     """The chart sets keys that only the setup image of this demo reads, so every layer uses it."""
-    assert setup_image(*values_files) == f"{PROJECT_REGISTRY}/srdp-platform-setup:{chart_version()}"
+    assert setup_image(*values_files) == f"{PROJECT_REGISTRY}/platform-setup:{chart_version()}"
 
 
 def test_setup_image_tag_can_be_set() -> None:
     """A deploy from a checkout picks the setup image of a published release."""
     image = setup_image("values-prod.example.yaml", set_values=("setup.image.tag=0.1.0-rc.5",))
-    assert image == f"{PROJECT_REGISTRY}/srdp-platform-setup:0.1.0-rc.5"
+    assert image == f"{PROJECT_REGISTRY}/platform-setup:0.1.0-rc.5"
 
 
 def test_kind_builds_and_loads_the_setup_image() -> None:
     """Kind never pulls, so the image of the setup Job is built and loaded."""
     recipe = (REPO_ROOT / "Justfile").read_text().split("\nkind-load-images:", 1)[1].split("\n\n", 1)[0]
-    assert (
-        "docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile ."
-        in recipe
-    )
-    assert "{{project_registry}}/srdp-platform-setup:dev" in recipe.split("kind load docker-image", 1)[1]
+    assert "docker build -t {{project_registry}}/platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile ." in recipe
+    assert "{{project_registry}}/platform-setup:dev" in recipe.split("kind load docker-image", 1)[1]
 
 
 def test_kind_builds_and_loads_the_hub_image() -> None:
@@ -2044,9 +2041,9 @@ def test_project_image_follows_global_image_tag() -> None:
         render("values.yaml", "values-platform.yaml", "values-hr.yaml", set_values=("global.imageTag=dev",))
     )
     assert {i for i in images if image_name(i) in OWN_REGISTRY_IMAGES} == {
-        f"{PROJECT_REGISTRY}/srdp-oeapi-api:dev",
-        f"{PROJECT_REGISTRY}/srdp-hr-dashboard:dev",
-        f"{PROJECT_REGISTRY}/srdp-platform-setup:dev",
+        f"{PROJECT_REGISTRY}/oeapi-api:dev",
+        f"{PROJECT_REGISTRY}/hr-dashboard:dev",
+        f"{PROJECT_REGISTRY}/platform-setup:dev",
         f"{PROJECT_REGISTRY}/hr:dev",
         f"{PROJECT_REGISTRY}/platform-hub:dev",
     }
@@ -2067,12 +2064,12 @@ def test_platform_overlay_keeps_pull_policy(deployment: str, values_files: tuple
 
 
 def test_streamlit_is_the_hr_report() -> None:
-    """values-hr.yaml runs srdp-hr-dashboard with the reader key and behind the role hr-reader."""
+    """values-hr.yaml runs hr-dashboard with the reader key and behind the role hr-reader."""
     manifests = render(
         "values.yaml", "values-local.yaml", "values-platform.yaml", "values-hr.yaml", "values-local-s3.yaml"
     )
     spec = find(manifests, "Deployment", "streamlit")["spec"]["template"]["spec"]
-    assert image_name(spec["containers"][0]["image"]) == "srdp-hr-dashboard"
+    assert image_name(spec["containers"][0]["image"]) == "hr-dashboard"
     refs = [ref for c in containers(spec) for ref in s3_key_refs(c.get("env", []))]
     assert {ref["name"] for ref in refs} == {READER_KEY}
     assert WRITER_KEY not in yaml.safe_dump(spec)
@@ -2114,9 +2111,9 @@ def test_packaged_chart_pins_platform_version(tmp_path: Path) -> None:
     )
     own = [i for i in images if image_name(i) in OWN_REGISTRY_IMAGES]
     assert set(own) == {
-        f"{PROJECT_REGISTRY}/srdp-oeapi-api:0.1.0-rc.1",
-        f"{PROJECT_REGISTRY}/srdp-hr-dashboard:0.1.0-rc.1",
-        f"{PROJECT_REGISTRY}/srdp-platform-setup:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/oeapi-api:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/hr-dashboard:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/platform-setup:0.1.0-rc.1",
         f"{PROJECT_REGISTRY}/hr:0.1.0-rc.1",
         f"{PROJECT_REGISTRY}/platform-hub:0.1.0-rc.1",
     }
@@ -2150,7 +2147,7 @@ def test_platform_layer_alone_has_no_hr() -> None:
     """values-platform.yaml turns on the OEAPI without a database, code location, job or dashboard of HR."""
     manifests = render("values.yaml", "values-platform.yaml")
     images = {image_name(i) for i in manifest_images(manifests)}
-    assert images & OWN_REGISTRY_IMAGES == {"srdp-oeapi-api", "srdp-platform-setup", "platform-hub"}
+    assert images & OWN_REGISTRY_IMAGES == {"oeapi-api", "platform-setup", "platform-hub"}
     assert "OEAPI_ISSUER" in pod_env(manifests, "Deployment", "api")
     assert not {m["metadata"]["name"] for m in manifests} & {"hr-source-seed", "srdp-dagster-user-deployments-hr"}
 
@@ -2394,6 +2391,9 @@ ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@k
 NO_COOKIES = "srdp-no-cookies@kubernetescrd"
 LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
 NO_AUTHORIZATION = "srdp-no-authorization@kubernetescrd"
+# Turns on the components with a route that the base chart leaves off.
+ALL_ROUTES = ("quarto.enabled=true", "marquez.enabled=true", "monitoring.enabled=true")
+USER_CHAIN = ADMIN_CHAIN.replace("platform-admin", "platform-user")
 
 
 @pytest.mark.parametrize(
@@ -2408,6 +2408,58 @@ NO_AUTHORIZATION = "srdp-no-authorization@kubernetescrd"
 def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chain: str) -> None:
     """Dagster and the SQL console ask for platform-admin after the login."""
     assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain},{NO_COOKIES}"
+
+
+@pytest.fixture(scope="module")
+def all_routes() -> list[Manifest]:
+    """The chart with every component that has a route, and the dashboard of the base chart."""
+    return render("values.yaml", set_values=ALL_ROUTES)
+
+
+def route_chains(manifests: list[Manifest]) -> dict[tuple[str, str], list[str]]:
+    """Return the middlewares per route of an Ingress or IngressRoute, except the routes of the login itself."""
+    chains = {}
+    for m in manifests:
+        name = m["metadata"]["name"]
+        if m["kind"] == "Ingress":
+            names = m["metadata"].get("annotations", {}).get(MIDDLEWARES, "")
+            services = {p["backend"]["service"]["name"] for r in m["spec"]["rules"] for p in r["http"]["paths"]}
+            if services != {"srdp-oauth2-proxy"}:
+                steps = [step.removeprefix("srdp-").removesuffix("@kubernetescrd") for step in names.split(",")]
+                chains[name, ""] = steps
+        elif m["kind"] == "IngressRoute":
+            for route in m["spec"]["routes"]:
+                chains[name, route["match"]] = [step["name"] for step in route.get("middlewares", [])]
+    return chains
+
+
+@pytest.mark.parametrize("files", [(), ("values-platform.yaml", "values-hr.yaml")])
+def test_every_route_behind_the_login_asks_for_a_role(files: tuple[str, ...]) -> None:
+    """A new route without the login or without a role check fails here, until someone adds it with a reason."""
+    chains = route_chains(render("values.yaml", *files, set_values=ALL_ROUTES))
+    login = {"oauth-auth", "oauth-auth-token"}
+    without_login = {name for (name, _), chain in chains.items() if not login & set(chain)}
+    # Zitadel is the login, and the API checks the token on the OEAPI paths itself.
+    assert without_login == {"zitadel-ingressroute"} | ({"api-oeapi-ingress"} if files else set())
+    login_only = set()
+    for (name, _), chain in chains.items():
+        gates = [position for position, step in enumerate(chain) if step.startswith("require-")]
+        if name in without_login:
+            continue
+        if not gates:
+            login_only.add(name)
+            continue
+        assert chain[gates[0] - 1] == "oauth-auth-token", name
+        assert ("strip-access-token" in chain[gates[0] :]) == (name != "api-ingress"), name
+    # Only the start page asks for the login alone, see the table under "Rollen" in docs/architecture/access.md.
+    assert login_only == {"hub-ingress"}
+
+
+@pytest.mark.parametrize("ingress", ["marimo-ingress", "quarto-ingress", "streamlit-ingress"])
+def test_browser_pages_ask_for_the_base_role(all_routes: list[Manifest], ingress: str) -> None:
+    """These pages drop the caller's Authorization header, and then ask for the login and platform-user."""
+    chain = find(all_routes, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES]
+    assert chain == f"{NO_SLASH},{NO_AUTHORIZATION},{LOGIN_ERRORS},{USER_CHAIN},{NO_COOKIES}"
 
 
 def test_marquez_asks_for_the_role(local: list[Manifest]) -> None:
@@ -2466,22 +2518,23 @@ def test_marquez_request_log_matches_compose(local: list[Manifest]) -> None:
 @pytest.mark.parametrize(
     ("role", "chain"),
     [
-        ("", f"{NO_AUTHORIZATION},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
+        ("platform-user", f"{NO_AUTHORIZATION},{LOGIN_ERRORS},{USER_CHAIN}"),
         ("hr-reader", f"{LOGIN_ERRORS},{ADMIN_CHAIN.replace('platform-admin', 'hr-reader')}"),
         ("platform-admin", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
     ],
 )
 def test_dashboard_role_is_a_setting(role: str, chain: str) -> None:
-    """streamlit.requiredRole adds the role check to the dashboard."""
+    """streamlit.requiredRole chooses the role of the dashboard."""
     manifests = render("values.yaml", set_values=(f"streamlit.requiredRole={role}",))
     assert find(manifests, "Ingress", "streamlit-ingress")["metadata"]["annotations"][MIDDLEWARES] == (
         f"{NO_SLASH},{chain},{NO_COOKIES}"
     )
 
 
-def test_unknown_dashboard_role_fails() -> None:
-    """A typo in the role stops the render, because no middleware exists for it."""
-    error = render_error("values.yaml", set_values=("streamlit.requiredRole=hr-raeder",))
+@pytest.mark.parametrize("role", ["hr-raeder", ""])
+def test_unknown_dashboard_role_fails(role: str) -> None:
+    """A typo or an empty role stops the render, because every app behind the login asks for a role."""
+    error = render_error("values.yaml", set_values=(f"streamlit.requiredRole={role}",))
     assert "streamlit.requiredRole" in error
 
 
@@ -2491,7 +2544,9 @@ def test_hr_layer_gates_the_dashboard() -> None:
     assert "srdp-require-hr-reader@kubernetescrd" in chain
 
 
-@pytest.mark.parametrize("name", ["require-platform-admin", "require-hr-reader"])
+@pytest.mark.parametrize(
+    "name", ["require-platform-admin", "require-hr-reader", "require-platform-user", "require-api-role"]
+)
 def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
     """Both targets ask the API for the same roles with the same headers."""
     dynamic = REPO_ROOT / "config" / "traefik" / "dynamic"
@@ -2548,7 +2603,8 @@ def test_other_api_paths_keep_login() -> None:
     assert ingress["spec"]["ingressClassName"] == "srdp-traefik"
     assert [p["path"] for p in ingress["spec"]["rules"][0]["http"]["paths"]] == ["/"]
     middlewares = ingress["metadata"]["annotations"][MIDDLEWARES]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd,{NO_COOKIES}"
+    gate = "srdp-oauth-auth-token@kubernetescrd,srdp-require-api-role@kubernetescrd"
+    assert middlewares == f"{NO_SLASH},{LOGIN_ERRORS},{gate},{NO_COOKIES}"
 
 
 def test_oeapi_route_serves_tls() -> None:
@@ -2905,7 +2961,7 @@ def test_image_tag_drops_build_metadata(tmp_path: Path) -> None:
     )
     images = manifest_images(manifests)
     assert not [i for i in images if "+" in i], images
-    assert next(i for i in images if image_name(i) == "srdp-oeapi-api").endswith(":0.1.0-rc.4")
+    assert next(i for i in images if image_name(i) == "oeapi-api").endswith(":0.1.0-rc.4")
 
 
 def seed_job_container(manifests: list[Manifest]) -> Manifest:
@@ -3697,10 +3753,10 @@ def test_padc_service_reads_only_its_s3_key(padc: list[Manifest], name: str, sec
 
 
 PADC_APP_IMAGES = {
-    "api": "srdp-oeapi-api",
+    "api": "oeapi-api",
     "duckdb-ui": "duckdb-ui",
     "marimo": "marimo",
-    "streamlit": "srdp-hr-dashboard",
+    "streamlit": "hr-dashboard",
 }
 
 
@@ -4143,21 +4199,12 @@ def test_no_app_receives_the_login_cookie(layers: str) -> None:
     assert find(manifests, "Middleware", "no-cookies")["spec"] == {"headers": {"customRequestHeaders": {"Cookie": ""}}}
 
 
-@pytest.mark.parametrize("layers", RENDERS)
-def test_login_only_pages_take_no_bearer_token(layers: str) -> None:
-    """An Ingress without a role check drops the caller's Authorization header before the login check, except the API."""
-    values_files, set_values = RENDERS[layers]
-    manifests = render(*values_files, set_values=set_values)
-    chains = {
-        m["metadata"]["name"]: m["metadata"].get("annotations", {}).get(MIDDLEWARES, "")
-        for m in manifests
-        if m["kind"] == "Ingress"
-    }
-    login_only = {n: c for n, c in chains.items() if "oauth-auth" in c and "-require-" not in c}
-    assert set(login_only) >= {"api-ingress", "hub-ingress"}
-    for name, chain in login_only.items():
-        assert chain.startswith(f"{NO_SLASH},{NO_AUTHORIZATION},") is (name != "api-ingress"), name
-    strip = find(manifests, "Middleware", "no-authorization")["spec"]
+def test_browser_pages_take_no_bearer_token(all_routes: list[Manifest]) -> None:
+    """A page for the browser drops the caller's Authorization header before the login check."""
+    for name in ("hub-ingress", "marimo-ingress", "quarto-ingress", "streamlit-ingress"):
+        chain = find(all_routes, "Ingress", name)["metadata"]["annotations"][MIDDLEWARES]
+        assert chain.startswith(f"{NO_SLASH},{NO_AUTHORIZATION},"), name
+    strip = find(all_routes, "Middleware", "no-authorization")["spec"]
     assert strip == {"headers": {"customRequestHeaders": {"Authorization": ""}}}
 
 

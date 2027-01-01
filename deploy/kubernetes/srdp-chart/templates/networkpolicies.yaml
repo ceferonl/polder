@@ -1,0 +1,183 @@
+{{- /*
+Which pod may connect to which pod. The first policy refuses every connection to a pod in the namespace,
+and each other policy opens one service for its clients. Policies add up, so a deployment
+adds a policy of its own for a client outside this chart, such as a second ingress controller.
+Only incoming traffic, because the way out differs per deployment. The probes of the kubelet come from
+the node, which a network plugin lets through.
+*/ -}}
+
+{{- /* Peer: the pods with one of these values of the label `app`. */ -}}
+{{- define "srdp.peerApps" -}}
+- podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: {{ toJson . }}}
+{{- end -}}
+
+{{- /* Peer: the pods with one of these values of the label `app.kubernetes.io/name`, for the subcharts. */ -}}
+{{- define "srdp.peerNames" -}}
+- podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: {{ toJson . }}}
+{{- end -}}
+
+{{- /* Peer: the Traefik of this chart. */ -}}
+{{- define "srdp.peerTraefik" -}}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/name: traefik
+      app.kubernetes.io/instance: {{ .Release.Name }}-{{ .Release.Namespace }}
+{{- end -}}
+
+{{- /* Peer: the webservers and the daemon of Dagster. A run pod has another instance label. */ -}}
+{{- define "srdp.peerDagster" -}}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dagster
+      app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- /* Peer: the code locations of Dagster. */ -}}
+{{- define "srdp.peerCodeLocations" -}}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/name: dagster-user-deployments
+      app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- /* Peers: the pods that run project code, which are the code locations and the run pods of the Kubernetes run launcher. */ -}}
+{{- define "srdp.peerCode" -}}
+{{ include "srdp.peerCodeLocations" . }}
+- podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: dagster
+      app.kubernetes.io/component: run_worker
+{{- end -}}
+
+{{- /* One policy: (dict "root" $ "name" n "pod" matchLabels "ports" ports "from" rendered peers). Without `from` every client may connect. */ -}}
+{{- define "srdp.allowIngress" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .root.Release.Name }}-allow-{{ .name }}
+  namespace: {{ .root.Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml .pod | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        {{- range .ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+      {{- with .from }}
+      from:
+        {{- . | nindent 8 }}
+      {{- end }}
+{{- end -}}
+
+{{- if .Values.networkPolicies.enabled }}
+{{- $v := .Values }}
+{{- $traefik := include "srdp.peerTraefik" . }}
+{{- $code := include "srdp.peerCode" . }}
+{{- $prometheus := include "srdp.peerApps" (list "monitoring-prometheus") }}
+{{- $instance := .Release.Name }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-default-deny-ingress
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+
+{{- /* The entry. Browsers come from everywhere, and so do pods that reach auth.<domain> through it. */}}
+{{- if $v.traefik.enabled }}
+{{- $pod := dict "app.kubernetes.io/name" "traefik" "app.kubernetes.io/instance" (printf "%s-%s" .Release.Name .Release.Namespace) }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "traefik" "pod" $pod "ports" (list "web" "websecure")) }}
+{{- if $v.monitoring.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "traefik-metrics" "pod" $pod "ports" (list "metrics") "from" $prometheus) }}
+{{- end }}
+{{- end }}
+
+{{- /* The apps behind the routes of Traefik. Traefik also asks the API for the role check of a route. */}}
+{{- range $name, $app := dict "hub" (list "hub" 8080) "marimo" (list "marimo" 8000) "streamlit" (list "streamlit" 8000) "quarto" (list "quarto" 8080) "duckdbUi" (list "duckdb-ui" 8080) "api" (list "api" 8000) "marquez" (list "marquez-web" 3000) "monitoring" (list "monitoring-grafana" 3000) }}
+{{- if (get $v $name).enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" (index $app 0) "pod" (dict "app" (index $app 0)) "ports" (list (index $app 1)) "from" $traefik) }}
+{{- end }}
+{{- end }}
+
+{{- /* The login. */}}
+{{- if (index $v "oauth2-proxy").enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "oauth2-proxy" "pod" (dict "app.kubernetes.io/name" "oauth2-proxy" "app.kubernetes.io/instance" $instance) "ports" (list "http") "from" $traefik) }}
+{{- end }}
+{{- if $v.zitadel.enabled }}
+{{- $clients := list $traefik (include "srdp.peerNames" (list "zitadel-login")) }}
+{{- if $v.monitoring.enabled }}{{ $clients = append $clients $prometheus }}{{ end }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "zitadel" "pod" (dict "app.kubernetes.io/name" "zitadel" "app.kubernetes.io/component" "start") "ports" (list 8080) "from" (join "\n" $clients)) }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "zitadel-login" "pod" (dict "app.kubernetes.io/name" "zitadel-login") "ports" (list 3000) "from" $traefik) }}
+{{- end }}
+
+{{- /* Dagster. The route and the OEAPI use the read-only webserver where they can. */}}
+{{- if $v.dagster.enabled }}
+{{- $readOnly := $v.dagster.dagsterWebserver.enableReadOnly }}
+{{- $apiReadOnly := and $v.api.dagsterReadOnlyWebserver $readOnly }}
+{{- $api := include "srdp.peerApps" (list "api") }}
+{{- $webserver := dict "app.kubernetes.io/name" "dagster" "app.kubernetes.io/instance" $instance "component" "dagster-webserver" }}
+{{- $readWriteClients := list }}
+{{- if not $readOnly }}{{ $readWriteClients = append $readWriteClients $traefik }}{{ end }}
+{{- if not $apiReadOnly }}{{ $readWriteClients = append $readWriteClients $api }}{{ end }}
+{{- if $v.networkPolicies.codeLocationsToDagster }}{{ $readWriteClients = append $readWriteClients (include "srdp.peerCodeLocations" .) }}{{ end }}
+{{- if $readWriteClients }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "dagster-webserver" "pod" $webserver "ports" (list 80) "from" (join "\n" $readWriteClients)) }}
+{{- end }}
+{{- if $readOnly }}
+{{- $clients := list $traefik }}
+{{- if $apiReadOnly }}{{ $clients = append $clients $api }}{{ end }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "dagster-webserver-read-only" "pod" (set (deepCopy $webserver) "component" "dagster-webserver-read-only") "ports" (list 80) "from" (join "\n" $clients)) }}
+{{- end }}
+{{- range (index $v.dagster "dagster-user-deployments").deployments }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" (printf "code-%s" .name) "pod" (dict "app.kubernetes.io/name" "dagster-user-deployments" "app.kubernetes.io/instance" $instance "deployment" .name) "ports" (list .port) "from" (include "srdp.peerDagster" $)) }}
+{{- end }}
+{{- end }}
+
+{{- /* Lineage. */}}
+{{- if $v.marquez.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "marquez" "pod" (dict "app" "marquez") "ports" (list 5000) "from" (printf "%s\n%s" (include "srdp.peerApps" (list "marquez-web")) $code)) }}
+{{- end }}
+
+{{- /* Monitoring. Prometheus and Loki have no login of their own. */}}
+{{- if $v.monitoring.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "monitoring-prometheus" "pod" (dict "app" "monitoring-prometheus") "ports" (list 9090) "from" (include "srdp.peerApps" (list "monitoring-grafana"))) }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "monitoring-loki" "pod" (dict "app" "monitoring-loki") "ports" (list 3100) "from" (include "srdp.peerApps" (list "monitoring-grafana" "monitoring-alloy"))) }}
+{{- if $v.monitoring.postgresExporter.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "monitoring-postgres-exporter" "pod" (dict "app" "monitoring-postgres-exporter") "ports" (list 9187) "from" $prometheus) }}
+{{- end }}
+{{- end }}
+
+{{- /* The stores. Only a pod with a role on Postgres, a key of the bucket or an account of the catalog connects. */}}
+{{- $lakeApps := list "api" "duckdb-ui" "marimo" "streamlit" }}
+{{- if (index $v "zitadel-db").enabled }}
+{{- $pod := dict "app.kubernetes.io/name" "zitadel-db" "app.kubernetes.io/instance" $instance }}
+{{- $clients := list
+  (include "srdp.peerApps" (concat $lakeApps (list "marquez" "lakekeeper" "openfga" "srdp-setup" "hr-source-seed" "srdp-offsite-backup")))
+  (include "srdp.peerNames" (list "zitadel" "dagster" "zitadel-db"))
+  $code }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "postgres" "pod" $pod "ports" (list 5432) "from" (join "\n" $clients)) }}
+{{- if $v.monitoring.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "postgres-metrics" "pod" $pod "ports" (list 9187) "from" $prometheus) }}
+{{- end }}
+{{- end }}
+{{- if $v.garage.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "garage" "pod" (dict "app" "garage") "ports" (list 3900) "from" (printf "%s\n%s" (include "srdp.peerApps" (concat $lakeApps (list "lakekeeper" "srdp-offsite-backup"))) $code)) }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "garage-admin" "pod" (dict "app" "garage") "ports" (list 3903) "from" (include "srdp.peerApps" (list "srdp-setup"))) }}
+{{- end }}
+{{- if $v.lakekeeper.enabled }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "lakekeeper" "pod" (dict "app" "lakekeeper") "ports" (list 8181) "from" (printf "%s\n%s" (include "srdp.peerApps" (concat $lakeApps (list "lakekeeper-init"))) $code)) }}
+{{- include "srdp.allowIngress" (dict "root" $ "name" "openfga" "pod" (dict "app" "openfga") "ports" (list 8081) "from" (include "srdp.peerApps" (list "lakekeeper"))) }}
+{{- end }}
+{{- end }}

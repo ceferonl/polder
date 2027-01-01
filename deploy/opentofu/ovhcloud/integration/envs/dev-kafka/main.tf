@@ -16,11 +16,11 @@ locals {
     "hr-cdc.public.organisation_unit" = { hours = local.forever, bytes = -1 }
     "hr-cdc.public.employee"          = { hours = local.forever, bytes = -1 }
     "hr-cdc.public.contract"          = { hours = local.forever, bytes = -1 }
-    "srdp.gold.materialized"          = { hours = 168, bytes = local.segment }
-    "srdp.hr.contract.changed"        = { hours = 168, bytes = local.segment }
-    "srdp.hr.contract.changed.dlt"    = { hours = 168, bytes = local.segment }
-    "srdp.uc3.dlt"                    = { hours = 720, bytes = local.segment }
-    "srdp.uc3.delivered"              = { hours = 168, bytes = local.segment }
+    "lakehouse.gold.materialized"     = { hours = 168, bytes = local.segment }
+    "hr.contract.changed"             = { hours = 168, bytes = local.segment }
+    "hr.contract.changed.dlt"         = { hours = 168, bytes = local.segment }
+    "hr.employee.delivery.dlt"        = { hours = 720, bytes = local.segment }
+    "hr.employee.delivered"           = { hours = 168, bytes = local.segment }
   }
 
   # ACLs of deploy/docker/kafka-init.sh. The topic is a pattern for the Connect and CDC topics.
@@ -28,15 +28,15 @@ locals {
     { user = "cdc-connect", topic = "hr-cdc.connect-*", permission = "admin" },
     { user = "cdc-connect", topic = "hr-cdc.public.*", permission = "readwrite" },
     { user = "cdc-reader", topic = "hr-cdc.public.*", permission = "read" },
-    { user = "publisher", topic = "srdp.gold.materialized", permission = "write" },
-    { user = "subscriber", topic = "srdp.gold.materialized", permission = "read" },
-    { user = "uc3", topic = "srdp.gold.materialized", permission = "read" },
-    { user = "uc3", topic = "srdp.uc3.dlt", permission = "readwrite" },
-    { user = "uc3", topic = "srdp.uc3.delivered", permission = "write" },
-    { user = "lineage", topic = "srdp.uc3.delivered", permission = "read" },
-    { user = "camel-soap", topic = "srdp.hr.contract.changed", permission = "write" },
-    { user = "camel-soap", topic = "srdp.hr.contract.changed.dlt", permission = "write" },
-    { user = "verify", topic = "srdp.hr.contract.changed", permission = "read" },
+    { user = "publisher", topic = "lakehouse.gold.materialized", permission = "write" },
+    { user = "subscriber", topic = "lakehouse.gold.materialized", permission = "read" },
+    { user = "uc3", topic = "lakehouse.gold.materialized", permission = "read" },
+    { user = "uc3", topic = "hr.employee.delivery.dlt", permission = "readwrite" },
+    { user = "uc3", topic = "hr.employee.delivered", permission = "write" },
+    { user = "lineage", topic = "hr.employee.delivered", permission = "read" },
+    { user = "camel-soap", topic = "hr.contract.changed", permission = "write" },
+    { user = "camel-soap", topic = "hr.contract.changed.dlt", permission = "write" },
+    { user = "verify", topic = "hr.contract.changed", permission = "read" },
   ]
   acls = { for r in local.acl_rules : "${r.user}|${r.topic}" => r }
 

@@ -8,7 +8,7 @@ from srdp.delivery.model import DeliveryEventSettings, DeliveryLineageSettings, 
 from srdp.io.lake import table_ref
 
 UC3_ROUTE = DeliveryRoute(
-    topic="srdp.uc3.delivered",
+    topic="hr.employee.delivered",
     subject="uc3/hr_csv_delivery",
     consumer_group="uc3-delivery-sensor",
     metadata_prefix="uc3",

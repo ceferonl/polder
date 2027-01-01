@@ -78,6 +78,34 @@ spec:
       - "X-Auth-Request-Access-Token"
 
 ---
+# The base role of a colleague, for every other app. hr-reader alone is not enough.
+# The gate gets only the token that the login step sets, because OpenMetadata
+# has its own token in the Authorization header.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: require-platform-user
+  namespace: {{ .Release.Namespace }}
+spec:
+  forwardAuth:
+    address: "http://api.{{ .Release.Namespace }}.svc.cluster.local:80/authorize?role=platform-user&role=platform-admin"
+    authRequestHeaders:
+      - "X-Auth-Request-Access-Token"
+
+---
+# Any role of the platform opens the API host. The API then checks the role per route.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: require-api-role
+  namespace: {{ .Release.Namespace }}
+spec:
+  forwardAuth:
+    address: "http://api.{{ .Release.Namespace }}.svc.cluster.local:80/authorize?role=platform-user&role=hr-reader&role=platform-admin"
+    authRequestHeaders:
+      - "X-Auth-Request-Access-Token"
+
+---
 # An empty value removes the header, so the app never sees the token.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -90,7 +118,7 @@ spec:
       X-Auth-Request-Access-Token: ""
 
 ---
-# First in the chain of a page that asks only for the login, so only a browser session opens it.
+# First in the chain of the hub and of each page for the base role, so only a browser session opens it.
 # The API keeps the header, because a user calls it with their own token.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -282,7 +310,7 @@ metadata:
   name: marimo-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-platform-user@kubernetescrd,{{ .Release.Namespace }}-strip-access-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}
@@ -308,8 +336,8 @@ spec:
 {{- end }}
 
 {{- if .Values.streamlit.enabled }}
-{{- if not (has .Values.streamlit.requiredRole (list "" "hr-reader" "platform-admin")) }}
-{{- fail (printf "streamlit.requiredRole is %q, use hr-reader, platform-admin or an empty string" .Values.streamlit.requiredRole) }}
+{{- if not (has .Values.streamlit.requiredRole (list "platform-user" "hr-reader" "platform-admin")) }}
+{{- fail (printf "streamlit.requiredRole is %q, use platform-user, hr-reader or platform-admin" .Values.streamlit.requiredRole) }}
 {{- end }}
 ---
 # Protected Streamlit Routes
@@ -319,10 +347,10 @@ metadata:
   name: streamlit-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    {{- with .Values.streamlit.requiredRole }}
-    traefik.ingress.kubernetes.io/router.middlewares: {{ $.Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ $.Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ $.Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ $.Release.Namespace }}-require-{{ . }}@kubernetescrd,{{ $.Release.Namespace }}-strip-access-token@kubernetescrd,{{ $.Release.Namespace }}-no-cookies@kubernetescrd
+    {{- if eq .Values.streamlit.requiredRole "platform-user" }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-platform-user@kubernetescrd,{{ .Release.Namespace }}-strip-access-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- else }}
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-{{ .Values.streamlit.requiredRole }}@kubernetescrd,{{ .Release.Namespace }}-strip-access-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- end }}
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
@@ -357,7 +385,7 @@ metadata:
   name: quarto-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-platform-user@kubernetescrd,{{ .Release.Namespace }}-strip-access-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}
@@ -459,7 +487,7 @@ metadata:
   name: api-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-api-role@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}

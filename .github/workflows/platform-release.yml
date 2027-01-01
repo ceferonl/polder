@@ -24,9 +24,9 @@ concurrency:
 # env, so tests/deploy/test_platform_release.py checks that the lists match.
 env:
   PROJECT_IMAGES: >-
-    camel cbs-example dagster-webserver gravitee-setup hr kafka-connect marimo
-    platform-hub soap-stub srdp-hr-dashboard srdp-oeapi-api srdp-platform-setup
-    uc3 uc3-sftp-receiver
+    camel cbs-example dagster-webserver gravitee-setup hr hr-dashboard
+    kafka-connect marimo oeapi-api platform-hub platform-setup soap-stub uc3
+    uc3-sftp-receiver
 
 jobs:
   version:
@@ -78,13 +78,13 @@ jobs:
           - name: hr
             context: .
             dockerfile: projects/hr/Dockerfile
-          - name: srdp-oeapi-api
+          - name: oeapi-api
             context: .
             dockerfile: projects/oeapi/Dockerfile
-          - name: srdp-platform-setup
+          - name: platform-setup
             context: .
             dockerfile: deploy/docker/srdp-setup.Dockerfile
-          - name: srdp-hr-dashboard
+          - name: hr-dashboard
             context: .
             dockerfile: projects/hr/report/Dockerfile
           - name: kafka-connect

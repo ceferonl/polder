@@ -7,10 +7,10 @@ example, not platform behavior, so they live here rather than in
 own endpoints, so both share one auth edge and one set of OpenAPI docs.
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from srdp.api.access import ADMIN_ROLE, CatalogAccess
+from srdp.api.access import ADMIN_ROLE, CatalogAccess, require_admin_role
 from srdp.api.main import DAGSTER_REPOSITORY_LOCATION, DAGSTER_REPOSITORY_NAME, create_app, dagster_graphql
 from srdp.oeapi.auth import optional_validator
 
@@ -46,7 +46,7 @@ class IngestIncomeRequest(BaseModel):
 router = APIRouter()
 
 
-@router.post("/ingest/income")
+@router.post("/ingest/income", dependencies=[Depends(require_admin_role)])
 async def ingest_income(payload: IngestIncomeRequest) -> dict:
     """Land income data and launch the Dagster run that enriches the catalog with it.
 
@@ -63,7 +63,7 @@ async def ingest_income(payload: IngestIncomeRequest) -> dict:
         A dict with the launched run's ``run_id``.
 
     Raises:
-        HTTPException: 422 if ``rows`` is empty or names an unknown province,
+        HTTPException: 401 or 403 without the role ``platform-admin``, 422 if ``rows`` is empty or names an unknown province,
             502 if Dagster fails to launch the run.
     """
     if not payload.rows:

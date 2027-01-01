@@ -14,6 +14,7 @@ import yaml
 from tests.deploy.chart_schemas import helm_template
 from tests.deploy.hcl import SENSITIVE_OUTPUT_NAME, policy_actions, sensitive_outputs
 from tests.deploy.test_chart import PADC_FILES, PADC_SCALARS, S3_WRITER_ALIASES, find, s3_secret_names
+from tests.deploy.test_chart_network import CODE, clients
 from tests.deploy.test_gitops import StrictLoader, chart_with_layers, kustomize_build
 from tests.deploy.test_ovhcloud import run_just, write_stub
 
@@ -815,3 +816,8 @@ def test_api_keys_survive_a_second_apply() -> None:
     keys = re.findall(r'^resource "scaleway_iam_api_key" "(\w+)" \{\n(.*?)^\}', stack, re.MULTILINE | re.DOTALL)
     assert len(keys) == 3
     assert [name for name, body in keys if "ignore_changes = [expires_at]" not in body] == []
+
+
+def test_hr_checks_start_runs_on_scaleway(leaf_render: list[dict]) -> None:
+    """Scaleway has no private Traefik, and the test set sends GraphQL from the HR pod."""
+    assert clients(leaf_render, "srdp-dagster-webserver", 80) == CODE - {"run"}

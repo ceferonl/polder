@@ -22,7 +22,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-TOPIC = "srdp.gold.materialized"
+TOPIC = "lakehouse.gold.materialized"
 TIMEOUT_SECONDS = 15
 CHECK_GROUP = "gold-event-access-check"
 CHECK_CLIENT_ID = "gold-event-access-check"

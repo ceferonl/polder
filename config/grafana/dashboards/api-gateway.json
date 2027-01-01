@@ -240,7 +240,7 @@
             "uid": "prometheus"
           },
           "expr": "sum(uc3_dead_letters_total{job=\"uc3-camel\"})",
-          "legendFormat": "srdp.uc3.dlt since the last start"
+          "legendFormat": "hr.employee.delivery.dlt since the last start"
         }
       ]
     }

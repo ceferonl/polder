@@ -11,7 +11,7 @@ De werking staat in [Integratie](../architecture/integration.md#gravitee).
 |---|---|
 | `https://gateway.<domein>/oeapi/persons` | de OEAPI via de gateway, versie 1 (uitgefaseerd) |
 | `https://gateway.<domein>/v2/oeapi/persons` | de OEAPI via de gateway, versie 2 |
-| `https://portal.<domein>/` | de developer portal, alleen-lezen en achter de login met de rol `hr-reader` of `platform-admin` |
+| `https://portal.<domein>/` | de developer portal, alleen-lezen en achter de login met de rol `platform-user` of `platform-admin` |
 | `https://api.<domein>/persons` | de router direct, zoals in pad A |
 
 Het commando `just --evaluate domain` toont het domein.
@@ -27,7 +27,7 @@ De sectie [Public entry of the gateway on dev](../06-deployment.md#public-entry-
 
 ## Keuzes voor de portal en Gravitee
 
-De portal staat achter de login van het platform en vraagt de rol `hr-reader` of `platform-admin`, zoals het HR-dashboard.
+De portal staat achter de login van het platform en vraagt de basisrol `platform-user` of `platform-admin`.
 Traefik controleert de rol voor de pagina en voor de API onder `/portal/`.
 Zonder sessie stuurt de pagina door naar de login, en geeft de API 401.
 Zonder rol geven beide 403.
@@ -213,13 +213,13 @@ De dienst verwijdert wel een applicatie met een voorvoegsel vóór de naam van e
 Vanaf dat moment weigert de gateway het oude account.
 Gebruik daarna het account met de nieuwe naam.
 
-Roep de beheer-API aan met `curl` in de container `srdp-gravitee-management-api`, als gebruiker `admin`.
+Roep de beheer-API aan met `curl` in de container `integration-gravitee-management-api`, als gebruiker `admin`.
 De functie leest het wachtwoord van `admin` in de container.
 Compose vult die instelling uit `GRAVITEE_ADMIN_PASSWORD`.
 
 ```bash
 M=http://localhost:8083/management/v2/environments/DEFAULT
-gravitee() { docker exec srdp-gravitee-management-api sh -c 'curl -s -u "admin:$gravitee_security_providers_0_users_0_password" "$@"' _ "$@"; }
+gravitee() { docker exec integration-gravitee-management-api sh -c 'curl -s -u "admin:$gravitee_security_providers_0_users_0_password" "$@"' _ "$@"; }
 gravitee "$M/apis?perPage=100"
 gravitee "$M/apis/<api-id>/plans?statuses=PUBLISHED"
 gravitee -X POST "$M/apis/<api-id>/_stop"

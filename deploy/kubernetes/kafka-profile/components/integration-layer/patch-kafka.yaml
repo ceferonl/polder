@@ -1,7 +1,7 @@
 apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
-  name: srdp-kafka
+  name: integration
 spec:
   kafka:
     version: 4.4.0

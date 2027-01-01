@@ -35,10 +35,11 @@ Traefik stuurt een aanroep van de catalogus-API, ook van `preview`, eerst langs 
 Kolommen, aantallen en rijen van een tabel vragen daarna een rol, die [Toegang](access.md#rollen) noemt.
 `src/srdp/api/access.py` bevat die controle, en een project geeft de rollen per tabel mee aan `create_app`.
 Een tabel zonder regel vraagt `platform-admin`.
-De namen van schema's en tabellen en de status van Dagster vragen alleen de login.
+De namen van schema's en tabellen en de status van Dagster vragen de basisrol `platform-user`.
 De API heeft ook `GET /authorize`, waarmee Traefik de rol voor andere apps controleert.
 De pagina `/token` toont een ingelogde gebruiker het eigen toegangstoken, voor aanroepen buiten de browser.
 Zo'n aanroep stuurt dat token mee als bearer-token, en oauth2-proxy controleert het.
+Een afnemer kan ook een eigen token bij Zitadel halen, want de API hoort buiten de browser bruikbaar te zijn.
 `preview` geeft hooguit 100 rijen per aanroep.
 De API werkt op het tabelformaat dat het lake gebruikt, zoals [Lakehouse](lakehouse.md#tabelformaat) beschrijft.
 Zij is bedoeld voor beheer en verkenning, en is geen leveringskanaal.
@@ -56,7 +57,7 @@ Elk pad heeft één schrijfwijze, zonder `/` aan het eind.
 FastAPI zou een andere schrijfwijze doorverwijzen naar de host van de aanvraag, en achter de gateway is dat een interne naam.
 
 De OEAPI-paden hebben een eigen Traefik-router zonder forwardAuth, de inlogstap die Traefik vóór een app uitvoert.
-De gewone router van de API maakt van een 401 een doorverwijzing naar de inlogpagina en vervangt de body van een 403.
+De gewone router van de API maakt van een 401 een doorverwijzing naar de inlogpagina en geeft zonder rol een pagina in HTML.
 Een OEAPI-client moet de foutbody zelf krijgen, dus de API controleert het token zelf.
 De doelgroep van het token is het project-id van Zitadel.
 [Toegang](access.md#rollen) beschrijft welke rol de OEAPI-API eist en hoe een gebruiker die krijgt.
@@ -92,6 +93,7 @@ Een fout in een OEAPI-route komt terug als `application/problem+json`, zonder de
 - Het adres van de sleutels begint met `https://`: `test_non_https_jwks_url_is_rejected` in `tests/oeapi/test_auth.py`.
 - De tekst van een fout in de bron staat niet in het antwoord en niet in de log: `tests/oeapi/test_router.py:test_source_error_text_stays_hidden`.
 - Rijen uit het lake vragen een geldig token met de rol van die tabel: `tests/api/test_access.py` en `tests/projects/oeapi/test_app.py`.
+- Een nieuwe route van de catalogus-API zonder rolcontrole laat `tests/api/test_access.py:test_new_route_needs_a_role` falen.
 - De log van uvicorn bevat het pad van een aanroep zonder de querystring: `tests/api/test_access_log.py`.
 - Een pad met een `/` te veel aan het eind geeft 404 en geen doorverwijzing: `tests/api/test_main.py:test_trailing_slash_gives_no_redirect`.
 - De lijsten van de catalogus-API tonen het technische schema `_lake` niet: `tests/api/test_main.py:test_catalog_lists_skip_technical_schema`.

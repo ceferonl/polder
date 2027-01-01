@@ -58,12 +58,12 @@ help:
 
 # ─── Local development ────────────────────────────────────────────────────────
 
-# Build the project images (hr, srdp-oeapi-api, srdp-hr-dashboard), tagged dev, and load them into kind
+# Build the project images (hr, oeapi-api, hr-dashboard), tagged dev, and load them into kind
 kind-load-project-images: kind-up
 	{{_kind_env}} && docker build -t {{project_registry}}/hr:dev -f projects/hr/Dockerfile .
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-oeapi-api:dev -f projects/oeapi/Dockerfile .
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-hr-dashboard:dev -f projects/hr/report/Dockerfile .
-	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/srdp-oeapi-api:dev {{project_registry}}/srdp-hr-dashboard:dev --name srdp
+	{{_kind_env}} && docker build -t {{project_registry}}/oeapi-api:dev -f projects/oeapi/Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/hr-dashboard:dev -f projects/hr/report/Dockerfile .
+	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/oeapi-api:dev {{project_registry}}/hr-dashboard:dev --name srdp
 
 # Trust mkcert's local CA (no-op once done), generate TLS certs for the local Docker Compose stack
 # and render the Zitadel scrape job of the monitoring profile, which checks that certificate
@@ -89,7 +89,7 @@ dhi-login:
 
 # Build all images, tagged dev, and load them into kind
 kind-load-images: kind-up
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
 	{{_kind_env}} && docker build -t {{platform_registry}}/dagster-webserver:dev -f deploy/docker/dagster-webserver.Dockerfile .
 	{{_kind_env}} && docker build -t {{platform_registry}}/duckdb-ui:dev --build-arg DUCKDB_EXTENSIONS="${DUCKDB_EXTENSIONS:-}" -f services/duckdb-ui/Dockerfile .
 	{{_kind_env}} && docker build -t {{project_registry}}/platform-hub:dev -f services/hub/Dockerfile .
@@ -98,7 +98,7 @@ kind-load-images: kind-up
 	{{_kind_env}} && docker build -t {{registry}}/srdp-api:dev -f projects/cbs-example/api/Dockerfile .
 	{{_kind_env}} && docker build -t {{registry}}/streamlit:dev -f projects/cbs-example/streamlit/Dockerfile .
 	{{_kind_env}} && kind load docker-image \
-		{{project_registry}}/srdp-platform-setup:dev \
+		{{project_registry}}/platform-setup:dev \
 		{{platform_registry}}/dagster-webserver:dev \
 		{{platform_registry}}/duckdb-ui:dev \
 		{{project_registry}}/platform-hub:dev \
@@ -212,6 +212,9 @@ local-delete:
 docker-secrets:
 	uv run --no-project python src/srdp/setup/local_secrets.py compose deploy/docker/.env deploy/docker/.env.example
 	mkdir -p -m 700 deploy/zitadel-admin
+	# The login page reads its token from this folder as another user. Zitadel writes the token only on its first start, so an older stack copies it.
+	mkdir -p -m 755 deploy/zitadel-login
+	if [ -f deploy/docker/login-client.pat ] && [ ! -e deploy/zitadel-login/login-client.pat ]; then cp -p deploy/docker/login-client.pat deploy/zitadel-login/; fi
 
 # Start the Docker Compose stack (local dev). Attached by default; pass -d to detach.
 # Builds from source and tags the platform and project images dev, whatever SRDP_VERSION says.
@@ -224,7 +227,7 @@ docker-up-release version *args: docker-tls docker-secrets
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose pull
 	cd deploy/docker && SRDP_UID=$(id -u) SRDP_GID=$(id -g) SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose up {{args}}
 
-# Create or update the oauth2-proxy app and the role platform-admin in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
+# Create or update the oauth2-proxy app and the roles platform-admin and platform-user in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
 docker-oidc: && _api-restart
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-compose deploy/docker/.env '{{domain}}'
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose up -d --no-deps oauth2-proxy
@@ -317,7 +320,7 @@ soap-send case:
 # Read the event topic and the dead-letter topic of camel as admin: follow them, or dump both from the start.
 # The client config is built in the kafka container from its own JAAS setting, so the password stays there.
 hr-contract-events mode='follow':
-	case {{quote(mode)}} in follow|dump) ;; *) echo "Unknown mode '"{{quote(mode)}}"'. Use follow or dump." >&2; exit 2;; esac && cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T kafka bash -c 'set -eu; conf=/tmp/soap-events.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; consume=/opt/kafka/bin/kafka-console-consumer.sh; if [ "$1" = dump ]; then eol=$(printf "|EOR|\n_"); rc=0; for topic in srdp.hr.contract.changed srdp.hr.contract.changed.dlt; do echo "== $topic"; "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --topic "$topic" --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property headers.separator="|#|" --formatter-property key.separator="|K|" --formatter-property line.separator="${eol%_}" || rc=$?; done; exit "$rc"; else "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --include "srdp[.]hr[.]contract[.]changed([.]dlt)?" --formatter-property print.headers=true --formatter-property print.topic=true; fi' bash {{quote(mode)}}
+	case {{quote(mode)}} in follow|dump) ;; *) echo "Unknown mode '"{{quote(mode)}}"'. Use follow or dump." >&2; exit 2;; esac && cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T kafka bash -c 'set -eu; conf=/tmp/soap-events.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; consume=/opt/kafka/bin/kafka-console-consumer.sh; if [ "$1" = dump ]; then eol=$(printf "|EOR|\n_"); rc=0; for topic in hr.contract.changed hr.contract.changed.dlt; do echo "== $topic"; "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --topic "$topic" --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property headers.separator="|#|" --formatter-property key.separator="|K|" --formatter-property line.separator="${eol%_}" || rc=$?; done; exit "$rc"; else "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --include "hr[.]contract[.]changed([.]dlt)?" --formatter-property print.headers=true --formatter-property print.topic=true; fi' bash {{quote(mode)}}
 
 # Stop or start uc3-camel or uc3-sftp-receiver, to show a delivery with a stopped receiver.
 uc3 action service:
@@ -390,7 +393,7 @@ uc3-dlt:
 	set -euo pipefail
 	cd deploy/docker
 	if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{integration_compose}}"; fi
-	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T kafka bash -c 'set -eu; conf=/tmp/uc3-dlt.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --command-config "$conf" --topic srdp.uc3.dlt --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.value=false --formatter-property headers.separator="|#|"'
+	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T kafka bash -c 'set -eu; conf=/tmp/uc3-dlt.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --command-config "$conf" --topic hr.employee.delivery.dlt --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.value=false --formatter-property headers.separator="|#|"'
 
 # List the CSV files in the SFTP receiver, or show one file by name.
 uc3-files name='':
@@ -451,7 +454,7 @@ check-lineage:
 
 # Follow the log of the gold event listener.
 events:
-	docker logs --follow srdp-gold-event-listener
+	docker logs --follow integration-gold-event-listener
 
 # Stop or start kafka or the gold event listener, to show that the sensor does not depend on the listener.
 kafka action service:
@@ -787,8 +790,8 @@ lake-parity:
 	done
 	# The route over the CDC topics needs Kafka, which only the integration layer starts.
 	on_db=$(docker ps --filter network=srdp-db --format '{{{{.Names}}')
-	if ! grep -qx srdp-kafka <<< "$on_db"; then
-		echo "lake-parity: srdp-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the demo-host with SRDP_STACK_PROFILE unset." >&2
+	if ! grep -qx integration-kafka <<< "$on_db"; then
+		echo "lake-parity: integration-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the demo-host with SRDP_STACK_PROFILE unset." >&2
 		exit 2
 	fi
 	lake_format=$(docker inspect --format '{{{{range .Config.Env}}{{{{$pair := split . "="}}{{{{if eq (index $pair 0) "LAKE_FORMAT"}}{{{{index $pair 1}}{{{{end}}{{{{end}}' srdp-dagster-code-hr)
@@ -869,8 +872,8 @@ strix_deep_budget := "25"
 # Subdomains of the targets. The empty entry is the root domain.
 strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
 
-# Run one Strix pentest against the Compose stack on the demo-host, with a retest of the draft security advisories. Mode is quick, deep or resume <run>. See deploy/pentest/strix-instructions.md.
-demo-host-pentest mode='quick' run='':
+# Run one Strix pentest against the Compose stack on the demo-host, with a retest of the draft security advisories. Mode is deep (the default), quick or resume <run>. See deploy/pentest/strix-instructions.md.
+demo-host-pentest mode='deep' run='':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	case {{quote(mode)}} in
@@ -3010,6 +3013,498 @@ spike-iceberg-s3-destroy:
 spike-iceberg-s3-down:
 	{{_spike_cube_docker}}; cd spikes/iceberg-s3 && ICEBERG_S3_SPIKE_PG_PASSWORD=unused ICEBERG_S3_SPIKE_LAKEKEEPER_ENCRYPTION_KEY=unused docker compose --profile run down -v --remove-orphans
 
+# Secret files of the lakehouse spike (#631). They hold the same key names, and the cloud file loads after the local one.
+spike_lakehouse_local_secrets := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike-local.secrets"
+spike_lakehouse_secrets := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike.secrets"
+# The dumps of the source before each local run of the chain, which ovh loads again.
+spike_lakehouse_dumps := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike"
+
+# Command prefix like `_limit` for a whole process group, so no child of docker stays behind.
+# After the limit, or after INT, TERM or HUP to the prefix, the group gets TERM and 2 seconds later KILL. The exit code is 75 after the limit and 130 after a signal.
+# The group is in the background of a terminal, where a read stops a process for ever, so the command gets no terminal as input. A pipe or a file stays its input.
+_spike_lakehouse_limit := replace('''perl -e '
+$s = ""; $t = shift;
+$SIG{$_} eq "IGNORE" or $SIG{$_} = sub { $s ||= shift } for qw(INT TERM HUP);
+$SIG{ALRM} = sub { $s ||= "ALRM" };
+defined($p = fork) or die "cannot fork: $!";
+if (!$p) { setpgrp; open STDIN, "<", "/dev/null" if -t STDIN; exec @ARGV; die "exec: $!" }
+alarm $t;
+sub nap { select undef, undef, undef, 0.05 }
+until (($r = waitpid $p, 1) or $s) { nap() }
+$s = "" if $r and $s eq "ALRM";
+exit($? ? ($? >> 8 || 1) : 0) if !$s;
+kill "TERM", -$p;
+for (1..40) { $r ||= waitpid $p, 1; last if $r and !kill 0, -$p; nap() }
+kill "KILL", -$p;
+waitpid $p, 0 if !$r;
+exit 130 if $s ne "ALRM";
+warn "time limit reached, run the step again\n";
+exit 75' ''', "\n", " ")
+
+# Recipe lines that stop a recipe which removes the results, while the cloud secrets file names a lakehouse.
+_spike_lakehouse_refuse_cloud := 'cloud=' + quote(spike_lakehouse_secrets) + '''
+
+if [ -e "$cloud" ]; then
+  # grep answers 1 without a match; any other failure means that the file was not read.
+  code=0
+  grep -q '^LAKEHOUSE_SPIKE_ID=.' "$cloud" || code=$?
+  case "$code" in
+    0) echo "the cloud secrets file still names a lakehouse, finish it with: just spike-lakehouse-destroy" >&2; exit 1 ;;
+    1) ;;
+    *) echo "cannot read $cloud, so nothing is removed" >&2; exit 1 ;;
+  esac
+fi
+'''
+
+# Way out when the local rehearsal is missing while the cloud secrets file names a lakehouse, because the rehearsal then refuses.
+_spike_lakehouse_start_over := 'start over with: just spike-lakehouse-destroy, then just spike-lakehouse-local, then just spike-lakehouse-up'
+
+# Recipe lines that remove the Compose project of the lakehouse spike, and then the local secrets and dumps that belong to its volumes.
+_spike_lakehouse_remove_local := _spike_lakehouse_limit + ' 60 just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack down -v --remove-orphans; rm -f ' + quote(spike_lakehouse_local_secrets) + ' ' + quote(spike_lakehouse_local_secrets + '.bak') + '; rm -rf ' + quote(spike_lakehouse_dumps)
+
+# Add each missing local secret of the lakehouse spike to its file.
+_spike-lakehouse-secret:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	umask 077
+	f={{quote(spike_lakehouse_local_secrets)}}
+	mkdir -p "$(dirname "$f")"
+	touch "$f"
+	chmod 600 "$f"
+	# A last line without a newline would merge with the appended line.
+	if [ -s "$f" ] && [ -n "$(tail -c 1 "$f")" ]; then echo >> "$f"; fi
+	add() { grep -q "^$1=" "$f" || printf '%s=%s\n' "$1" "$2" >> "$f"; }
+	add LAKEHOUSE_SPIKE_LOCAL_PG_PASSWORD "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_SOURCE_PASSWORD "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_ID root
+	add LAKEHOUSE_SPIKE_LOCAL_ROOT_CLIENT_SECRET "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_S3_ACCESS_KEY_ID spike
+	add LAKEHOUSE_SPIKE_LOCAL_S3_SECRET_ACCESS_KEY "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_STACK_PG_PASSWORD "$(openssl rand -hex 24)"
+	add LAKEHOUSE_SPIKE_LOCAL_API_TOKEN "$(openssl rand -hex 24)"
+
+# Run docker compose for the lakehouse spike with the env files of a target (local or ovh).
+[positional-arguments]
+_spike-lakehouse-compose target *args:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	target="$1"; shift
+	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
+	just _spike-lakehouse-secret
+	files=(--env-file {{quote(spike_lakehouse_local_secrets)}})
+	if [ "$target" = ovh ]; then
+	  cloud={{quote(spike_lakehouse_secrets)}}
+	  # A key without a value in the cloud file would take the value of the local lake and run as ovh, so only down goes on.
+	  if [[ " $* " != *" down "* ]]; then
+	    keys=(CATALOG_URL TOKEN_URL REALM WAREHOUSE S3_BUCKET S3_ENDPOINT S3_REGION S3_USE_SSL)
+	    for account in WRITER READER ADMIN; do keys+=("$account"_{CLIENT_ID,CLIENT_SECRET,S3_KEY_ID,S3_SECRET}); done
+	    missing=()
+	    for key in "${keys[@]}"; do
+	      grep -qs "^LAKEHOUSE_SPIKE_$key=." "$cloud" || missing+=("LAKEHOUSE_SPIKE_$key")
+	    done
+	    if [ "${#missing[@]}" -gt 0 ]; then
+	      echo "$cloud lacks: ${missing[*]}" >&2
+	      echo "finish the cloud lakehouse with: just spike-lakehouse-up resume" >&2
+	      exit 2
+	    fi
+	  fi
+	  # As variables, which win over the env file: Compose interpolates a `$` in an env file, not in a variable.
+	  if [ -f "$cloud" ]; then
+	    while IFS= read -r line || [ -n "$line" ]; do
+	      if [[ "$line" =~ ^LAKEHOUSE_SPIKE_[[:alnum:]_]+= ]]; then export "$line"; fi
+	    done < "$cloud"
+	  fi
+	fi
+	{{_spike_cube_docker}}
+	export DOCKER_BUILDKIT=0 COMPOSE_BAKE=false LAKEHOUSE_SPIKE_TARGET="$target"
+	exec docker compose -p srdp-ovhcloud-lakehouse -f spikes/ovhcloud-lakehouse/compose.yml "${files[@]}" "$@"
+
+# Spike #631: rehearse the lakehouse spike on a local Polaris. Step start empties the environment, sets it up and fills the source; all runs every step.
+# Step start refuses while the cloud secrets file names a lakehouse, because it removes the results.
+# The chain changes the source and the lake, so repeat it from step start: start, catalog, tables, chain1, chain2.
+spike-lakehouse-local step='all':
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# The steps in order. Each name has a function step_<name>.
+	steps=(start catalog tables chain1 chain2)
+	step={{quote(step)}}
+	if [ "$step" != all ]; then
+	  [[ " ${steps[*]} " == *" $step "* ]] || { echo "step must be all or one of: ${steps[*]}" >&2; exit 2; }
+	  steps=("$step")
+	fi
+	secrets={{quote(spike_lakehouse_local_secrets)}}
+	{{_secrets_edit}}
+	compose() { just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack "$@"; }
+	step_start() {
+	  {{_spike_lakehouse_refuse_cloud}}
+	  compose down -v --remove-orphans
+	  # A slow build exits 75 and keeps its cached layers, so run the step again.
+	  {{_spike_lakehouse_limit}} 330 just _spike-lakehouse-compose local --profile run build runner
+	  compose up -d --wait --wait-timeout 90 source polaris-db silo
+	  # The admin tool echoes its command line, which holds the root secret: mask it.
+	  compose run --rm -T polaris-bootstrap 2>&1 | sed -E 's/(--credential=[^,]*,[^,]*,)[^ ]+/\1***/'
+	  compose up -d --wait --wait-timeout 90 polaris
+	  lines=$(compose run --rm -T runner /spike/lh_local.py)
+	  while IFS= read -r line; do
+	    # The line can hold a secret, so the message does not show it.
+	    [[ "$line" == LAKEHOUSE_SPIKE_*=* ]] || { echo "lh_local.py printed an unexpected line" >&2; exit 1; }
+	    put "${line%%=*}" "${line#*=}"
+	  done <<< "$lines"
+	  compose run --rm -T runner -m seed init
+	}
+	step_catalog() { just spike-lakehouse-run local catalog; }
+	step_tables() { just spike-lakehouse-run local tables; }
+	step_chain1() { just spike-lakehouse-run local chain1; }
+	step_chain2() { just spike-lakehouse-run local chain2; }
+	SECONDS=0
+	for i in "${!steps[@]}"; do
+	  if [ "$i" -gt 0 ] && [ "$SECONDS" -ge 300 ]; then
+	    echo "time is up; run the remaining steps:" >&2
+	    printf 'just spike-lakehouse-local %s\n' "${steps[@]:i}" >&2
+	    exit 75
+	  fi
+	  "step_${steps[i]}"
+	done
+
+# Spike #631: run one part of the lakehouse spike against a target (local or ovh).
+# chain1 and chain2 exit 75 while the chain runs; run the same part again to wait for it.
+# Without a chain container, local chain2 changes the source, unless it already has the new fte.
+# Repeat the local chain from `spike-lakehouse-local start`.
+spike-lakehouse-run target part:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	target={{quote(target)}}
+	part={{quote(part)}}
+	parts=(catalog schemas tables sql chain1 chain2 report)
+	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
+	[[ " ${parts[*]} " == *" $part "* ]] || { echo "part must be one of: ${parts[*]}" >&2; exit 2; }
+	# The local catalog creates its own schemas.
+	if [ "$target" = local ] && [ "$part" = schemas ]; then echo "schemas: nothing to do for local"; exit 0; fi
+	if [ "$target" = ovh ]; then
+	{{_spike_access_prelude}}
+	secrets={{quote(spike_lakehouse_secrets)}}
+	trap 'code=$?; case "$code" in 0|2|75) ;; *) echo "the lakehouse still runs and costs money, remove it with: just spike-lakehouse-destroy" >&2 ;; esac' EXIT
+	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	fi
+	runner() { {{_spike_lakehouse_limit}} "${limit:-500}" just _spike-lakehouse-compose "$target" --profile run run --rm -T runner "$@"; }
+	case "$part" in
+	  catalog|tables|sql) runner /spike/lh_probes.py "$part" ;;
+	  report) runner /spike/lh_report.py ;;
+	  chain1|chain2)
+	    umask 077
+	    {{_spike_cube_docker}}
+	    n="${part#chain}"
+	    name="srdp-ovhcloud-lakehouse-$target-$part"
+	    dumps={{quote(spike_lakehouse_dumps)}}
+	    dump="$dumps/source-$n.sql"
+	    compose() { just _spike-lakehouse-compose "$target" --profile run "$@"; }
+	    # A container of an earlier call holds the run, so only wait for it. Assigned first: a failing docker must stop here.
+	    container=$(docker ps -a -q -f "name=^$name\$")
+	    created=$(docker ps -a -q -f "name=^$name\$" -f status=created)
+	    # docker wait answers 0 for a container that never started.
+	    if [ -n "$created" ]; then docker rm "$name" > /dev/null; container=""; fi
+	    if [ -z "$container" ]; then
+	      if [ "$target" = ovh ] && [ ! -f "$dump" ]; then echo "$dump is missing, {{_spike_lakehouse_start_over}}" >&2; exit 1; fi
+	      # Without this record, an earlier outcome would stand when this run dies before it records its own.
+	      runner /spike/lh_report.py unfinished "chain-$n"
+	      if [ "$target" = ovh ]; then
+	        compose up -d --wait --wait-timeout 90 source
+	        # psql can end with 2, which would pass as the usage error of this recipe.
+	        compose exec -T source psql -v ON_ERROR_STOP=1 -q -U hr -d hr < "$dump" > /dev/null \
+	          || { echo "loading $dump into the source failed" >&2; exit 1; }
+	      else
+	        if [ "$n" = 2 ]; then runner /spike/lh_chain.py mutate-fte; fi
+	        mkdir -p "$dumps"
+	        chmod 700 "$dumps"
+	        # A temporary name, so a failed dump leaves no half file.
+	        trap 'rm -f "$dump.tmp"' EXIT
+	        compose exec -T source pg_dump --clean --if-exists -U hr -d hr > "$dump.tmp"
+	        mv "$dump.tmp" "$dump"
+	      fi
+	      # A container that did not start would answer docker wait with 0.
+	      {{_spike_lakehouse_limit}} 200 just _spike-lakehouse-compose "$target" --profile run run -d --name "$name" runner /spike/lh_chain.py "$n" > /dev/null \
+	        || { code=$?; docker rm -f "$name" > /dev/null 2>&1 || true; exit "$code"; }
+	    fi
+	    left=$((540 - SECONDS))
+	    code=$({{_spike_lakehouse_limit}} "$((left > 1 ? left : 1))" docker wait "$name")
+	    # The log can hold addresses, ids and tokens, so only the masked text is shown.
+	    # The chain container still exists, and compose would call it an orphan.
+	    docker logs "$name" 2>&1 | COMPOSE_IGNORE_ORPHANS=true runner /spike/lh_report.py mask \
+	      || echo "the log of $name could not be masked, so it is not shown" >&2
+	    docker rm "$name" > /dev/null
+	    exit "$code"
+	    ;;
+	  schemas)
+	    # A build of the image writes to stdout first, so only the last line counts.
+	    # The limits of the runner calls and of the API keep the part within 540 seconds.
+	    through=$(limit=150 runner /spike/lh_workaround.py show schemas_through | tail -n 1)
+	    if [ "$through" != api ]; then echo "schemas go through the $through, nothing to do"; exit 0; fi
+	    # So a wait or a crash leaves no pass of an earlier call.
+	    limit=60 runner /spike/lh_report.py unfinished schemas-api
+	    # Assigned first: a failure inside a here-string would pass, and the API deletes schemas by name.
+	    code=0
+	    names=()
+	    line=$(limit=60 runner /spike/lh_workaround.py schemas | tail -n 1) || code=$?
+	    if [ "$code" -eq 0 ]; then
+	      read -ra names <<< "$line"
+	      [ "${#names[@]}" -gt 0 ] || { echo "the runner named no schema" >&2; code=1; }
+	    fi
+	    if [ "$code" -eq 0 ]; then
+	      left=$((420 - SECONDS))
+	      LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" schemas "${names[@]}" || code=$?
+	    fi
+	    case "$code" in
+	      75) exit 75 ;; # not done yet, so the step stays unfinished
+	      0) outcome=works-with-workaround; detail="API v2 made the schemas ${names[*]}" ;;
+	      *) outcome=fails; detail="API v2 did not make the schemas, exit code $code" ;;
+	    esac
+	    left=$((530 - SECONDS))
+	    limit=$((left > 1 ? left : 1)) runner /spike/lh_report.py record schemas-api "$outcome" "$detail"
+	    exit "$code"
+	    ;;
+	esac
+
+# Spike #631: run Dagster and the readers of the platform on the lakehouse of a target (local or ovh).
+# up builds and starts the stack, check holds it against the lake, down removes it. It needs the findings of the probes.
+# check exits 75 while it waits for the scheduled run, which starts every ten minutes; run it again.
+# The ports of the webserver, API, console and dashboard are 127.0.0.1:23630 to 23633.
+spike-lakehouse-stack target action:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	target={{quote(target)}}
+	action={{quote(action)}}
+	case "$target" in local|ovh) ;; *) echo "target must be local or ovh" >&2; exit 2 ;; esac
+	case "$action" in up|check|down) ;; *) echo "action must be up, check or down" >&2; exit 2 ;; esac
+	if [ "$target" = ovh ]; then
+	{{_spike_access_prelude}}
+	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	fi
+	log=""
+	finish() {
+	  local code=$?
+	  if [ -n "$log" ]; then rm -f "$log"; fi
+	  if [ "$target" = ovh ]; then
+	    case "$code" in 0|2|75) ;; *) echo "the lakehouse still runs and costs money, remove it with: just spike-lakehouse-destroy" >&2 ;; esac
+	  fi
+	}
+	trap finish EXIT
+	stack=(stack-db code-hr webserver daemon api console dashboard)
+	workspace=(-w /app/config/dagster/workspace.yaml -l hr)
+	# Removing needs no setting of the target, so down also works without the cloud secrets file.
+	env_target="$target"
+	if [ "$action" = down ]; then env_target=local; fi
+	# limited <seconds> <compose args>: a compose command that stops with 75 after that time.
+	limited() { local seconds="$1"; shift; {{_spike_lakehouse_limit}} "$seconds" just _spike-lakehouse-compose "$env_target" --profile stack --profile run "$@"; }
+	# The seconds until that moment of this recipe, and at least one.
+	left() { local seconds=$(($1 - SECONDS)); echo "$((seconds > 1 ? seconds : 1))"; }
+	runner() { limited "$(left 530)" run --rm -T runner "$@"; }
+	# Remove the services of the profile stack, their volumes and the marks. The source, the lake and the results stay.
+	remove_stack() {
+	  limited "$(left 450)" rm --stop --force --volumes "${stack[@]}"
+	  {{_spike_cube_docker}}
+	  docker volume rm --force srdp-ovhcloud-lakehouse_compute-logs srdp-ovhcloud-lakehouse_dlt-state > /dev/null
+	  runner /spike/lh_stack_checks.py unmark
+	}
+	# Both targets use the same services, so a stack of the other target would read the other lake.
+	require_target() {
+	  local service found code
+	  for service in code-hr api console dashboard; do
+	    code=0
+	    found=$(limited "$(left 300)" exec -T "$service" python -c 'import os; print(os.environ["LH_RESULTS"])') || code=$?
+	    if [ "$code" -eq 75 ]; then exit 75; fi
+	    if [ "$code" -ne 0 ] || [ "$found" != "/var/lib/parity/$target" ]; then
+	      echo "$service does not run for $target, start the stack with: just spike-lakehouse-stack $target up" >&2
+	      exit 1
+	    fi
+	  done
+	}
+	case "$action" in
+	  up)
+	    # A slow build exits 75 and keeps its cached layers, so run the action again.
+	    limited 330 build code-hr webserver api console dashboard
+	    # An earlier stack, maybe of the other target, would pass on its runs, its ODS rows and its dlt cursor.
+	    remove_stack
+	    # Before the daemon starts, so the first run of its schedule counts.
+	    runner /spike/lh_stack_checks.py mark
+	    limited "$(left 500)" up -d --wait --wait-timeout 150 "${stack[@]}"
+	    # The check stops the schedule, and a stored stop outlasts a restart.
+	    limited "$(left 530)" exec -T daemon dagster schedule start chain_schedule "${workspace[@]}"
+	    ;;
+	  check)
+	    # First, so a check that stops here leaves no outcome of an earlier one.
+	    runner /spike/lh_stack_checks.py forget
+	    require_target
+	    code=0
+	    found=$(runner /spike/lh_stack_checks.py find --seconds "$(left 420)") || code=$?
+	    case "$code" in
+	      0) ;;
+	      4) exit 0 ;; # the code location does not load, and every step is recorded
+	      *) exit "$code" ;;
+	    esac
+	    # A build of the image writes to stdout first, so only the last line counts.
+	    run=${found##*$'\n'}
+	    # One run is enough, and the run that goes on does not stop.
+	    limited "$(left 450)" exec -T daemon dagster schedule stop chain_schedule "${workspace[@]}"
+	    runner /spike/lh_stack_checks.py finish "$run" --seconds "$(left 420)"
+	    log=$(mktemp)
+	    # A report that failed gives no CSV, also when it printed a part.
+	    code=0
+	    report=$(limited "$(left 480)" exec -T dashboard python /spike/lh_start.py report 2> "$log") || code=$?
+	    if [ "$code" -eq 75 ]; then exit 75; fi
+	    if [ "$code" -ne 0 ]; then
+	      report=""
+	      # The last line of the masked log goes to the check as the reason. The line of just about the recipe says nothing.
+	      if masked=$(runner /spike/lh_report.py mask < "$log"); then
+	        printf '%s\n' "$masked" >&2
+	        report=$(printf '%s\n' "$masked" | grep -iv -e '^[[:space:]]*$' -e '^error: recipe ' | tail -n 1) || report=""
+	      else
+	        echo "the log of the report is not shown" >&2
+	      fi
+	    fi
+	    runner /spike/lh_stack_checks.py readers <<< "$report"
+	    ;;
+	  down)
+	    remove_stack
+	    ;;
+	esac
+
+# Spike #631: show the region, the lakehouses and the lakehouse usage of the spike project. It only reads.
+spike-lakehouse-check:
+	#!/usr/bin/env bash
+	{{_spike_access_prelude}}
+	for command in check usage; do
+	  uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py "$command"
+	done
+
+# Spike #631: create the lakehouse, which costs money, and write its settings to the cloud secrets file.
+# mode=resume continues an `up` that stopped or exited 75. Remove the lakehouse with `just spike-lakehouse-destroy`.
+spike-lakehouse-up mode='new':
+	#!/usr/bin/env bash
+	{{_spike_access_prelude}}
+	secrets={{quote(spike_lakehouse_secrets)}}
+	mode={{quote(mode)}}
+	case "$mode" in new|resume) ;; *) echo "mode must be new or resume" >&2; exit 2 ;; esac
+	called=no
+	remind() {
+	  if [ "$called" = no ] && [ -z "$(get LAKEHOUSE_SPIKE_ID)" ]; then return; fi
+	  echo "the lakehouse may be running and cost money" >&2
+	  echo "continue with: just spike-lakehouse-up resume" >&2
+	  echo "remove it with: just spike-lakehouse-destroy" >&2
+	}
+	trap 'code=$?; if [ "$code" -ne 0 ]; then remind; fi' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	args=("$mode")
+	if [ "$mode" = new ]; then
+	  dumps={{quote(spike_lakehouse_dumps)}}
+	  found=()
+	  for dump in "$dumps"/source-*.sql; do
+	    if [ -f "$dump" ]; then found+=("${dump##*/}"); fi
+	  done
+	  code=0
+	  {{_spike_lakehouse_limit}} 120 just _spike-lakehouse-compose local --profile run run --rm -T runner /spike/lh_chain.py reference ${found[@]+"${found[@]}"} || code=$?
+	  # lh_chain.py refuses with 3.
+	  case "$code" in
+	    0) ;;
+	    3)
+	      way="run just spike-lakehouse-local first"
+	      if [ -n "$(get LAKEHOUSE_SPIKE_ID)" ]; then way="{{_spike_lakehouse_start_over}}"; fi
+	      echo "no local reference of today, $way" >&2
+	      exit 1
+	      ;;
+	    75) echo "the check of the local reference is not done yet, run just spike-lakehouse-up again" >&2; exit 75 ;;
+	    *) echo "the check of the local reference could not run, see the error above" >&2; exit 1 ;;
+	  esac
+	  args=(up)
+	  # Without the address, lh_api.py stops when the region restricts addresses.
+	  ip=$(curl -4 -sSf --max-time 10 https://api.ipify.org) || ip=""
+	fi
+	# Store each line at once. The reader ignores signals and reads to the end, so no printed line is lost.
+	store() {
+	  trap '' INT TERM HUP
+	  local line failed=0
+	  while IFS= read -r line; do
+	    # The line can hold a secret, so the message does not show it.
+	    if [[ "$line" != LAKEHOUSE_SPIKE_*=* ]]; then echo "lh_api.py printed an unexpected line" >&2; failed=1; continue; fi
+	    put "${line%%=*}" "${line#*=}" || failed=1
+	  done
+	  return "$failed"
+	}
+	called=yes
+	left=$((480 - SECONDS))
+	set +e
+	# The address goes through the environment, because the process list shows arguments.
+	LAKEHOUSE_SPIKE_ALLOWED_IP="${ip:-}" LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" "${args[@]}" | store
+	status=("${PIPESTATUS[@]}")
+	set -e
+	if [ "${status[0]}" -ne 0 ]; then exit "${status[0]}"; fi
+	if [ "${status[1]}" -ne 0 ]; then exit 1; fi
+	echo "keys written to $secrets"
+	echo "the lakehouse runs and costs money, remove it with: just spike-lakehouse-destroy"
+
+# Spike #631: delete the lakehouse with its data, copy the reports, take the local environment down and remove the secrets files and dumps.
+spike-lakehouse-destroy:
+	#!/usr/bin/env bash
+	{{_spike_access_prelude}}
+	secrets={{quote(spike_lakehouse_secrets)}}
+	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse may still exist, run just spike-lakehouse-destroy again" >&2; fi' EXIT
+	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	# First, because only this step stops the cost. The reports are in a local volume.
+	# The copies take at most 6 times 32 seconds and the removal 62, so the recipe stays within 540 seconds.
+	code=0
+	left=$((250 - SECONDS))
+	LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" destroy || code=$?
+	if [ "$code" -eq 75 ]; then
+	  trap - EXIT
+	  echo "the deletion is not done yet, run just spike-lakehouse-destroy again" >&2
+	  exit 75
+	fi
+	if [ "$code" -ne 0 ]; then exit "$code"; fi
+	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
+	report="$cfg/ovhcloud-lakehouse-spike-report"
+	stamp=$(date -u +%Y%m%dT%H%M%SZ)
+	# Copy the output of a runner command to the report. A failed copy leaves no file and does not stop the clean-up.
+	keep() {
+	  local name="$1"; shift
+	  if {{_spike_lakehouse_limit}} 30 just _spike-lakehouse-compose local --profile run run --rm -T "$@" > "$report/$name.tmp" \
+	    && mv "$report/$name.tmp" "$report/$stamp-$name"; then return 0; fi
+	  rm -f "$report/$name.tmp" || true
+	  echo "warning: $name is not copied to the report" >&2
+	  return 1
+	}
+	if mkdir -p "$report" && chmod 700 "$report"; then
+	  for target in local ovh; do
+	    results=(-e "LH_RESULTS=/var/lib/parity/$target" runner /spike/lh_report.py)
+	    # Without steps there is no table to render.
+	    if keep "$target-steps.jsonl" "${results[@]}" raw steps.jsonl; then keep "$target-report.md" "${results[@]}" || true; fi
+	    keep "$target-findings.json" "${results[@]}" raw findings.json || true
+	  done
+	  echo "report: $report"
+	else
+	  echo "warning: cannot make $report, so no report is copied" >&2
+	fi
+	{{_spike_lakehouse_remove_local}}
+	rm -f "$secrets" "$secrets.bak"
+	echo "the lakehouse, the local environment, the secrets files and the dumps are gone"
+
+# Spike #631: take the local environment of the lakehouse spike down, with its local secrets file and dumps.
+# It needs no cloud access, and refuses while the cloud secrets file names a lakehouse.
+spike-lakehouse-down:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	{{_spike_lakehouse_refuse_cloud}}
+	# Compose makes the local secrets file when it is missing, and a failed down must not leave that one behind.
+	made={{quote(spike_lakehouse_local_secrets)}}
+	if [ ! -e "$made" ]; then trap 'rm -f "$made"' EXIT; fi
+	{{_spike_lakehouse_remove_local}}
+	echo "the local environment, its secrets file and the dumps are gone"
+
 # ─── Production / infra ───────────────────────────────────────────────────────
 
 # Shell prelude of the pad C recipes: validate env, drop ambient credentials, find the secrets file, define put and put_output.
@@ -3515,7 +4010,7 @@ padc-s3-key-replace env service:
 	echo "  just padc-s3-key-check $env $old_key"
 	finished=yes
 
-# Pad C (#131, #287): create the oauth2-proxy OIDC client in Zitadel, put it in Secret Manager and restart oauth2-proxy. It also sets the Entra IdP and gives demo-user the role hr-reader. Needs the mesh or the break-glass address.
+# Pad C (#131, #287): create the oauth2-proxy OIDC client in Zitadel, put it in Secret Manager and restart oauth2-proxy. It also sets the Entra IdP and gives demo-user the roles hr-reader and platform-user. Needs the mesh or the break-glass address.
 padc-oidc env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}
@@ -3768,10 +4263,10 @@ send_soap() {
   log="$(ki logs "job/soap-verify-$epoch")"
   latest="$(sed -nE 's/^(CreateTime|LogAppendTime):([0-9]+).*/\2/p' <<<"$log" | sort -n | tail -n 1)"
   if [ -z "$latest" ] || [ "$latest" -lt "$start_ms" ]; then
-    echo "no new message on srdp.hr.contract.changed: the last timestamp is ${latest:-absent}, the send started at $start_ms (ms, $skew_ms ms allowed for clock skew)" >&2
+    echo "no new message on hr.contract.changed: the last timestamp is ${latest:-absent}, the send started at $start_ms (ms, $skew_ms ms allowed for clock skew)" >&2
     exit 1
   fi
-  echo "new message on srdp.hr.contract.changed with timestamp $latest ms, the send started at $start_ms ms"
+  echo "new message on hr.contract.changed with timestamp $latest ms, the send started at $start_ms ms"
 }
 '''
 
@@ -3986,7 +4481,7 @@ padd-kafka-down env:
 	echo "Kafka of $env is off. These resources of integration/envs/$env still exist:"
 	echo "${remaining:-none}"
 
-# Pad D: send one signed SOAP message in dev, and check as the Kafka user verify that srdp.hr.contract.changed has an event with a timestamp from the send or later, with 5 seconds for clock skew. The check reads only timestamps, so it does not show which message made that event. Env PADD_SOAP_READY_TIMEOUT and PADD_JOB_TIMEOUT (seconds) override the waits.
+# Pad D: send one signed SOAP message in dev, and check as the Kafka user verify that hr.contract.changed has an event with a timestamp from the send or later, with 5 seconds for clock skew. The check reads only timestamps, so it does not show which message made that event. Env PADD_SOAP_READY_TIMEOUT and PADD_JOB_TIMEOUT (seconds) override the waits.
 padd-soap-send env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}
@@ -4975,11 +5470,11 @@ stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # wait_kafka SECONDS: wait until Strimzi has reconciled the last change of the Kafka resource and reports Ready.
 wait_kafka() {
 	local waited=0
-	until kubectl get kafka srdp-kafka -n "$ns" -o json 2>/dev/null | jq -e '.status.observedGeneration == .metadata.generation and any(.status.conditions[]?; .type == "Ready" and .status == "True")' > /dev/null; do
-		[ "$waited" -lt "$1" ] || { echo "Kafka srdp-kafka not Ready after $1 s" >&2; return 1; }
+	until kubectl get kafka integration -n "$ns" -o json 2>/dev/null | jq -e '.status.observedGeneration == .metadata.generation and any(.status.conditions[]?; .type == "Ready" and .status == "True")' > /dev/null; do
+		[ "$waited" -lt "$1" ] || { echo "Kafka integration not Ready after $1 s" >&2; return 1; }
 		sleep 10; waited=$((waited + 10))
 	done
-	echo "$(stamp) Kafka srdp-kafka Ready"
+	echo "$(stamp) Kafka integration Ready"
 }
 '''
 
@@ -5041,7 +5536,7 @@ _kafka-profile-spike-kustomization *hosts:
 			'      group: kafka.strimzi.io' \
 			'      version: v1' \
 			'      kind: Kafka' \
-			'      name: srdp-kafka' \
+			'      name: integration' \
 			'    patch: |-' \
 			'      - op: test' \
 			'        path: /spec/kafka/listeners/1/name' \
@@ -5061,7 +5556,7 @@ _kafka-profile-spike-kustomization *hosts:
 			'      group: apps' \
 			'      version: v1' \
 			'      kind: Deployment' \
-			'      name: srdp-kafka-connect' \
+			'      name: kafka-connect' \
 			'    patch: |-' \
 			'      - op: add' \
 			'        path: /spec/replicas' \
@@ -5106,7 +5601,7 @@ kafka-profile-spike-up:
 	}
 	# broker_nodes: print one line per broker pod with its broker ID, the public IPv4 of its node (ExternalIP, else InternalIP) and every address of its node.
 	broker_nodes() {
-		jq -nr --slurpfile n <(kubectl get nodes -o json) --slurpfile p <(kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o json) '
+		jq -nr --slurpfile n <(kubectl get nodes -o json) --slurpfile p <(kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o json) '
 			($n[0].items | map({key: .metadata.name, value: .status.addresses}) | from_entries) as $addr
 			| $p[0].items | sort_by(.metadata.name)[]
 			| ($addr[.spec.nodeName] // []) as $a
@@ -5124,8 +5619,8 @@ kafka-profile-spike-up:
 	tls_check() {
 		local rc=0 nodes addresses host port id
 		nodes=$(broker_nodes) || return 2
-		addresses=$(kubectl get kafka srdp-kafka -n "$ns" -o json | jq -r '.status.listeners[]? | select(.name == "external") | .addresses[]? | "\(.host) \(.port)"') || return 2
-		[ -n "$addresses" ] || { echo "no external address in the status of Kafka srdp-kafka" >&2; return 2; }
+		addresses=$(kubectl get kafka integration -n "$ns" -o json | jq -r '.status.listeners[]? | select(.name == "external") | .addresses[]? | "\(.host) \(.port)"') || return 2
+		[ -n "$addresses" ] || { echo "no external address in the status of Kafka integration" >&2; return 2; }
 		echo "step $1" >> "$pdir/tls-check.txt"
 		if tls_ok "$bootstrap_host" "$bootstrap_port"; then echo "bootstrap ok"; else echo "bootstrap fail"; rc=1; fi >> "$pdir/tls-check.txt"
 		while read -r host port; do
@@ -5137,8 +5632,8 @@ kafka-profile-spike-up:
 	# client_files BOOTSTRAP: write ca.pem, the cert, key and keystore per user, spike.env and connect-worker.properties to kafka-spike.
 	client_files() {
 		local u
-		kubectl get secret srdp-kafka-cluster-ca-cert -n "$ns" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$dir/ca.pem"
-		[ -s "$dir/ca.pem" ] || { echo "ca.crt of srdp-kafka-cluster-ca-cert is empty" >&2; return 1; }
+		kubectl get secret integration-cluster-ca-cert -n "$ns" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$dir/ca.pem"
+		[ -s "$dir/ca.pem" ] || { echo "ca.crt of integration-cluster-ca-cert is empty" >&2; return 1; }
 		for u in spike-connect spike-dagster spike-camel spike-probe subscriber; do
 			kubectl get secret "$u" -n "$ns" -o jsonpath='{.data.user\.crt}' | base64 -d > "$dir/$u.cert"
 			kubectl get secret "$u" -n "$ns" -o jsonpath='{.data.user\.key}' | base64 -d > "$dir/$u.key"
@@ -5194,7 +5689,7 @@ kafka-profile-spike-up:
 		record_pvs
 		echo "$(grep -c . "$pdir/pv-volumes.txt") PV volume IDs in $pdir/pv-volumes.txt"
 		read -r id bootstrap_host _ <<< "$(broker_nodes | head -n 1)"
-		bootstrap_port=$(kubectl get service srdp-kafka-kafka-external-bootstrap -n "$ns" -o jsonpath='{.spec.ports[0].nodePort}')
+		bootstrap_port=$(kubectl get service integration-kafka-external-bootstrap -n "$ns" -o jsonpath='{.spec.ports[0].nodePort}')
 		if [ -z "$bootstrap_host" ] || [ "$bootstrap_host" = - ] || [ -z "$bootstrap_port" ]; then echo "bootstrap address is empty" >&2; return 1; fi
 		client_files "$bootstrap_host:$bootstrap_port"
 		: > "$pdir/tls-check.txt"
@@ -5358,14 +5853,14 @@ kafka-profile-spike-upgrade version:
 	need_kubeconfig
 	# upgraded: true when the status reports both versions and the three broker pods run the version and are Ready.
 	upgraded() {
-		kubectl get kafka srdp-kafka -n "$ns" -o json | jq -e --arg v "$version" --arg m "$metadata" '.status.kafkaVersion == $v and .status.kafkaMetadataVersion == $m' > /dev/null || return 1
-		kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o json | jq -e --arg v "$version" '(.items | length) == 3 and all(.items[]; .metadata.annotations["strimzi.io/kafka-version"] == $v and any(.status.conditions[]?; .type == "Ready" and .status == "True"))' > /dev/null
+		kubectl get kafka integration -n "$ns" -o json | jq -e --arg v "$version" --arg m "$metadata" '.status.kafkaVersion == $v and .status.kafkaMetadataVersion == $m' > /dev/null || return 1
+		kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o json | jq -e --arg v "$version" '(.items | length) == 3 and all(.items[]; .metadata.annotations["strimzi.io/kafka-version"] == $v and any(.status.conditions[]?; .type == "Ready" and .status == "True"))' > /dev/null
 	}
 	upgrade() {
 		local start waited=0
 		start=$(date +%s)
-		echo "$(stamp) patch Kafka srdp-kafka to version $version with metadataVersion $metadata"
-		kubectl patch kafka srdp-kafka -n "$ns" --type=merge -p "$(jq -nc --arg v "$version" --arg m "$metadata" '{spec: {kafka: {version: $v, metadataVersion: $m}}}')"
+		echo "$(stamp) patch Kafka integration to version $version with metadataVersion $metadata"
+		kubectl patch kafka integration -n "$ns" --type=merge -p "$(jq -nc --arg v "$version" --arg m "$metadata" '{spec: {kafka: {version: $v, metadataVersion: $m}}}')"
 		until upgraded; do
 			[ "$waited" -lt 1800 ] || { echo "rolling update to $version not done after 1800 s" >&2; return 1; }
 			sleep 10; waited=$((waited + 10))
@@ -5398,7 +5893,7 @@ kafka-profile-spike-fault kind:
 	}
 	fault() {
 		local pod node base cluster pool instance start
-		pod=$(kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o jsonpath='{.items[0].metadata.name}')
+		pod=$(kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o jsonpath='{.items[0].metadata.name}')
 		[ -n "$pod" ] || { echo "no broker pod found" >&2; return 1; }
 		if [ "$kind" = broker ]; then
 			start=$(date +%s)
@@ -6266,7 +6761,7 @@ prod-uninstall:
 # ─── Scaleway lakehouse testrun (#349) ────────────────────────────────────────
 
 # Platform release of the Scaleway testrun, the same version as deploy/gitops/lakehouse/base/helmchart.yaml.
-scaleway_platform_version := "0.1.0-rc.22"
+scaleway_platform_version := "0.1.0-rc.24"
 
 # Shell prelude of the Scaleway recipes: drop ambient credentials, read scaleway.secrets, set the paths, define the shared checks and state functions.
 _scaleway_prelude := '''
@@ -6828,7 +7323,7 @@ _cluster-integration-down kubeconfig:
 	if [ "$failed" -ne 0 ]; then echo "a part of the integration layer may be left in the cluster, see the errors above" >&2; fi
 	exit "$failed"
 
-# Send one signed SOAP message in a cluster with the integration layer, and check that srdp.hr.contract.changed has an event from the send or later.
+# Send one signed SOAP message in a cluster with the integration layer, and check that hr.contract.changed has an event from the send or later.
 # Env INTEGRATION_JOB_TIMEOUT (seconds) overrides the wait for each Job.
 [positional-arguments]
 _cluster-soap-send kubeconfig:
@@ -6943,7 +7438,7 @@ azure_layers := "values.yaml values-prod.example.yaml values-platform.yaml value
 # Chart version of External Secrets Operator, the same pin as deploy/gitops/platform/base/helmrelease.yaml.
 azure_eso_version := "2.15.0"
 # Platform release that publishes the project images of the Azure testrun, see platform-release.yml.
-azure_platform_version := "0.1.0-rc.22"
+azure_platform_version := "0.1.0-rc.24"
 
 # Shell prelude of the Azure recipes: umask 077, the paths in ~/.config/platform, and exit 2 when a setting is missing.
 _azure_prelude := '''

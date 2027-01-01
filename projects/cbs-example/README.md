@@ -268,6 +268,8 @@ sequenceDiagram
     A-->>N: enriched result
 ```
 
+`POST /ingest/income` needs the role `platform-admin`, so the notebook asks for the access token of the user, which `https://api.srdp.localhost/token` shows.
+
 `income_by_province` and `population_enriched` (`src/etl/assets/enrichment.py`) live in their own `enrichment_job`, deliberately kept off `srdp_etl_job`'s cron schedule, `income_by_province` takes its data as run config rather than fetching it, so a scheduled run with no payload would overwrite real data with nothing.
 
 ### Your own access token, for calling the API outside a browser

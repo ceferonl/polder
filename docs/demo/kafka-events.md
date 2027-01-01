@@ -1,7 +1,7 @@
 # Kafka-events op de goudlaag
 
-De sensor `gold_event_sensor` publiceert na een geslaagde run één event per goudtabel op het topic `srdp.gold.materialized`.
-De dienst `srdp-gold-event-listener` leest het topic en toont elk event als één logregel.
+De sensor `gold_event_sensor` publiceert na een geslaagde run één event per goudtabel op het topic `lakehouse.gold.materialized`.
+De dienst `integration-gold-event-listener` leest het topic en toont elk event als één logregel.
 De demo vraagt de integratielaag, die start met `just integration-up -d` of `just demo-host-up`.
 De werking staat in [Integratie](../architecture/integration.md#goud-events-en-leveringen).
 

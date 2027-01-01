@@ -118,6 +118,9 @@ def __(mo):
         as its run config instead of fetching anything, and `population_enriched`
         joins it against the existing population data. No cron schedule
         involved, the run only happens because this cell called the API.
+
+        The API asks for the role `platform-admin`, because the call writes to
+        the lake. Copy your own access token from the page `/token` of the API.
         """
     )
 
@@ -180,6 +183,13 @@ def __(CBS_BASE, INCOME_TOPIC, PROVINCES, json, mo, urllib):
 
 
 @app.cell
+def __(mo):
+    api_token = mo.ui.text(kind="password", label="Access token")
+    api_token
+    return (api_token,)
+
+
+@app.cell
 def __(income_payload, mo):
     income_payload
     push_button = mo.ui.run_button(label="Push to API and trigger enrichment")
@@ -188,29 +198,32 @@ def __(income_payload, mo):
 
 
 @app.cell
-def __(API_BASE, income_payload, json, mo, push_button, urllib):
+def __(API_BASE, api_token, income_payload, json, mo, push_button, urllib):
     mo.stop(not push_button.value, mo.md("Click the button above to push the data."))
+    mo.stop(not api_token.value, mo.md("Enter your access token first."))
+    api_headers = {"Authorization": f"Bearer {api_token.value.strip()}"}
 
     push_request = urllib.request.Request(
         f"{API_BASE}/ingest/income",
         data=json.dumps(income_payload).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **api_headers},
         method="POST",
     )
     with urllib.request.urlopen(push_request) as push_resp:
         launch_result = json.load(push_resp)
     run_id = launch_result["run_id"]
     mo.md(f"Run launched: `{run_id}`")
-    return (run_id,)
+    return api_headers, run_id
 
 
 @app.cell
-def __(API_BASE, json, mo, run_id, time, urllib):
+def __(API_BASE, api_headers, json, mo, run_id, time, urllib):
     # Poll until the run finishes, or give up after 60s.
     status = "STARTED"
     for _ in range(30):
         runs_query = urllib.parse.urlencode({"limit": "1"})
-        with urllib.request.urlopen(f"{API_BASE}/dagster/runs?{runs_query}") as poll_resp:
+        poll_request = urllib.request.Request(f"{API_BASE}/dagster/runs?{runs_query}", headers=api_headers)
+        with urllib.request.urlopen(poll_request) as poll_resp:
             runs = json.load(poll_resp)["runs"]
         matching = [r for r in runs if r["runId"] == run_id]
         if matching and matching[0]["status"] in ("SUCCESS", "FAILURE"):

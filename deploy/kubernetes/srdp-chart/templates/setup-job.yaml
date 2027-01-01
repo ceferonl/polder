@@ -16,6 +16,9 @@ spec:
   backoffLimit: 2
   activeDeadlineSeconds: {{ .Values.setup.activeDeadlineSeconds }}
   template:
+    metadata:
+      labels:
+        app: srdp-setup
     spec:
       restartPolicy: OnFailure
       automountServiceAccountToken: false
