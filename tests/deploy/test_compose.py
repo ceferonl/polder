@@ -12,6 +12,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = REPO_ROOT / "deploy" / "docker" / "docker-compose.yml"
 DEV_OVERRIDE_FILE = REPO_ROOT / "deploy" / "docker" / "docker-compose.override.yml"
+LOGIN_TOKEN_DIR = REPO_ROOT / "deploy" / "zitadel-login"
 DOCKER = shutil.which("docker")
 # Required by docker-compose.yml, the just recipes pass it the same way.
 DOMAIN = tomllib.loads((REPO_ROOT / "srdp.toml").read_text())["deploy"]["domain"]
@@ -222,3 +223,19 @@ def test_dev_zitadel_runs_as_the_developer(tmp_path: Path, env: dict[str, str], 
     """In dev, Zitadel runs as SRDP_UID, and as the image's own user 1000 without it."""
     services = render_project(tmp_path, env, files=(COMPOSE_FILE, DEV_OVERRIDE_FILE))["services"]
     assert services["zitadel"]["user"] == user
+
+
+@pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
+@pytest.mark.parametrize("files", [(COMPOSE_FILE,), (COMPOSE_FILE, DEV_OVERRIDE_FILE)])
+def test_only_zitadel_and_login_mount_the_token(tmp_path: Path, files: tuple[Path, ...]) -> None:
+    """Zitadel writes the token of the login page in its own folder, and the login page only reads it."""
+    services = render_project(tmp_path, {}, files=files)["services"]
+    mounts = {
+        name: volume.get("read_only", False)
+        for name, service in services.items()
+        for volume in service.get("volumes", [])
+        if volume.get("source") == str(LOGIN_TOKEN_DIR)
+    }
+    assert mounts == {"zitadel": False, "zitadel-login": True}
+    written = services["zitadel"]["environment"]["ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH"]
+    assert written == services["zitadel-login"]["environment"]["ZITADEL_SERVICE_USER_TOKEN_FILE"]

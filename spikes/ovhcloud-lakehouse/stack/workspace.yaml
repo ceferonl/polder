@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MPL-2.0
+# The schedule of the chain looks for the location by the name hr.
+load_from:
+  - grpc_server:
+      host: code-hr
+      port: 3031
+      location_name: hr

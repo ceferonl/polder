@@ -71,7 +71,7 @@ Zij vervangt het image van de API door dat met de OEAPI-API, en regelt de login 
 Zij verhoogt ook het maximum aantal verbindingen van Postgres, en bevat OpenMetadata achter het profiel `openmetadata`.
 De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
-`just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
+`just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet, de uitkomst en hoe je een run [naast de logs in Loki legt](../security.md#compare-a-run-with-the-logs).
 Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
 De modi `quick` en `deep` testen daarna ook de vondsten uit de concept-advisories van de repository opnieuw, en `resume <run>` zet een afgekapte scan voort in plaats van opnieuw te beginnen.
 
@@ -238,7 +238,7 @@ Een map zonder manifest is geen bruikbare back-up.
 
 ## Invarianten
 
-- Elke service zonder `build` in `deploy/docker/docker-compose.yml` heeft standaard een image met een vaste digest: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest`.
+- In Compose heeft elke service zonder `build` uit het basisbestand standaard een image met een vaste digest, en koppelt geen service `deploy/docker` als geheel aan: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest` en `tests/deploy/test_compose_demo_host.py:test_no_service_mounts_the_compose_folder`.
 - De chart rendert geen secret van het platform zelf, met de basiswaarden, de lokale waarden en een externe Postgres: `tests/deploy/test_chart.py:test_chart_renders_no_platform_secret`.
 - marimo accepteert op Compose en in de chart alleen een WebSocket van zijn publieke adres: `tests/deploy/test_compose.py:test_marimo_accepts_its_public_origin` en `tests/deploy/test_chart.py:test_marimo_accepts_its_public_origin`.
 - Een nieuwe versie van een ConfigMap uit een chart herstart elke pod die hem leest, behalve [de code locations van Dagster](../06-deployment.md#configuration-changes): `tests/deploy/test_chart_restarts.py:test_changed_config_restarts_its_readers`.

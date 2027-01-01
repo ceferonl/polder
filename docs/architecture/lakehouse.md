@@ -76,6 +76,7 @@ Op 25 december 2026 gaf `just lake-parity` twee keer gelijke Gold- en Platinum-t
 Die runs draaiden op de Compose-stack van `demo-host`, en dat was geen verse installatie.
 Iceberg als standaard is [later werk](../reference/roadmap.md).
 Een run op Kubernetes met Iceberg is niet getest.
+In een spike draaide de HR-keten met twee omwegen op [het beheerde Lakehouse van OVHcloud](../reference/ovhcloud-beheerd-lakehouse.md), en Lakekeeper blijft de catalogus tot aan de voorwaarden in die notitie is voldaan.
 
 Op DuckLake hoort een snapshot bij de hele catalogus, en op Iceberg heeft elke tabel eigen snapshots.
 Een versie op Iceberg is de laatste snapshot van één schrijfactie, en het technische schema `_lake` houdt een register van die versies bij voor elke tabel die `LakeIOManager` schrijft.
