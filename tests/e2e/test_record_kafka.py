@@ -37,10 +37,10 @@ APPLY_LOG = (
     f'        id = "{KAFKA_ID}"\n      ~ version = "4.2" -> "4.3"\n    }}\ntotal: EUR 1.11\n'
 )
 FAULT_LOGS = {
-    "broker": "2027-01-15T08:30:00Z delete pod srdp-kafka-brokers-0\n"
-    "2027-01-15T08:30:36Z pod srdp-kafka-brokers-0 Ready after 36 s\n",
-    "node": "2027-01-15T08:30:00Z hard reboot of node pool-a with broker pod srdp-kafka-brokers-0\n"
-    "2027-01-15T08:31:15Z pod srdp-kafka-brokers-0 Ready after 75 s\n",
+    "broker": "2027-01-15T08:30:00Z delete pod integration-brokers-0\n"
+    "2027-01-15T08:30:36Z pod integration-brokers-0 Ready after 36 s\n",
+    "node": "2027-01-15T08:30:00Z hard reboot of node pool-a with broker pod integration-brokers-0\n"
+    "2027-01-15T08:31:15Z pod integration-brokers-0 Ready after 75 s\n",
 }
 PROBE_LOG = 'probe: {"sent":1204,"received":1204,"unique":1204,"duplicates":0,"lost":0,"failed":0}\n'
 COUNTS = "verstuurd   1204\nontvangen   1204\ndubbel      0\nverloren    0"
@@ -174,7 +174,7 @@ def _api(version: str = "4.2", status: str = "READY") -> FakePrograms:
 def _pods(*down: int, gone: tuple[int, ...] = ()) -> str:
     items = [
         {
-            "metadata": {"name": f"srdp-kafka-brokers-{number}"},
+            "metadata": {"name": f"integration-brokers-{number}"},
             "status": {"conditions": [{"type": "Ready", "status": "False" if number in down else "True"}]},
         }
         for number in range(3)
@@ -421,7 +421,7 @@ def test_fault_keeps_the_table_of_the_outage(
     rows = [line.split(maxsplit=1) for line in outage.shown.splitlines()[-3:]]
     assert rows == [["0", "Not ready   4.2"], ["1", "Ready       4.2"], ["2", "Ready       4.2"]]
     assert "broker 0 niet klaar" in outage.texts[-1]
-    assert back.shown == f"just kafka-profile-spike-fault {kind}\npod srdp-kafka-brokers-0 Ready after {seconds} s"
+    assert back.shown == f"just kafka-profile-spike-fault {kind}\npod integration-brokers-0 Ready after {seconds} s"
     assert back.texts[-1].startswith(f"Na {seconds} seconden was broker 0 ")
 
 

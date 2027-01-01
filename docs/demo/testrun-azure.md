@@ -388,9 +388,10 @@ De kolom Azure beschrijft de code van de testrun van 27 december 2026.
 Deze afkortingen staan in de tabel.
 
 - **OKMS** is de secret manager van OVHcloud, die External Secrets uitleest.
-- **Bootstrap Azure** is `srdp-kafka-kafka-bootstrap.kafka-profile.svc:9093`.
+- **Bootstrap Azure** is `integration-kafka-bootstrap.kafka-profile.svc:9093`.
+  Tijdens de testrun heette het Kafka-cluster nog `srdp-kafka`.
 - **Bootstrap OVHcloud** is het adres van de managed Kafka uit het veld `bootstrap` in OKMS.
-- **Cluster-CA** is de CA van Strimzi uit het Secret `srdp-kafka-cluster-ca-cert`, die de brokers ondertekent.
+- **Cluster-CA** is de CA van Strimzi uit het Secret `integration-cluster-ca-cert`, die de brokers ondertekent.
 - **Postgres-host** is de beheerde Postgres uit het Secret `srdp-chart-values` of `integration-db`.
 
 | Koppeling | Compose | OVHcloud | Azure |

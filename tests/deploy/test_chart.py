@@ -1966,7 +1966,7 @@ def test_gated_hosts_match_compose(local: list[Manifest]) -> None:
 
 
 PROJECT_REGISTRY = tomllib.loads((REPO_ROOT / "srdp.toml").read_text())["deploy"]["project_registry"]
-OWN_REGISTRY_IMAGES = {"srdp-oeapi-api", "hr", "srdp-hr-dashboard", "srdp-platform-setup", "platform-hub"}
+OWN_REGISTRY_IMAGES = {"oeapi-api", "hr", "hr-dashboard", "platform-setup", "platform-hub"}
 
 
 def chart_version() -> str:
@@ -1982,9 +1982,9 @@ def test_project_images_come_from_project_registry() -> None:
     assert all(i.startswith(f"{PROJECT_REGISTRY}/") for i in own), own
     # The chart's own images follow the chart version, the subchart image is pinned by a release.
     assert set(own) == {
-        f"{PROJECT_REGISTRY}/srdp-oeapi-api:{chart_version()}",
-        f"{PROJECT_REGISTRY}/srdp-hr-dashboard:{chart_version()}",
-        f"{PROJECT_REGISTRY}/srdp-platform-setup:{chart_version()}",
+        f"{PROJECT_REGISTRY}/oeapi-api:{chart_version()}",
+        f"{PROJECT_REGISTRY}/hr-dashboard:{chart_version()}",
+        f"{PROJECT_REGISTRY}/platform-setup:{chart_version()}",
         f"{PROJECT_REGISTRY}/hr:{chart_version()}",
         f"{PROJECT_REGISTRY}/hr:dev",
         f"{PROJECT_REGISTRY}/platform-hub:{chart_version()}",
@@ -2006,23 +2006,20 @@ def setup_image(*values_files: str, set_values: tuple[str, ...] = ()) -> str:
 )
 def test_setup_job_runs_the_project_image(values_files: tuple[str, ...]) -> None:
     """The chart sets keys that only the setup image of this demo reads, so every layer uses it."""
-    assert setup_image(*values_files) == f"{PROJECT_REGISTRY}/srdp-platform-setup:{chart_version()}"
+    assert setup_image(*values_files) == f"{PROJECT_REGISTRY}/platform-setup:{chart_version()}"
 
 
 def test_setup_image_tag_can_be_set() -> None:
     """A deploy from a checkout picks the setup image of a published release."""
     image = setup_image("values-prod.example.yaml", set_values=("setup.image.tag=0.1.0-rc.5",))
-    assert image == f"{PROJECT_REGISTRY}/srdp-platform-setup:0.1.0-rc.5"
+    assert image == f"{PROJECT_REGISTRY}/platform-setup:0.1.0-rc.5"
 
 
 def test_kind_builds_and_loads_the_setup_image() -> None:
     """Kind never pulls, so the image of the setup Job is built and loaded."""
     recipe = (REPO_ROOT / "Justfile").read_text().split("\nkind-load-images:", 1)[1].split("\n\n", 1)[0]
-    assert (
-        "docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile ."
-        in recipe
-    )
-    assert "{{project_registry}}/srdp-platform-setup:dev" in recipe.split("kind load docker-image", 1)[1]
+    assert "docker build -t {{project_registry}}/platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile ." in recipe
+    assert "{{project_registry}}/platform-setup:dev" in recipe.split("kind load docker-image", 1)[1]
 
 
 def test_kind_builds_and_loads_the_hub_image() -> None:
@@ -2044,9 +2041,9 @@ def test_project_image_follows_global_image_tag() -> None:
         render("values.yaml", "values-platform.yaml", "values-hr.yaml", set_values=("global.imageTag=dev",))
     )
     assert {i for i in images if image_name(i) in OWN_REGISTRY_IMAGES} == {
-        f"{PROJECT_REGISTRY}/srdp-oeapi-api:dev",
-        f"{PROJECT_REGISTRY}/srdp-hr-dashboard:dev",
-        f"{PROJECT_REGISTRY}/srdp-platform-setup:dev",
+        f"{PROJECT_REGISTRY}/oeapi-api:dev",
+        f"{PROJECT_REGISTRY}/hr-dashboard:dev",
+        f"{PROJECT_REGISTRY}/platform-setup:dev",
         f"{PROJECT_REGISTRY}/hr:dev",
         f"{PROJECT_REGISTRY}/platform-hub:dev",
     }
@@ -2067,12 +2064,12 @@ def test_platform_overlay_keeps_pull_policy(deployment: str, values_files: tuple
 
 
 def test_streamlit_is_the_hr_report() -> None:
-    """values-hr.yaml runs srdp-hr-dashboard with the reader key and behind the role hr-reader."""
+    """values-hr.yaml runs hr-dashboard with the reader key and behind the role hr-reader."""
     manifests = render(
         "values.yaml", "values-local.yaml", "values-platform.yaml", "values-hr.yaml", "values-local-s3.yaml"
     )
     spec = find(manifests, "Deployment", "streamlit")["spec"]["template"]["spec"]
-    assert image_name(spec["containers"][0]["image"]) == "srdp-hr-dashboard"
+    assert image_name(spec["containers"][0]["image"]) == "hr-dashboard"
     refs = [ref for c in containers(spec) for ref in s3_key_refs(c.get("env", []))]
     assert {ref["name"] for ref in refs} == {READER_KEY}
     assert WRITER_KEY not in yaml.safe_dump(spec)
@@ -2114,9 +2111,9 @@ def test_packaged_chart_pins_platform_version(tmp_path: Path) -> None:
     )
     own = [i for i in images if image_name(i) in OWN_REGISTRY_IMAGES]
     assert set(own) == {
-        f"{PROJECT_REGISTRY}/srdp-oeapi-api:0.1.0-rc.1",
-        f"{PROJECT_REGISTRY}/srdp-hr-dashboard:0.1.0-rc.1",
-        f"{PROJECT_REGISTRY}/srdp-platform-setup:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/oeapi-api:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/hr-dashboard:0.1.0-rc.1",
+        f"{PROJECT_REGISTRY}/platform-setup:0.1.0-rc.1",
         f"{PROJECT_REGISTRY}/hr:0.1.0-rc.1",
         f"{PROJECT_REGISTRY}/platform-hub:0.1.0-rc.1",
     }
@@ -2150,7 +2147,7 @@ def test_platform_layer_alone_has_no_hr() -> None:
     """values-platform.yaml turns on the OEAPI without a database, code location, job or dashboard of HR."""
     manifests = render("values.yaml", "values-platform.yaml")
     images = {image_name(i) for i in manifest_images(manifests)}
-    assert images & OWN_REGISTRY_IMAGES == {"srdp-oeapi-api", "srdp-platform-setup", "platform-hub"}
+    assert images & OWN_REGISTRY_IMAGES == {"oeapi-api", "platform-setup", "platform-hub"}
     assert "OEAPI_ISSUER" in pod_env(manifests, "Deployment", "api")
     assert not {m["metadata"]["name"] for m in manifests} & {"hr-source-seed", "srdp-dagster-user-deployments-hr"}
 
@@ -2905,7 +2902,7 @@ def test_image_tag_drops_build_metadata(tmp_path: Path) -> None:
     )
     images = manifest_images(manifests)
     assert not [i for i in images if "+" in i], images
-    assert next(i for i in images if image_name(i) == "srdp-oeapi-api").endswith(":0.1.0-rc.4")
+    assert next(i for i in images if image_name(i) == "oeapi-api").endswith(":0.1.0-rc.4")
 
 
 def seed_job_container(manifests: list[Manifest]) -> Manifest:
@@ -3697,10 +3694,10 @@ def test_padc_service_reads_only_its_s3_key(padc: list[Manifest], name: str, sec
 
 
 PADC_APP_IMAGES = {
-    "api": "srdp-oeapi-api",
+    "api": "oeapi-api",
     "duckdb-ui": "duckdb-ui",
     "marimo": "marimo",
-    "streamlit": "srdp-hr-dashboard",
+    "streamlit": "hr-dashboard",
 }
 
 

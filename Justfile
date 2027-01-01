@@ -58,12 +58,12 @@ help:
 
 # ─── Local development ────────────────────────────────────────────────────────
 
-# Build the project images (hr, srdp-oeapi-api, srdp-hr-dashboard), tagged dev, and load them into kind
+# Build the project images (hr, oeapi-api, hr-dashboard), tagged dev, and load them into kind
 kind-load-project-images: kind-up
 	{{_kind_env}} && docker build -t {{project_registry}}/hr:dev -f projects/hr/Dockerfile .
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-oeapi-api:dev -f projects/oeapi/Dockerfile .
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-hr-dashboard:dev -f projects/hr/report/Dockerfile .
-	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/srdp-oeapi-api:dev {{project_registry}}/srdp-hr-dashboard:dev --name srdp
+	{{_kind_env}} && docker build -t {{project_registry}}/oeapi-api:dev -f projects/oeapi/Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/hr-dashboard:dev -f projects/hr/report/Dockerfile .
+	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/oeapi-api:dev {{project_registry}}/hr-dashboard:dev --name srdp
 
 # Trust mkcert's local CA (no-op once done), generate TLS certs for the local Docker Compose stack
 # and render the Zitadel scrape job of the monitoring profile, which checks that certificate
@@ -89,7 +89,7 @@ dhi-login:
 
 # Build all images, tagged dev, and load them into kind
 kind-load-images: kind-up
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
 	{{_kind_env}} && docker build -t {{platform_registry}}/dagster-webserver:dev -f deploy/docker/dagster-webserver.Dockerfile .
 	{{_kind_env}} && docker build -t {{platform_registry}}/duckdb-ui:dev --build-arg DUCKDB_EXTENSIONS="${DUCKDB_EXTENSIONS:-}" -f services/duckdb-ui/Dockerfile .
 	{{_kind_env}} && docker build -t {{project_registry}}/platform-hub:dev -f services/hub/Dockerfile .
@@ -98,7 +98,7 @@ kind-load-images: kind-up
 	{{_kind_env}} && docker build -t {{registry}}/srdp-api:dev -f projects/cbs-example/api/Dockerfile .
 	{{_kind_env}} && docker build -t {{registry}}/streamlit:dev -f projects/cbs-example/streamlit/Dockerfile .
 	{{_kind_env}} && kind load docker-image \
-		{{project_registry}}/srdp-platform-setup:dev \
+		{{project_registry}}/platform-setup:dev \
 		{{platform_registry}}/dagster-webserver:dev \
 		{{platform_registry}}/duckdb-ui:dev \
 		{{project_registry}}/platform-hub:dev \
@@ -320,7 +320,7 @@ soap-send case:
 # Read the event topic and the dead-letter topic of camel as admin: follow them, or dump both from the start.
 # The client config is built in the kafka container from its own JAAS setting, so the password stays there.
 hr-contract-events mode='follow':
-	case {{quote(mode)}} in follow|dump) ;; *) echo "Unknown mode '"{{quote(mode)}}"'. Use follow or dump." >&2; exit 2;; esac && cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T kafka bash -c 'set -eu; conf=/tmp/soap-events.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; consume=/opt/kafka/bin/kafka-console-consumer.sh; if [ "$1" = dump ]; then eol=$(printf "|EOR|\n_"); rc=0; for topic in srdp.hr.contract.changed srdp.hr.contract.changed.dlt; do echo "== $topic"; "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --topic "$topic" --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property headers.separator="|#|" --formatter-property key.separator="|K|" --formatter-property line.separator="${eol%_}" || rc=$?; done; exit "$rc"; else "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --include "srdp[.]hr[.]contract[.]changed([.]dlt)?" --formatter-property print.headers=true --formatter-property print.topic=true; fi' bash {{quote(mode)}}
+	case {{quote(mode)}} in follow|dump) ;; *) echo "Unknown mode '"{{quote(mode)}}"'. Use follow or dump." >&2; exit 2;; esac && cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' {{integration_compose}} exec -T kafka bash -c 'set -eu; conf=/tmp/soap-events.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; consume=/opt/kafka/bin/kafka-console-consumer.sh; if [ "$1" = dump ]; then eol=$(printf "|EOR|\n_"); rc=0; for topic in hr.contract.changed hr.contract.changed.dlt; do echo "== $topic"; "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --topic "$topic" --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property headers.separator="|#|" --formatter-property key.separator="|K|" --formatter-property line.separator="${eol%_}" || rc=$?; done; exit "$rc"; else "$consume" --bootstrap-server kafka:9092 --command-config "$conf" --include "hr[.]contract[.]changed([.]dlt)?" --formatter-property print.headers=true --formatter-property print.topic=true; fi' bash {{quote(mode)}}
 
 # Stop or start uc3-camel or uc3-sftp-receiver, to show a delivery with a stopped receiver.
 uc3 action service:
@@ -393,7 +393,7 @@ uc3-dlt:
 	set -euo pipefail
 	cd deploy/docker
 	if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{integration_compose}}"; fi
-	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T kafka bash -c 'set -eu; conf=/tmp/uc3-dlt.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --command-config "$conf" --topic srdp.uc3.dlt --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.value=false --formatter-property headers.separator="|#|"'
+	SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose exec -T kafka bash -c 'set -eu; conf=/tmp/uc3-dlt.properties; trap "rm -f $conf" EXIT; umask 077; jaas="${KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG%% user_*};"; printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=PLAIN\nsasl.jaas.config=%s\n" "$jaas" > "$conf"; /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --command-config "$conf" --topic hr.employee.delivery.dlt --from-beginning --timeout-ms 10000 --formatter-property print.headers=true --formatter-property print.value=false --formatter-property headers.separator="|#|"'
 
 # List the CSV files in the SFTP receiver, or show one file by name.
 uc3-files name='':
@@ -4263,10 +4263,10 @@ send_soap() {
   log="$(ki logs "job/soap-verify-$epoch")"
   latest="$(sed -nE 's/^(CreateTime|LogAppendTime):([0-9]+).*/\2/p' <<<"$log" | sort -n | tail -n 1)"
   if [ -z "$latest" ] || [ "$latest" -lt "$start_ms" ]; then
-    echo "no new message on srdp.hr.contract.changed: the last timestamp is ${latest:-absent}, the send started at $start_ms (ms, $skew_ms ms allowed for clock skew)" >&2
+    echo "no new message on hr.contract.changed: the last timestamp is ${latest:-absent}, the send started at $start_ms (ms, $skew_ms ms allowed for clock skew)" >&2
     exit 1
   fi
-  echo "new message on srdp.hr.contract.changed with timestamp $latest ms, the send started at $start_ms ms"
+  echo "new message on hr.contract.changed with timestamp $latest ms, the send started at $start_ms ms"
 }
 '''
 
@@ -4481,7 +4481,7 @@ padd-kafka-down env:
 	echo "Kafka of $env is off. These resources of integration/envs/$env still exist:"
 	echo "${remaining:-none}"
 
-# Pad D: send one signed SOAP message in dev, and check as the Kafka user verify that srdp.hr.contract.changed has an event with a timestamp from the send or later, with 5 seconds for clock skew. The check reads only timestamps, so it does not show which message made that event. Env PADD_SOAP_READY_TIMEOUT and PADD_JOB_TIMEOUT (seconds) override the waits.
+# Pad D: send one signed SOAP message in dev, and check as the Kafka user verify that hr.contract.changed has an event with a timestamp from the send or later, with 5 seconds for clock skew. The check reads only timestamps, so it does not show which message made that event. Env PADD_SOAP_READY_TIMEOUT and PADD_JOB_TIMEOUT (seconds) override the waits.
 padd-soap-send env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}
@@ -5470,11 +5470,11 @@ stamp() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # wait_kafka SECONDS: wait until Strimzi has reconciled the last change of the Kafka resource and reports Ready.
 wait_kafka() {
 	local waited=0
-	until kubectl get kafka srdp-kafka -n "$ns" -o json 2>/dev/null | jq -e '.status.observedGeneration == .metadata.generation and any(.status.conditions[]?; .type == "Ready" and .status == "True")' > /dev/null; do
-		[ "$waited" -lt "$1" ] || { echo "Kafka srdp-kafka not Ready after $1 s" >&2; return 1; }
+	until kubectl get kafka integration -n "$ns" -o json 2>/dev/null | jq -e '.status.observedGeneration == .metadata.generation and any(.status.conditions[]?; .type == "Ready" and .status == "True")' > /dev/null; do
+		[ "$waited" -lt "$1" ] || { echo "Kafka integration not Ready after $1 s" >&2; return 1; }
 		sleep 10; waited=$((waited + 10))
 	done
-	echo "$(stamp) Kafka srdp-kafka Ready"
+	echo "$(stamp) Kafka integration Ready"
 }
 '''
 
@@ -5536,7 +5536,7 @@ _kafka-profile-spike-kustomization *hosts:
 			'      group: kafka.strimzi.io' \
 			'      version: v1' \
 			'      kind: Kafka' \
-			'      name: srdp-kafka' \
+			'      name: integration' \
 			'    patch: |-' \
 			'      - op: test' \
 			'        path: /spec/kafka/listeners/1/name' \
@@ -5556,7 +5556,7 @@ _kafka-profile-spike-kustomization *hosts:
 			'      group: apps' \
 			'      version: v1' \
 			'      kind: Deployment' \
-			'      name: srdp-kafka-connect' \
+			'      name: kafka-connect' \
 			'    patch: |-' \
 			'      - op: add' \
 			'        path: /spec/replicas' \
@@ -5601,7 +5601,7 @@ kafka-profile-spike-up:
 	}
 	# broker_nodes: print one line per broker pod with its broker ID, the public IPv4 of its node (ExternalIP, else InternalIP) and every address of its node.
 	broker_nodes() {
-		jq -nr --slurpfile n <(kubectl get nodes -o json) --slurpfile p <(kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o json) '
+		jq -nr --slurpfile n <(kubectl get nodes -o json) --slurpfile p <(kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o json) '
 			($n[0].items | map({key: .metadata.name, value: .status.addresses}) | from_entries) as $addr
 			| $p[0].items | sort_by(.metadata.name)[]
 			| ($addr[.spec.nodeName] // []) as $a
@@ -5619,8 +5619,8 @@ kafka-profile-spike-up:
 	tls_check() {
 		local rc=0 nodes addresses host port id
 		nodes=$(broker_nodes) || return 2
-		addresses=$(kubectl get kafka srdp-kafka -n "$ns" -o json | jq -r '.status.listeners[]? | select(.name == "external") | .addresses[]? | "\(.host) \(.port)"') || return 2
-		[ -n "$addresses" ] || { echo "no external address in the status of Kafka srdp-kafka" >&2; return 2; }
+		addresses=$(kubectl get kafka integration -n "$ns" -o json | jq -r '.status.listeners[]? | select(.name == "external") | .addresses[]? | "\(.host) \(.port)"') || return 2
+		[ -n "$addresses" ] || { echo "no external address in the status of Kafka integration" >&2; return 2; }
 		echo "step $1" >> "$pdir/tls-check.txt"
 		if tls_ok "$bootstrap_host" "$bootstrap_port"; then echo "bootstrap ok"; else echo "bootstrap fail"; rc=1; fi >> "$pdir/tls-check.txt"
 		while read -r host port; do
@@ -5632,8 +5632,8 @@ kafka-profile-spike-up:
 	# client_files BOOTSTRAP: write ca.pem, the cert, key and keystore per user, spike.env and connect-worker.properties to kafka-spike.
 	client_files() {
 		local u
-		kubectl get secret srdp-kafka-cluster-ca-cert -n "$ns" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$dir/ca.pem"
-		[ -s "$dir/ca.pem" ] || { echo "ca.crt of srdp-kafka-cluster-ca-cert is empty" >&2; return 1; }
+		kubectl get secret integration-cluster-ca-cert -n "$ns" -o jsonpath='{.data.ca\.crt}' | base64 -d > "$dir/ca.pem"
+		[ -s "$dir/ca.pem" ] || { echo "ca.crt of integration-cluster-ca-cert is empty" >&2; return 1; }
 		for u in spike-connect spike-dagster spike-camel spike-probe subscriber; do
 			kubectl get secret "$u" -n "$ns" -o jsonpath='{.data.user\.crt}' | base64 -d > "$dir/$u.cert"
 			kubectl get secret "$u" -n "$ns" -o jsonpath='{.data.user\.key}' | base64 -d > "$dir/$u.key"
@@ -5689,7 +5689,7 @@ kafka-profile-spike-up:
 		record_pvs
 		echo "$(grep -c . "$pdir/pv-volumes.txt") PV volume IDs in $pdir/pv-volumes.txt"
 		read -r id bootstrap_host _ <<< "$(broker_nodes | head -n 1)"
-		bootstrap_port=$(kubectl get service srdp-kafka-kafka-external-bootstrap -n "$ns" -o jsonpath='{.spec.ports[0].nodePort}')
+		bootstrap_port=$(kubectl get service integration-kafka-external-bootstrap -n "$ns" -o jsonpath='{.spec.ports[0].nodePort}')
 		if [ -z "$bootstrap_host" ] || [ "$bootstrap_host" = - ] || [ -z "$bootstrap_port" ]; then echo "bootstrap address is empty" >&2; return 1; fi
 		client_files "$bootstrap_host:$bootstrap_port"
 		: > "$pdir/tls-check.txt"
@@ -5853,14 +5853,14 @@ kafka-profile-spike-upgrade version:
 	need_kubeconfig
 	# upgraded: true when the status reports both versions and the three broker pods run the version and are Ready.
 	upgraded() {
-		kubectl get kafka srdp-kafka -n "$ns" -o json | jq -e --arg v "$version" --arg m "$metadata" '.status.kafkaVersion == $v and .status.kafkaMetadataVersion == $m' > /dev/null || return 1
-		kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o json | jq -e --arg v "$version" '(.items | length) == 3 and all(.items[]; .metadata.annotations["strimzi.io/kafka-version"] == $v and any(.status.conditions[]?; .type == "Ready" and .status == "True"))' > /dev/null
+		kubectl get kafka integration -n "$ns" -o json | jq -e --arg v "$version" --arg m "$metadata" '.status.kafkaVersion == $v and .status.kafkaMetadataVersion == $m' > /dev/null || return 1
+		kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o json | jq -e --arg v "$version" '(.items | length) == 3 and all(.items[]; .metadata.annotations["strimzi.io/kafka-version"] == $v and any(.status.conditions[]?; .type == "Ready" and .status == "True"))' > /dev/null
 	}
 	upgrade() {
 		local start waited=0
 		start=$(date +%s)
-		echo "$(stamp) patch Kafka srdp-kafka to version $version with metadataVersion $metadata"
-		kubectl patch kafka srdp-kafka -n "$ns" --type=merge -p "$(jq -nc --arg v "$version" --arg m "$metadata" '{spec: {kafka: {version: $v, metadataVersion: $m}}}')"
+		echo "$(stamp) patch Kafka integration to version $version with metadataVersion $metadata"
+		kubectl patch kafka integration -n "$ns" --type=merge -p "$(jq -nc --arg v "$version" --arg m "$metadata" '{spec: {kafka: {version: $v, metadataVersion: $m}}}')"
 		until upgraded; do
 			[ "$waited" -lt 1800 ] || { echo "rolling update to $version not done after 1800 s" >&2; return 1; }
 			sleep 10; waited=$((waited + 10))
@@ -5893,7 +5893,7 @@ kafka-profile-spike-fault kind:
 	}
 	fault() {
 		local pod node base cluster pool instance start
-		pod=$(kubectl get pods -n "$ns" -l strimzi.io/cluster=srdp-kafka,strimzi.io/pool-name=brokers -o jsonpath='{.items[0].metadata.name}')
+		pod=$(kubectl get pods -n "$ns" -l strimzi.io/cluster=integration,strimzi.io/pool-name=brokers -o jsonpath='{.items[0].metadata.name}')
 		[ -n "$pod" ] || { echo "no broker pod found" >&2; return 1; }
 		if [ "$kind" = broker ]; then
 			start=$(date +%s)
@@ -7323,7 +7323,7 @@ _cluster-integration-down kubeconfig:
 	if [ "$failed" -ne 0 ]; then echo "a part of the integration layer may be left in the cluster, see the errors above" >&2; fi
 	exit "$failed"
 
-# Send one signed SOAP message in a cluster with the integration layer, and check that srdp.hr.contract.changed has an event from the send or later.
+# Send one signed SOAP message in a cluster with the integration layer, and check that hr.contract.changed has an event from the send or later.
 # Env INTEGRATION_JOB_TIMEOUT (seconds) overrides the wait for each Job.
 [positional-arguments]
 _cluster-soap-send kubeconfig:

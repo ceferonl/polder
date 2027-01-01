@@ -15,7 +15,7 @@ INTEGRATION_STAGES = ("rollout", "uc3", "soap")
 HEADING = "De integratielaag bij OVHcloud"
 RELEASES = ("gravitee", "integration")
 WORKLOADS = ("kafka-connect", "uc3", "camel-soap", "gravitee-apim-gateway")
-SOAP_TOPIC = "srdp.hr.contract.changed"
+SOAP_TOPIC = "hr.contract.changed"
 # A file with only a header has no employee in it.
 MIN_CSV_LINES = 2
 MILLISECONDS = 1000

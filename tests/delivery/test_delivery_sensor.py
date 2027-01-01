@@ -19,6 +19,13 @@ from srdp.delivery.delivery_sensor import (
 )
 from srdp.delivery.model import DeliveryEventSettings
 
+OLD_CURSORS = [
+    '{"cluster_id": "cluster-1", "topic": "demo.edu.old", "next_offset": 7}',
+    '{"cluster_id": "cluster-1", "next_offset": 7}',
+    "12",
+    "-2",
+]
+
 
 def fake_clock(*times: float):
     """Return a clock that gives the times in order and then the last one."""
@@ -52,17 +59,19 @@ def test_same_cluster_continues(dagster_instance):
     """On the cluster of the cursor, the sensor starts at its offset and stores the offset after the last message."""
     consumer = FakeConsumer([delivery(offset=7), delivery(offset=8)])
 
-    result = tick(dagster_instance, consumer, '{"cluster_id": "cluster-1", "next_offset": 7}')
+    result = tick(
+        dagster_instance, consumer, '{"cluster_id": "cluster-1", "topic": "demo.edu.delivered", "next_offset": 7}'
+    )
 
     assert [(part.topic, part.partition, part.offset) for part in consumer.assigned] == [(ROUTE.topic, 0, 7)]
     assert len(result.asset_events) == 2
-    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "next_offset": 9}
+    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "topic": ROUTE.topic, "next_offset": 9}
 
 
 def test_new_cluster_starts_at_beginning(dagster_instance):
     """The first delivery of a second Kafka is reported, although the cursor of the first Kafka is past its offset."""
     first = tick(dagster_instance, FakeConsumer([delivery(offset=0)], cluster_id="cluster-1"), None)
-    assert json.loads(first.cursor) == {"cluster_id": "cluster-1", "next_offset": 1}
+    assert json.loads(first.cursor) == {"cluster_id": "cluster-1", "topic": ROUTE.topic, "next_offset": 1}
     second_kafka = FakeConsumer([delivery(offset=0)], cluster_id="cluster-2")
 
     second = tick(dagster_instance, second_kafka, first.cursor)
@@ -71,18 +80,34 @@ def test_new_cluster_starts_at_beginning(dagster_instance):
         (ROUTE.topic, 0, OFFSET_BEGINNING)
     ]
     assert len(second.asset_events) == 1
-    assert json.loads(second.cursor) == {"cluster_id": "cluster-2", "next_offset": 1}
+    assert json.loads(second.cursor) == {"cluster_id": "cluster-2", "topic": ROUTE.topic, "next_offset": 1}
 
 
-@pytest.mark.parametrize(("cursor", "offset"), [("12", 12), ("-2", OFFSET_BEGINNING)])
-def test_integer_cursor_keeps_offset(dagster_instance, cursor, offset):
-    """A cursor that is only an offset belongs to the current cluster, also without a new message."""
-    consumer = FakeConsumer()
+@pytest.mark.parametrize("cluster_id", ["cluster-1", None])
+@pytest.mark.parametrize("cursor", OLD_CURSORS)
+def test_other_topic_starts_at_beginning(dagster_instance, cursor, cluster_id):
+    """A cursor of another topic, or without a topic, starts at the beginning, also without a cluster ID."""
+    consumer = FakeConsumer([delivery(offset=0)], cluster_id=cluster_id)
 
     result = tick(dagster_instance, consumer, cursor)
 
-    assert [(part.topic, part.partition, part.offset) for part in consumer.assigned] == [(ROUTE.topic, 0, offset)]
-    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "next_offset": offset}
+    assert [(part.topic, part.partition, part.offset) for part in consumer.assigned] == [
+        (ROUTE.topic, 0, OFFSET_BEGINNING)
+    ]
+    assert len(result.asset_events) == 1
+    assert json.loads(result.cursor) == {"cluster_id": cluster_id, "topic": ROUTE.topic, "next_offset": 1}
+
+
+def test_silent_broker_then_new_topic(dagster_instance):
+    """A silent first tick keeps the old cursor, and the next tick still starts at the beginning."""
+    error = ck.KafkaException(ck.KafkaError(ck.KafkaError._TRANSPORT))
+    silent = tick(dagster_instance, FakeConsumer(metadata_error=error), OLD_CURSORS[1])
+    consumer = FakeConsumer([delivery(offset=0)])
+
+    result = tick(dagster_instance, consumer, silent.cursor)
+
+    assert consumer.assigned[0].offset == OFFSET_BEGINNING
+    assert len(result.asset_events) == 1
 
 
 @pytest.mark.parametrize("cursor", ["12", '{"cluster_id": "cluster-1", "next_offset": 12}', None])
@@ -110,10 +135,12 @@ def test_unknown_cluster_id_keeps_offset(dagster_instance):
     """A broker that gives no cluster ID does not move the offset and does not erase the known ID."""
     consumer = FakeConsumer([delivery(offset=7)], cluster_id=None)
 
-    result = tick(dagster_instance, consumer, '{"cluster_id": "cluster-1", "next_offset": 7}')
+    result = tick(
+        dagster_instance, consumer, '{"cluster_id": "cluster-1", "topic": "demo.edu.delivered", "next_offset": 7}'
+    )
 
     assert [(part.topic, part.partition, part.offset) for part in consumer.assigned] == [(ROUTE.topic, 0, 7)]
-    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "next_offset": 8}
+    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "topic": ROUTE.topic, "next_offset": 8}
 
 
 def test_delivery_becomes_materialization():
@@ -143,10 +170,12 @@ def test_bad_value_not_in_message():
 
 def test_empty_topic_keeps_cursor(dagster_instance):
     """No message within one cluster keeps the offset and gives no events."""
-    result = tick(dagster_instance, FakeConsumer(), '{"cluster_id": "cluster-1", "next_offset": 12}')
+    cursor = '{"cluster_id": "cluster-1", "topic": "demo.edu.delivered", "next_offset": 12}'
+
+    result = tick(dagster_instance, FakeConsumer(), cursor)
 
     assert result.asset_events == []
-    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "next_offset": 12}
+    assert json.loads(result.cursor) == {"cluster_id": "cluster-1", "topic": ROUTE.topic, "next_offset": 12}
 
 
 def test_polls_with_idle_timeout():

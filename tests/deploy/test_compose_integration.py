@@ -32,7 +32,7 @@ GRAVITEE_SECRETS = {
 KAFKA_INIT = REPO_ROOT / "deploy" / "docker" / "kafka-init.sh"
 SECRETS_TOML = REPO_ROOT / "deploy" / "secrets.toml"
 SOAP_SECRETS = {"SOAP_SENDER_KEYSTORE_PASSWORD", "SOAP_TRUSTSTORE_PASSWORD", "KAFKA_CAMEL_SOAP_PASSWORD"}
-SOAP_TOPICS = ("srdp.hr.contract.changed", "srdp.hr.contract.changed.dlt")
+SOAP_TOPICS = ("hr.contract.changed", "hr.contract.changed.dlt")
 JUST = shutil.which("just")
 SOAP_RECIPES = (("soap-send", "valid"), ("hr-contract-events", "dump"))
 CLIENT_PREFIXES = ("", "producer.", "consumer.", "admin.")
@@ -346,6 +346,13 @@ def test_soap_events_rejects_other_modes(tmp_path: Path) -> None:
     result = refused_before_compose(tmp_path, "hr-contract-events", "tail")
     assert result.returncode == 2
     assert "Unknown mode" in result.stderr
+
+
+@pytest.mark.skipif(JUST is None, reason="needs just")
+def test_soap_events_follow_reads_both_topics() -> None:
+    """The follow mode selects the event topic and its dead-letter topic."""
+    dry_run = run_just("--dry-run", "hr-contract-events", "follow").stderr
+    assert '--include "hr[.]contract[.]changed([.]dlt)?"' in dry_run
 
 
 @pytest.mark.skipif(JUST is None, reason="needs just")

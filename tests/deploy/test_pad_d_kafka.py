@@ -695,7 +695,7 @@ def test_soap_send_needs_a_new_message(chain_sandbox: Sandbox, timestamps: tuple
     result = run_chain(chain_sandbox, "padd-soap-send", "dev", VERIFY_LOG=verify_log(*timestamps))
     assert result.returncode == code, result.stderr
     if code:
-        assert "no new message on srdp.hr.contract.changed" in result.stderr
+        assert "no new message on hr.contract.changed" in result.stderr
 
 
 @pytest.mark.parametrize(

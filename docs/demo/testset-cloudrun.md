@@ -108,7 +108,7 @@ Op 27 december 2026 was het profiel live groen op Azure ([uitkomst](testrun-azur
 | ODS | `test_ods_matches_gold` | `just testset <domein> integratie` | ja |
 | Kafka-toegang | `test_kafka_access_rules`, gelijk aan `just check-kafka-access` | `just testset <domein> integratie` | Ja, op Azure en Scaleway. Op OVHcloud vanaf een release met #552, en dan zonder de groepscontrole. |
 | UC3 door Camel | `test_uc3_delivery_lineage` | `just testset <domein> integratie` | ja |
-| SOAP | geen pytest-test | `just soap-send valid` met Compose, `just azure-testset integratie` op Azure, `just scaleway-testset integratie` op Scaleway | Ja, via het recept van de omgeving. Dat start een Job met de soap-stub en controleert of er een nieuw bericht op `srdp.hr.contract.changed` staat. |
+| SOAP | geen pytest-test | `just soap-send valid` met Compose, `just azure-testset integratie` op Azure, `just scaleway-testset integratie` op Scaleway | Ja, via het recept van de omgeving. Dat start een Job met de soap-stub en controleert of er een nieuw bericht op `hr.contract.changed` staat. |
 | Gateway | `test_gateway_serves_oeapi_v2` | `just testset <domein> integratie` | ja |
 | TLS van `gateway` en `portal` | `test_tls_certificate_valid_integration` | `just testset <domein> integratie` | Alleen met een publieke gateway. Met `SRDP_TESTSET_GATEWAY_URL` slaat de controle zich over, en een publieke route volgt in #444. |
 | Login op de portal | `test_portal_asks_for_the_login` | `just testset <domein> integratie` | Alleen met een publieke gateway, zoals de TLS-controle hierboven. |
@@ -131,7 +131,7 @@ De Job slaagde op 27 december 2026 live op Azure (#523) en op Scaleway (#541).
 
 Het profiel `integratie` op target `kubernetes` heeft het Secret `kafka-subscriber` nodig.
 Op OVHcloud synchroniseert `just padd-kafka-up dev` dat Secret, samen met de andere Kafka-Secrets.
-OpenTofu maakt daar de gebruiker `subscriber`, met alleen `read` op `srdp.gold.materialized`.
+OpenTofu maakt daar de gebruiker `subscriber`, met alleen `read` op `lakehouse.gold.materialized`.
 Het certificaat gaat via OKMS en External Secrets naar de namespace van de release.
 Op 25 december 2026 zijn de drie controles op dev op OVHcloud gemeten, met chart en image `0.1.0-rc.14`.
 De [meting op #552](https://github.com/ceferonl/polder/issues/552#issuecomment-8076569865) geeft deze uitkomsten.

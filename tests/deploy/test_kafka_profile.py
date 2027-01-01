@@ -143,7 +143,7 @@ def test_base_users_use_mtls() -> None:
 def test_base_resources_carry_cluster_label() -> None:
     """Every KafkaTopic and KafkaUser has the strimzi.io/cluster label."""
     for doc in [*base_topics(), *base_users()]:
-        assert doc["metadata"]["labels"]["strimzi.io/cluster"] == "srdp-kafka"
+        assert doc["metadata"]["labels"]["strimzi.io/cluster"] == "integration"
 
 
 def test_base_has_no_ovhcloud_value() -> None:
@@ -162,9 +162,9 @@ def test_base_topic_names_are_rfc1123() -> None:
 
 
 def test_base_has_connect_deployment() -> None:
-    """The base has the Connect Deployment with the srdp-kafka-connect image and the cdc-connect user."""
-    assert connect_deployment()["metadata"]["name"] == "srdp-kafka-connect"
-    assert connect_container()["image"] == "srdp-kafka-connect"
+    """The base has the Connect Deployment with the kafka-connect image and the cdc-connect user."""
+    assert connect_deployment()["metadata"]["name"] == "kafka-connect"
+    assert connect_container()["image"] == "kafka-connect"
     secrets = {
         v["secret"]["secretName"] for v in connect_deployment()["spec"]["template"]["spec"]["volumes"] if "secret" in v
     }
@@ -191,7 +191,7 @@ def test_connect_worker_config_uses_mtls() -> None:
         for key in ("ssl.keystore.password", "ssl.key.password"):
             assert props[f"{prefix}{key}"] == "${env:KAFKA_CONNECT_KEYSTORE_PASSWORD}"
     assert props["config.providers"] == "env"
-    assert props["bootstrap.servers"] == "srdp-kafka-kafka-bootstrap:9093"
+    assert props["bootstrap.servers"] == "integration-kafka-bootstrap:9093"
     for name in ("config", "offset", "status"):
         assert props[f"{name}.storage.replication.factor"] == "3"
     assert props["group.id"] == "hr-cdc-connect"
@@ -228,12 +228,12 @@ def test_base_spreads_brokers_over_nodes() -> None:
         {
             "topologyKey": "kubernetes.io/hostname",
             "labelSelector": {
-                "matchLabels": {"strimzi.io/cluster": "srdp-kafka", "strimzi.io/pool-name": "brokers"},
+                "matchLabels": {"strimzi.io/cluster": "integration", "strimzi.io/pool-name": "brokers"},
             },
         }
     ]
     assert pool["metadata"]["name"] == "brokers"
-    assert pool["metadata"]["labels"]["strimzi.io/cluster"] == "srdp-kafka"
+    assert pool["metadata"]["labels"]["strimzi.io/cluster"] == "integration"
 
 
 def test_base_sets_broker_resources() -> None:
@@ -378,7 +378,7 @@ def test_spike_probes_topics_and_users(tmp_path: Path) -> None:
     users = probe_docs(tmp_path, "KafkaUser")
     assert {u["metadata"]["name"] for u in users} == {"spike-connect", "spike-dagster", "spike-camel", "spike-probe"}
     for doc in [*users, *probe_docs(tmp_path, "KafkaTopic")]:
-        assert doc["metadata"]["labels"]["strimzi.io/cluster"] == "srdp-kafka"
+        assert doc["metadata"]["labels"]["strimzi.io/cluster"] == "integration"
         assert doc["metadata"]["namespace"] == "kafka-profile"
     assert {u["spec"]["authentication"]["type"] for u in users} == {"tls"}
 

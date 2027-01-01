@@ -145,7 +145,7 @@ Een alias voor `api.<domein>` is daardoor niet nodig.
 
 ### Het leverevent
 
-UC3 meldt een levering op een eigen topic, zodat Camel geen schrijfrecht op `srdp.gold.materialized` nodig heeft.
+UC3 meldt een levering op een eigen topic, zodat Camel geen schrijfrecht op `lakehouse.gold.materialized` nodig heeft.
 De sensor in Dagster leest met het account `lineage`, dat alleen leest, terwijl `publisher` alleen schrijft.
 De offset staat alleen in de cursor van die sensor, zodat er één plaats voor de stand is.
 Dagster schrijft de materialisatie en de cursor niet in één transactie.
@@ -179,7 +179,7 @@ Een rij op de grens komt wel mee in de volgende levering, wat onschuldig is omda
 
 ## Dead-letter en replay
 
-Na de laatste poging schrijft UC3 het oorspronkelijke record naar `srdp.uc3.dlt`, met de `ce_`-headers, dezelfde value en `ce_subject` als key.
+Na de laatste poging schrijft UC3 het oorspronkelijke record naar `hr.employee.delivery.dlt`, met de `ce_`-headers, dezelfde value en `ce_subject` als key.
 Camel voegt `uc3_error` (de klasse van de exception), `uc3_failed_at` en `uc3_attempts` toe.
 De tekst van de exception gaat niet mee, omdat die een token of een pad naar een sleutel kan bevatten.
 Daarna legt Camel de offset vast, zodat de partitie verder kan.
@@ -191,7 +191,7 @@ De topics op dev hebben geen eigen instelling voor segmenten, dus daar kan een r
 De replay van UC3 is de route `uc3-replay` in een eigen, eenmalige container met de consumer group `uc3-replay`.
 Camel Main kan een route in een lopend proces niet starten zonder JMX of een CLI.
 De replay levert direct via `direct:uc3-deliver`, met hetzelfde watermerk en dezelfde idempotentie-repository als de hoofdroute.
-Zij schrijft niet terug naar `srdp.gold.materialized`.
+Zij schrijft niet terug naar `lakehouse.gold.materialized`.
 Camel heeft daarom geen schrijfrecht op die gedeelde topic nodig, en andere afnemers zien geen herhaald event.
 Een replay via het hoofdtopic levert volgens T6 ook precies één keer, maar vraagt dat schrijfrecht wel.
 
