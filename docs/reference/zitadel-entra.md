@@ -156,7 +156,7 @@ Geef de gebruiker eerst de rol `hr-reader` op `srdp` onder *Authorizations*.
 
 Zitadel laat gebruikers inloggen met hun Entra-account.
 Zitadel maakt bij de eerste login een eigen gebruiker aan.
-Je kent de rol `hr-reader` daarna met de hand toe in Zitadel.
+Je kent de rollen `hr-reader` en `platform-user` daarna met de hand toe in Zitadel.
 
 Getest op 2026-12-21 met Docker Compose, Zitadel `v4.11.1`, Login V2 en een Entra-test-tenant.
 Opnieuw getest op 2026-12-22 op de demo-host met rootless Podman, de stack `docker-compose.{yml,override,platform,hr,demo-host}.yml`, Zitadel `v4.11.1` en Login V2.
@@ -279,7 +279,7 @@ Bij een volgende login toont Zitadel het formulier niet meer.
 
 1. Open *Authorizations* en klik op *New*.
 2. Kies de nieuwe gebruiker en het project `srdp`.
-3. Vink `hr-reader` aan en klik op *Save*.
+3. Vink `hr-reader` en `platform-user` aan en klik op *Save*.
 
 ### Het token van de Entra-gebruiker controleren
 
@@ -289,8 +289,9 @@ Bij een volgende login toont Zitadel het formulier niet meer.
 4. Zet het token als `USER_TOKEN` in de shell en voer `claims "$USER_TOKEN"` uit.
 
 De functie `claims` staat in [Controleren](#controleren).
-`roles` bevat `hr-reader`, en `aud` bevat het project-id.
-Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200 (getest op 2026-12-22 op de demo-host).
+`roles` bevat `hr-reader` en `platform-user`, en `aud` bevat het project-id.
+Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200.
+Die route vraagt `platform-user`, en met alleen `hr-reader` geeft hij 403 (gemeten op 2027-01-01 op kind, met een lokale gebruiker).
 
 oauth2-proxy logt opnieuw in met de nieuwste Zitadel-sessie.
 Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stappen hierboven.
@@ -420,7 +421,7 @@ Volgens Microsoft volstaat daarvoor `User.Read`, en die scope vraagt Zitadel al.
 ## Controleren met de API
 
 De OEAPI-route `/persons` controleert de JWT en de rol.
-`/catalog/tables` heeft geen rolcontrole.
+`/catalog/tables` vraagt de rol `platform-user` of `platform-admin`.
 
 Bewaar de waarden van de service accounts in `~/.config/platform/zitadel-service-accounts.secrets`, met mode 600.
 De keys zijn `CLIENT_ID_WITH_ROLE`, `CLIENT_SECRET_WITH_ROLE`, `CLIENT_ID_NO_ROLE` en `CLIENT_SECRET_NO_ROLE`.
@@ -445,8 +446,9 @@ call -H "Authorization: Bearer $USER_TOKEN" "$API/catalog/tables"
 | Zonder token | 401 met een OEAPI-foutbody |
 | Met het token van `demo-norole` | 403 met een OEAPI-foutbody |
 | Met `USER_TOKEN` van de Entra-gebruiker met `hr-reader` | 200 |
-| Met `USER_TOKEN` op `/catalog/tables` | 200, nu, zonder rolcontrole |
+| Met `USER_TOKEN` op `/catalog/tables`, met de rol `platform-user` | 200 |
+| Met `USER_TOKEN` op `/catalog/tables`, met alleen `hr-reader` | 403 |
 
-De aanroep op `/catalog/tables` gaf 200 op 2026-12-22 op de demo-host.
+De twee aanroepen op `/catalog/tables` zijn op 2027-01-01 op kind gemeten met een lokale gebruiker, en nog niet met een Entra-gebruiker.
 De aanroepen op `/persons` gaven op 2026-12-22 op de demo-host 401 zonder token, 403 met het token van `demo-norole` en 200 met `USER_TOKEN` van de Entra-gebruiker.
 Het account `demo-norole` had op 2026-12-22 nog een voorvoegsel in zijn naam.
