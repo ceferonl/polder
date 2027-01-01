@@ -49,6 +49,8 @@ OTHER_REQUESTS = [
     ("POST", "/oauth/v2/token"),
     ("POST", "/oauth/v2/introspect"),
     ("GET", "/oidc/v1/userinfo"),
+    ("GET", "/oidc/v1/end_session"),
+    ("GET", "/logout/done"),
     ("POST", "/v2/users"),
     ("GET", "/v2/sessions/1"),
     ("POST", "/zitadel.session.v2.SessionService/ListSessions"),

@@ -57,6 +57,16 @@ http:
       middlewares:
         - "no-encoded-slash"
         - "login-rate-limit"
+    # Zitadel redirects here after a logout without a return address. The login app has the page under its base path.
+    zitadel-logout-done:
+      entryPoints:
+        - "websecure"
+      service: "zitadel-login"
+      rule: 'Host(`auth.{{ env "SRDP_DOMAIN" }}`) && Path(`/logout/done`)'
+      priority: 10000
+      middlewares:
+        - "no-encoded-slash"
+        - "zitadel-logout-done"
     oauth2-proxy:
       service: "oauth2-proxy"
       rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) || Host(`marimo.{{ env "SRDP_DOMAIN" }}`) || Host(`dagster.{{ env "SRDP_DOMAIN" }}`) || Host(`streamlit.{{ env "SRDP_DOMAIN" }}`) || Host(`{{ env "SRDP_DOMAIN" }}`) || Host(`marquez.{{ env "SRDP_DOMAIN" }}`) || Host(`api.{{ env "SRDP_DOMAIN" }}`) || Host(`duckdb.{{ env "SRDP_DOMAIN" }}`)) && PathPrefix(`/oauth2/`)'
@@ -198,6 +208,9 @@ http:
         servers:
           - url: "http://hub:8080"
   middlewares:
+    zitadel-logout-done:
+      replacePath:
+        path: "/ui/v2/login/logout/done"
     no-encoded-slash:
       encodedCharacters:
         allowEncodedSlash: false

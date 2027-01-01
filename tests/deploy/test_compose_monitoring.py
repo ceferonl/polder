@@ -256,6 +256,10 @@ def test_alloy_redacts_before_loki() -> None:
         ('Password = "SYNTH pw" user=x', "Password = <redacted> user=x"),
         ('{"msg":"password=\\"SYNTH pw\\" user=x"}', '{"msg":"password=<redacted> user=x"}'),
         ("password authentication failed for user x", "password authentication failed for user x"),
+        (
+            'error while calling backend logout: Get "https://auth.x/oidc/v1/end_session?id_token_hint=SYNTH.a.b": EOF',
+            'error while calling backend logout: Get "https://auth.x/oidc/v1/end_session?id_token_hint=<redacted>": EOF',
+        ),
     ],
 )
 def test_alloy_redact_pattern(line: str, expected: str) -> None:

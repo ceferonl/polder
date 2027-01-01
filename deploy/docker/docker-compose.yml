@@ -334,6 +334,7 @@ services:
     restart: unless-stopped
     networks:
       - app
+      - sessions
     command:
       - --upstream=file:///dev/null
       - --provider=oidc
@@ -358,6 +359,8 @@ services:
       - --cookie-samesite=lax
       # The default lifetime of the access token in the session.
       - --cookie-expire=12h
+      # sign_out also ends the session of Zitadel.
+      - --backend-logout-url=https://auth.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}/oidc/v1/end_session?id_token_hint={id_token}
       - --pass-authorization-header=false
       - --pass-access-token=true
       # Lets a request that already carries a valid Bearer token (e.g. the
@@ -371,11 +374,49 @@ services:
       OAUTH2_PROXY_COOKIE_SECRET: "${OAUTH2_PROXY_COOKIE_SECRET}"
       OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST: true
       OAUTH2_PROXY_COOKIE_CSRF_EXPIRE: '5m'
+      # The cookie holds a reference to the session in Valkey.
+      OAUTH2_PROXY_SESSION_STORE_TYPE: redis
+      OAUTH2_PROXY_REDIS_CONNECTION_URL: redis://valkey:6379
+      OAUTH2_PROXY_REDIS_PASSWORD: "${VALKEY_PASSWORD}"
     depends_on:
+      valkey:
+        condition: service_healthy
       traefik:
         condition: service_healthy
       zitadel:
         condition: service_healthy
+
+  # The sessions of oauth2-proxy, in memory only. A restart ends every session.
+  valkey:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    container_name: srdp-valkey
+    restart: unless-stopped
+    user: "65532:65532"
+    networks:
+      - sessions
+    command:
+      - valkey-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - volatile-ttl
+      - --requirepass
+      - "${VALKEY_PASSWORD}"
+    environment:
+      VALKEYCLI_AUTH: "${VALKEY_PASSWORD}"
+    healthcheck:
+      # valkey-cli exits 0 when the password is refused, so the reply is checked.
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   # ---------------------------------------------
   # Dagster (Orchestration)
@@ -1038,6 +1079,10 @@ networks:
     name: srdp-issuer
   monitoring:
     name: srdp-monitoring
+  # Only oauth2-proxy and valkey join it.
+  sessions:
+    name: srdp-sessions
+    internal: true
   # Only socket-proxy and alloy join it, because the proxy has no login.
   socket:
     name: srdp-socket

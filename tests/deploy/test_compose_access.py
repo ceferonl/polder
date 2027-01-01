@@ -22,6 +22,8 @@ WITHOUT_LOGIN = {
     "zitadel-login-attempts",
     "zitadel-login-https-attempts",
     "zitadel-password-checks",
+    # The page that Zitadel shows after a logout.
+    "zitadel-logout-done",
     "oeapi",
     "gravitee-gateway",
 }
