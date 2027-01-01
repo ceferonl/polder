@@ -108,12 +108,12 @@ Those protections depend on cluster configuration and do not follow from install
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
 Every active Zitadel user can therefore open the apps that ask only for the sign-in.
-Dagster and the SQL console also ask for the role `platform-admin`, and the HR dashboard asks for `hr-reader` or `platform-admin`.
+Dagster, the SQL console, Marquez and Grafana also ask for the role `platform-admin`, and the HR dashboard asks for `hr-reader` or `platform-admin`.
 Traefik asks the API for that check at `GET /authorize`, after the sign-in.
 Traefik refuses the request when the API does not answer.
 The API also asks for a role before it returns the columns, the row count or the rows of a table.
 A table without a rule needs `platform-admin`.
-Marimo, Quarto, Marquez, Grafana, OpenMetadata and the hub ask only for the sign-in.
+Marimo, Quarto, OpenMetadata and the hub ask only for the sign-in.
 SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Three routes of the platform skip the forwardAuth.
 The Gravitee gateway and portal routes run no forwardAuth (`config/traefik/dynamic/gateway.yml`).

@@ -107,6 +107,12 @@ traefik:
   podSecurityContext:
     seccompProfile:
       type: RuntimeDefault
+  # The access log is off. When an operator turns it on, it has only the path,
+  # because a query string can hold a token.
+  accessLog:
+    fields:
+      queryParameters:
+        defaultMode: drop
   # The ClusterIP Service srdp-traefik-metrics that the monitoring component
   # scrapes. Always on, because a subchart value cannot follow monitoring.enabled.
   metrics:
@@ -432,6 +438,9 @@ oauth2-proxy:
     email-domain: "*"
     upstream: "file:///dev/null"
     reverse-proxy: "true"
+    # The default format without RequestURI, because a query string can hold a token. The subchart
+    # renders this value as a template, so the quotes keep the fields for oauth2-proxy.
+    request-logging-format: '{{ "{{.Client}} - {{.RequestID}} - {{.Username}} [{{.Timestamp}}] {{.Host}} {{.RequestMethod}} {{.Upstream}} {{.Protocol}} {{.UserAgent}} {{.StatusCode}} {{.ResponseSize}} {{.RequestDuration}}" }}'
     # Identity headers for the apps, the same as Compose. Traefik passes them on (templates/ingress-auth.yaml).
     set-xauthrequest: "true"
     pass-access-token: "true"

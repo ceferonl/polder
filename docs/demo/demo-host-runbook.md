@@ -241,7 +241,7 @@ Geen van deze containers publiceert een poort.
 De geheugenlimieten zijn 384m voor Prometheus, 256m voor Loki, 128m voor Alloy, 384m voor Grafana en 64m voor node-exporter, postgres-exporter en socket-proxy.
 Prometheus bewaart de metrics 7 dagen, met een bovengrens van 2GB.
 Loki bewaart de logs 168 uur.
-Grafana draait op `https://<domein>/grafana/` achter de SRDP-login.
+Grafana draait op `https://<domein>/grafana/` en vraagt na de SRDP-login de rol `platform-admin`.
 Grafana is alleen een kijker en weigert zijn eigen logins.
 
 Grafana heeft drie dashboards.
@@ -272,8 +272,10 @@ Rol de stack dan eerst uit met `just demo-host-up`.
 
 Alloy leest de logs met `loki.source.docker`, gefilterd op `com.docker.compose.project=srdp`.
 Het leest ook gestopte containers, zoals de init-containers.
-Alloy vervangt `code`, `state` en de waarde van `password=` door `<redacted>` voordat een regel naar Loki gaat.
-`docker logs` toont de regel nog volledig.
+Alloy vervangt `code`, `state`, tokenparameters, elk JWT en de waarde van `password=` door `<redacted>` voordat een regel naar Loki gaat.
+`docker logs` toont de regel zoals de dienst hem schrijft.
+Traefik, de API, oauth2-proxy en Marquez schrijven geen querystring in hun log.
+De access log van Zitadel staat uit, want Traefik logt dezelfde aanroepen.
 Alloy heeft geen containersocket en leest de logs via `tcp://socket-proxy:2375`.
 De demo-host-override koppelt de rootless Podman-socket alleen aan `socket-proxy`.
 De proxy draait met `user: "65532:0"`, en groep 0 is de groep van de eigenaar van de socket.

@@ -160,7 +160,7 @@ Op Azure installeert `just azure-up` de chart met Helm.
 
 `src/srdp/hub` maakt bij de start één pagina met links naar de onderdelen die aanstaan.
 Monitoring is optioneel en bestaat onder meer uit Prometheus, Loki, Alloy en Grafana.
-De bewaartijd is 7 dagen, en de dashboards tonen de API, het platform, de host en de logs.
+De bewaartijd is 7 dagen, en [een beheerder](access.md#rollen) ziet in de dashboards de API, het platform, de host en de logs [zonder tokens](../demo/demo-host-runbook.md#monitoring-van-het-platform).
 De demo gebruikt Grafana omdat het Prometheus direct leest ([#147](https://github.com/ceferonl/polder/issues/147)).
 Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien op het platform zelf ([#377](https://github.com/ceferonl/polder/issues/377)).
 

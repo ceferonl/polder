@@ -20,6 +20,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 - Dagster, the SQL console and the table details and previews of the API need the role `platform-admin`, on Compose and in the chart.
   A project can give a table another role with `CatalogAccess`, and `streamlit.requiredRole` in the chart asks for a role on the dashboard.
   Follow [Upgrade to the role check](docs/06-deployment.md#upgrade-to-the-role-check) before you upgrade.
+- Marquez and Grafana need the role `platform-admin`, on Compose and in the chart.
+- The logs of Traefik, the API, OAuth2-Proxy and Marquez hold no query string, and Alloy redacts tokens before Loki.
+  The access log of Zitadel is off on Compose, as in the chart.
 
 ### Changed
 

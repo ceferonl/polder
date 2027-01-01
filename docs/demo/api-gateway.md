@@ -86,7 +86,7 @@ Prometheus en Grafana horen bij het profiel `monitoring` van het platform en nie
 De overlay breidt Prometheus alleen uit met de scrape-jobs `gravitee-gateway` en `uc3-camel`.
 Prometheus schraapt elke 15 seconden de metrics van de gateway en van `uc3-camel`, en bewaart ze 7 dagen.
 Grafana toont het dashboard `Pad D: API gateway` op `https://<domein>/grafana/`.
-Traefik zet Grafana achter de SRDP-login.
+Traefik zet Grafana achter de SRDP-login en vraagt de rol `platform-admin`.
 Wie niet is ingelogd, komt eerst bij Zitadel.
 Grafana toont elke bezoeker als anonieme kijker, dus een bezoeker kan niets wijzigen.
 De eigen login van Grafana staat uit.

@@ -229,6 +229,21 @@ def test_alloy_redacts_before_loki() -> None:
             "GET /oauth/v2/authorize?client_id=1&state=s3&response_type=code",
             "GET /oauth/v2/authorize?client_id=1&state=<redacted>&response_type=code",
         ),
+        (
+            '"GET /?access_token=SYNTH.to-k_en&page=2 HTTP/1.1" 200',
+            '"GET /?access_token=<redacted>&page=2 HTTP/1.1" 200',
+        ),
+        ("GET /x?a=1&token=SYNTHtoken HTTP/1.1", "GET /x?a=1&token=<redacted> HTTP/1.1"),
+        (
+            r'"/end_session?a=1\u0026id_token_hint=SYNTH\u0026b=2"',
+            r'"/end_session?a=1\u0026id_token_hint=<redacted>\u0026b=2"',
+        ),
+        (
+            "/oauth2/sign_in?rd=https%3A%2F%2Fx%2F%3Faccess_token%3DSYNTH%26token%3DSYNTH2",
+            "/oauth2/sign_in?rd=https%3A%2F%2Fx%2F%3Faccess_token%3D<redacted>%26token%3D<redacted>",
+        ),
+        ("header x=eyJSYNTHhead.eyJSYNTHbody.SYNTH-sig_1 end", "header x=<redacted> end"),
+        ("tokens=3 next_token is empty", "tokens=3 next_token is empty"),
         ("method=POST path=/x code=200 error_code=7", "method=POST path=/x code=200 error_code=7"),
         (
             "to Postgres at \\\"host='postgres' user='ducklake_reader' password='SYNTH pw1'\\\": connection failed",
@@ -244,7 +259,7 @@ def test_alloy_redacts_before_loki() -> None:
     ],
 )
 def test_alloy_redact_pattern(line: str, expected: str) -> None:
-    """The values of code and state after ? or & and of a password are redacted, other text stays."""
+    """The values of OIDC and token parameters, a JWT and a password are redacted, other text stays."""
     assert redact(redact_expressions(ALLOY_CONFIG.read_text()), line) == expected
 
 
@@ -296,11 +311,10 @@ def test_grafana_has_loki_datasource() -> None:
     assert (source["uid"], source["url"], source["isDefault"]) == ("loki", "http://loki:3100", False)
 
 
-def test_grafana_router_requires_login() -> None:
-    """The Grafana router sits behind the SRDP login on the main host."""
+def test_grafana_serves_on_the_main_host() -> None:
+    """Grafana has a path on the main host. test_router_asks_for_the_role checks its middlewares."""
     router = routing(ROUTING_FILE)["routers"]["grafana"]
     assert router["rule"] == f"Host(`{DOMAIN}`) && PathPrefix(`/grafana`)"
-    assert router["middlewares"] == ["no-encoded-slash", "zitadel-errors", "zitadel-auth", "no-cookies"]
 
 
 def test_grafana_serves_from_sub_path() -> None:

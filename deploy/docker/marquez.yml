@@ -6,6 +6,11 @@ server:
   adminConnectors:
   - type: http
     port: ${MARQUEZ_ADMIN_PORT:-5001}
+  # The path without the query string, which can hold a token.
+  requestLog:
+    appenders:
+    - type: console
+      logFormat: '%h %l %u [%t] "%m %U %H" %s %b'
 
 db:
   driverClass: org.postgresql.Driver

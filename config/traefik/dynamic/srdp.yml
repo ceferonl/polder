@@ -112,8 +112,10 @@ http:
       rule: 'Host(`marquez.{{ env "SRDP_DOMAIN" }}`)'
       # No no-encoded-slash: the UI puts names such as uc3%2Fhr_csv_delivery in the path.
       middlewares:
-        - "zitadel-errors"
-        - "zitadel-auth"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-platform-admin"
+        - "strip-access-token"
         - "no-cookies"
     hub:
       service: "hub"

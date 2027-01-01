@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Check that Traefik asks for a role before Dagster, the SQL console and the HR dashboard in Compose."""
+"""Check which routes of Traefik ask for a role in Compose."""
 
 import pytest
 import yaml
@@ -33,6 +33,11 @@ def services(path) -> dict:
         ),
         ("srdp.yml", "duckdb-ui-internal", ["zitadel-auth-token", "require-platform-admin", "strip-access-token"]),
         (
+            "monitoring.yml",
+            "grafana",
+            ["zitadel-login-errors", "zitadel-auth-token", "require-platform-admin", "strip-access-token"],
+        ),
+        (
             "hr-dashboard.yml",
             "streamlit-hr",
             ["zitadel-login-errors", "zitadel-auth-token", "require-hr-reader", "strip-access-token"],
@@ -42,6 +47,12 @@ def services(path) -> dict:
 def test_router_asks_for_the_role(file: str, router: str, middlewares: list[str]) -> None:
     """The login comes first, then the role, and the app never sees the token."""
     assert routing(file)["routers"][router]["middlewares"] == ["no-encoded-slash", *middlewares, "no-cookies"]
+
+
+def test_marquez_asks_for_the_role() -> None:
+    """Marquez has the same chain as Dagster, without the slash filter that its UI cannot have."""
+    routers = routing("srdp.yml")["routers"]
+    assert ["no-encoded-slash", *routers["marquez"]["middlewares"]] == routers["dagster"]["middlewares"]
 
 
 def test_gates_ask_for_the_right_roles() -> None:
