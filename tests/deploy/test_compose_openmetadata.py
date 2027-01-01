@@ -159,12 +159,13 @@ def test_traefik_mounts_om_routing() -> None:
 
 
 def test_om_routers_and_middlewares() -> None:
-    """The API paths skip the login rewrite, and the callback router reaches oauth2-proxy."""
+    """Both app routers ask for the base role, only the page rewrites to the login, and the callback reaches oauth2-proxy."""
+    gate = ["zitadel-auth-token", "require-platform-user", "strip-access-token"]
     routers = routing(ROUTING_FILE)["routers"]
     assert routers["oauth2-proxy-openmetadata"]["service"] == "oauth2-proxy"
     assert routers["oauth2-proxy-openmetadata"]["middlewares"] == ["no-encoded-slash"]
-    assert routers["openmetadata"]["middlewares"] == ["no-encoded-slash", "zitadel-errors", "zitadel-auth"]
-    assert routers["openmetadata-api"]["middlewares"] == ["no-encoded-slash", "zitadel-auth"]
+    assert routers["openmetadata"]["middlewares"] == ["no-encoded-slash", "zitadel-login-errors", *gate]
+    assert routers["openmetadata-api"]["middlewares"] == ["no-encoded-slash", *gate]
     assert all(f"Host(`openmetadata.{DOMAIN}`)" in router["rule"] for router in routers.values())
     assert len(routers["openmetadata-api"]["rule"]) > len(routers["openmetadata"]["rule"])
     assert len(routers["oauth2-proxy-openmetadata"]["rule"]) > len(routers["openmetadata"]["rule"])
