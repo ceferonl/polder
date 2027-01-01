@@ -42,7 +42,7 @@ INTEGRATION_CHART = REPO_ROOT / "deploy" / "kubernetes" / "integration-chart"
 INTEGRATION_VALUES = "deploy/kubernetes/integration-in-cluster/values.yaml"
 UP = "azure-integration-up"
 SWITCH = "TF_VAR_integration_enabled="
-PLATFORM_VERSION = "0.1.0-rc.19"
+PLATFORM_VERSION = "0.1.0-rc.20"
 KEY_READS = 3
 ROLE_JOB_APPLY = f"kubectl apply -f {ROLE_JOB.relative_to(REPO_ROOT)}"
 STRIMZI_INSTALL = "helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.4.0"
