@@ -222,6 +222,7 @@ OAuth2-Proxy needs an OIDC application in Zitadel.
 A `just` recipe creates it with an admin token that Zitadel makes on its first start.
 It also adds a redirect URI for every host behind the login, and gives OAuth2-Proxy the client ID and secret.
 It creates the role `platform-admin`, gives it to the first administrator, and gives the API the project ID for the role check.
+It also makes the login page give the same answer for every user name.
 Before this step, Dagster, the SQL console, Marquez and Grafana refuse every user.
 A rerun changes nothing when the application is up to date.
 

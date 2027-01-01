@@ -124,8 +124,17 @@ A machine with a service account can therefore call these paths without a browse
 Compose routes them in `config/traefik/dynamic/oeapi.yml`.
 The chart routes them in the Ingress `api-oeapi-ingress`, which exists only with `api.oeapi.enabled`.
 All other API paths keep the forwardAuth.
-OAuth2-Proxy does not accept the demo project as an audience, because it checks no role.
-A service account without a role would then pass the login of every app.
+OAuth2-Proxy also accepts a Zitadel token in the `Authorization` header, so that a user can call the API outside a browser.
+Traefik removes that header on the hub, Marimo, Quarto and a dashboard without a role check, so these pages open only with a browser session.
+The API paths that ask only for the sign-in give the names of schemas and tables and the status of Dagster.
+Every account of this Zitadel can read them, also a service account.
+A token for another audience gives 401 on every path with a role check, and a token without the role gives 403.
+
+The login page gives the same answer for a known and an unknown user name.
+An account that signs in only with an external IdP or a passkey is the exception, because Zitadel sends it straight to that step.
+A session of OAuth2-Proxy lasts 12 hours, as long as the access token in it.
+`/oauth2/sign_out` removes the session cookie from the browser.
+OAuth2-Proxy keeps no list of sessions, so it does not end a copy of that cookie before the 12 hours.
 
 On a new installation, self-registration is off, so nobody creates an account through the login page.
 An existing installation keeps its login policy and still allows registration until you turn it off, as the last steps below describe.
@@ -149,7 +158,11 @@ To add a user:
 The user changes the password at the first sign-in.
 SRDP configures no SMTP server, so Zitadel sends no e-mail.
 
-The setting applies when Zitadel creates its instance.
+The recipe that creates the OIDC client also sets the login page of an existing installation.
+These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
+An organization with its own login policy keeps that policy, so set *Ignore unknown usernames* there yourself.
+
+The setting for self-registration applies when Zitadel creates its instance.
 To turn self-registration off on an existing installation:
 
 1. Open *Default settings* in the Zitadel console.
