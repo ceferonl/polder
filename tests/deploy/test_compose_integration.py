@@ -106,8 +106,10 @@ def test_portal_host_has_the_login_callback() -> None:
 
 def test_portal_gets_no_authorization() -> None:
     """Gravitee never sees the token of the caller, as on dev."""
-    headers = gateway_routing()["middlewares"]["no-authorization"]["headers"]
+    headers = routing("srdp.yml")["middlewares"]["no-authorization"]["headers"]
     assert headers == {"customRequestHeaders": {"Authorization": ""}}
+    for router in ("gravitee-portal", "gravitee-portal-api"):
+        assert "no-authorization" in gateway_routing()["routers"][router]["middlewares"], router
 
 
 def test_gravitee_hosts_are_gateway_and_portal() -> None:

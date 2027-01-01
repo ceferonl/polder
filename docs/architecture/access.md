@@ -49,7 +49,7 @@ Pad C is de productieopzet op OVHcloud, met de omgevingen dev, stage en prod.
 
 ### Inloggen
 
-Zitadel beheert de accounts en geeft de tokens uit, en de loginpagina geeft voor elke gebruikersnaam hetzelfde antwoord.
+Zitadel beheert de accounts en geeft de tokens uit, en de loginpagina toont voor elke gebruikersnaam dezelfde pagina en melding.
 Traefik vraagt oauth2-proxy bij elke aanroep van een app of er een geldige sessie is.
 Zonder sessie stuurt Traefik de gebruiker door naar het inlogscherm.
 De app krijgt daarna de identiteit en het e-mailadres van de gebruiker in headers, en die zijn alleen bedoeld om te tonen.
@@ -87,7 +87,6 @@ De API controleert het token en antwoordt met 204, 401 of 403.
 Alleen een antwoord 2xx laat de aanroep door, dus zonder werkende API gaan deze apps dicht.
 Traefik haalt het token van de sessie daarna uit de aanroep, zodat de app het niet krijgt.
 Een bearer-token van de aanroeper werkt alleen op de API en op apps met een rolcontrole, en gaat daar door naar de app, behalve bij de portal.
-Een pagina met alleen de login vraagt een browsersessie.
 Op pad C hoort de rolcontrole van `dagster.ops.<domain>` in dezelfde commit als de nieuwe versie van de chart, omdat de chart de middlewares maakt.
 Wie de rol mist, ziet een pagina met de naam van de rol en een link om opnieuw in te loggen.
 

@@ -111,6 +111,13 @@ def test_cookies_are_stripped() -> None:
     assert headers == {"customRequestHeaders": {"Cookie": ""}}
 
 
+def test_middleware_names_are_unique() -> None:
+    """Traefik loads the folder as one configuration, so two files never define the same middleware."""
+    files = [path.name for path in DYNAMIC_DIR.glob("*.yml") if path.name != "local-tls.yml"]  # holds no routes
+    names = [name for file in files for name in routing(file).get("middlewares", {})]
+    assert sorted(names) == sorted(set(names))
+
+
 def test_login_only_pages_take_no_bearer_token() -> None:
     """A route without a role check drops the caller's Authorization header before the login check."""
     routers = {

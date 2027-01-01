@@ -130,7 +130,7 @@ The API paths that ask only for the sign-in give the names of schemas and tables
 Every account of this Zitadel can read them, also a service account.
 A token for another audience gives 401 on every path with a role check, and a token without the role gives 403.
 
-The login page gives the same answer for a known and an unknown user name.
+The login page shows the same page and the same message for a known and an unknown user name.
 An account that signs in only with an external IdP or a passkey is the exception, because Zitadel sends it straight to that step.
 Someone without a Zitadel account who signs in through Entra for the first time selects *Microsoft* on the login page, because a typed name leads to the password step.
 A session of OAuth2-Proxy lasts 12 hours, as long as the access token in it.

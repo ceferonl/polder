@@ -218,6 +218,7 @@ http:
     # First in the chain of a page that asks only for the login, so only a browser session opens it.
     # The API keeps the header, because a user calls it with their own token.
     # openmetadata.yml leaves it out, because OpenMetadata reads its own token from this header.
+    # gateway.yml uses it after the role check, because Gravitee reads a token there as its own login.
     no-authorization:
       headers:
         customRequestHeaders:
