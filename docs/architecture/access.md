@@ -294,8 +294,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een nieuw client secret van Entra komt niet vanzelf in een bestaande koppeling, dus [vervang het ook in Zitadel](../reference/zitadel-entra.md#het-client-secret-vervangen).
 - Een account uitschakelen in Entra blokkeert alleen een nieuwe login via Entra, en een lopende sessie van Zitadel [gaf in de spike nog nieuwe tokens](../reference/zitadel-entra.md#hoe-lang-toegang-blijft).
   Een token blijft geldig tot `exp`, want de OEAPI-API vraagt Zitadel niet per aanroep of het nog geldig is.
-- De apps achter de login hebben ook een eigen sessie van oauth2-proxy in Valkey, die 12 uur duurt en eerder stopt als de gebruiker uitlogt.
-  Een gedeactiveerde gebruiker houdt toegang tot het einde van die 12 uur.
+- De apps achter de login hebben ook een eigen sessie van oauth2-proxy in Valkey, die stopt als de gebruiker uitlogt en anders 12 uur duurt, ook als je de gebruiker in Zitadel deactiveert.
   [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft de metingen en hoe je alle sessies hoort te beëindigen.
 - Een nieuwe verbinding tussen twee pods werkt op Kubernetes pas met een regel in `networkpolicies.yaml`, en zonder die regel [geeft zij een time-out](../07-troubleshooting.md#a-connection-between-two-pods-times-out) terwijl Compose gewoon werkt.
 - Lakekeeper meldt een ontbrekend leesrecht op een tabel als [HTTP 404](../reference/lakekeeper-rechten.md#lezen-en-weigeren), alsof de tabel niet bestaat.
