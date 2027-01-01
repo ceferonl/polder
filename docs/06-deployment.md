@@ -1174,7 +1174,7 @@ The public Traefik refuses `%2F` with the middleware `no-encoded-slash` and the 
 | `gateway.<domain>` | The gateway of Gravitee |
 | `portal.<domain>` | The developer portal and its API under `/portal/` |
 
-The public Traefik asks for the platform sign-in and for the role `hr-reader` or `platform-admin` on the portal host.
+The public Traefik asks for the platform sign-in and for the role `platform-user` or `platform-admin` on the portal host.
 Without a session, the page redirects to the sign-in and the API under `/portal/` answers 401.
 The gateway host asks for no sign-in, because the gateway checks the token itself.
 
@@ -3587,10 +3587,10 @@ An old session has a token without the new role until it ends, so a user can als
 
 On dev, the routes of the developer portal and OpenMetadata come from git and not from the chart.
 The middleware `require-platform-user` exists from this release, and a route that names a missing middleware does not work.
-Change these routes therefore in the commit that pins the new chart:
+The commit that pins the new chart therefore also changes these routes:
 
-- In `deploy/gitops/clusters/ovhcloud/dev/apps/integration-gateway/srdp-release.yaml`, replace `require-hr-reader` with `require-platform-user` in both portal routes.
-- In `deploy/gitops/openmetadata/base/ingress.yaml`, use the chain `oauth-auth-token`, `require-platform-user` and `strip-access-token` on `/api`, and put `oauth-login-errors` before it on `/`.
+- `deploy/gitops/clusters/ovhcloud/dev/apps/integration-gateway/srdp-release.yaml` names `require-platform-user` in both portal routes.
+- `deploy/gitops/openmetadata/base/ingress.yaml` uses the chain `oauth-auth-token`, `require-platform-user` and `strip-access-token` on `/api`, with `oauth-login-errors` before it on `/`.
 
 To go back to an older chart, revert the pin and these routes in one commit.
 The extra role can stay in Zitadel.
@@ -3608,8 +3608,8 @@ From that release, a pod in the namespace `srdp` accepts only the connections in
 4. Sign in, open each app, and start one run in Dagster.
 
 On dev, the private Traefik calls OAuth2-Proxy and the API for the sign-in and the role of each operator route.
-Add a policy for both to `deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml` in the commit that pins the new chart.
-Name the public Traefik in these policies too, so that the sign-in keeps working while Flux upgrades the chart.
+The policies `private-login` and `private-role` in `deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml` open both.
+They name the public Traefik too, so that the sign-in keeps working while Flux upgrades the chart.
 
 To go back, set `networkPolicies.enabled: false`, or pin the older chart.
 

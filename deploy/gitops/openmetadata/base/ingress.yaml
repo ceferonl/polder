@@ -36,7 +36,7 @@ metadata:
   name: openmetadata-ops-api-ingress
   namespace: srdp
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: srdp-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-user@kubernetescrd,srdp-strip-access-token@kubernetescrd
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls.certresolver: le-dns
     traefik.ingress.kubernetes.io/router.tls.domains.0.main: "*.ops.example.invalid"
@@ -63,7 +63,7 @@ metadata:
   name: openmetadata-ops-ingress
   namespace: srdp
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: srdp-oauth-login-errors@kubernetescrd,srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-user@kubernetescrd,srdp-strip-access-token@kubernetescrd
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls.certresolver: le-dns
     traefik.ingress.kubernetes.io/router.tls.domains.0.main: "*.ops.example.invalid"

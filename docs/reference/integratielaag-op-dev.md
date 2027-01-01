@@ -68,7 +68,7 @@ Het verkeer van de edge naar Gravitee blijft binnen het integratiecluster en geb
 | De edge haalt `Cookie` weg op beide hosts, en `Authorization` op de portalhost. | Niemand op internet mag het wachtwoord van `admin` kunnen raden. Gravitee mag ook de SSO-cookie van het domein niet krijgen. |
 | De publieke Traefik begrenst per client-IP. De gateway krijgt gemiddeld 120 aanroepen per minuut met burst 60, en de portal 20 per seconde met burst 100. | Deze limiet geldt ook zonder token, en komt boven op de 60 per minuut per abonnement. Traefik ziet het client-IP door de PROXY-header van de load balancer. |
 | De node-adressen gaan van OpenTofu via Secret Manager naar een EndpointSlice op het datacluster. | De publieke load balancer van dev leest node-adressen op dezelfde manier. Na een nodewissel is `just padd-apply dev` nodig. |
-| De publieke Traefik vraagt op de portalhost de login van het platform en de rol `hr-reader` of `platform-admin`. | De portal is voor ontwikkelaars met een account. De controle hangt zo niet af van wat Gravitee zelf afschermt. De gateway controleert zijn token zelf, dus die host vraagt geen login. |
+| De publieke Traefik vraagt op de portalhost de login van het platform en de rol `platform-user` of `platform-admin`. | De portal is voor ontwikkelaars met een account. De controle hangt zo niet af van wat Gravitee zelf afschermt. De gateway controleert zijn token zelf, dus die host vraagt geen login. |
 
 Door het weghalen van de headers werkt de eigen login van Gravitee niet.
 De login van het platform komt ervoor in de plaats.

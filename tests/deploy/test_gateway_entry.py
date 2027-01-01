@@ -271,7 +271,7 @@ def test_gateway_entry_routes(tmp_path: Path) -> None:
     assert route["spec"]["entryPoints"] == ["websecure"]
     assert route["spec"]["tls"] == {"certResolver": "le", "secretName": "integration-gateway-client"}
     backend = {"name": "integration-gateway", "port": 443, "scheme": "https", "serversTransport": "integration-gateway"}
-    gate = ["oauth-auth-token", "require-hr-reader", "strip-access-token", "no-cookies"]
+    gate = ["oauth-auth-token", "require-platform-user", "strip-access-token", "no-cookies"]
     assert [(r["match"], [m["name"] for m in r["middlewares"]], r["services"]) for r in route["spec"]["routes"]] == [
         (f"Host(`gateway.{DEV_DOMAIN}`)", ["no-encoded-slash", "gateway-rate-limit"], [backend]),
         # The page calls this API itself, and a background call cannot follow a redirect to the login.

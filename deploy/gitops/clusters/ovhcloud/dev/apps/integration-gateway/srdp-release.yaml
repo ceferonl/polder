@@ -38,7 +38,7 @@
               - name: no-encoded-slash
               - name: portal-rate-limit
               - name: oauth-auth-token
-              - name: require-hr-reader
+              - name: require-platform-user
               - name: strip-access-token
               - name: no-cookies
             services:
@@ -53,7 +53,7 @@
               - name: portal-rate-limit
               - name: oauth-login-errors
               - name: oauth-auth-token
-              - name: require-hr-reader
+              - name: require-platform-user
               - name: strip-access-token
               - name: no-cookies
             services:
