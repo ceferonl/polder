@@ -3,6 +3,7 @@
 ## Demo
 - Wijzigingen ten opzichte van SRDP: `DEMO-CHANGES.md`
 - Referenties die Context7 niet heeft, in `docs/reference/`:
+  - `docs/reference/aof-verdediging.md`: maatregelen van CSA, CISA en NCSC tegen aanvallen met AI-agents naast ons platform, met bewijs voor Compose en Kubernetes en een advies per gat
   - `docs/reference/camel-aflevering.md`: instellingen en metingen voor een Camel-route die een Kafka-event aflevert, met watermerk en replay
   - `docs/reference/oeapi-v6/`: OEAPI-schema's, tag `v6.0-rc.3`, vastgepind
   - `docs/reference/oeapi-mapping.md`: HR-model naar OEAPI `Person`, `Organisation` en `x-ceda-hr`
@@ -25,5 +26,5 @@
   - `docs/reference/pseudonimisering.md`: techniek, metingen, advies en voorwaarden voor pseudonimisering van HR-gegevens, die niet gebouwd is
   - `docs/reference/roadmap.md`: de enige plek voor later werk, per moment waarop het nodig wordt, met de richting volledig Europees
   - `docs/reference/semantische-laag.md`: Cube op DuckLake, de ODS en Trino, en Qlik op Cube, uit spikes; er draait geen semantische laag
-  - `docs/reference/srdp.md`: vastgepinde commit, uitbreidpunten, valkuilen, DuckDB-versie per omgeving
+  - `docs/reference/srdp.md`: vastgepinde commit, uitbreidpunten, de conventies waar `srdp` in een naam blijft, valkuilen, DuckDB-versie per omgeving
   - `docs/reference/tabelformaten.md`: DuckLake, Iceberg en Delta met hun catalogi, rechten en toegang tot de opslag, uit spikes

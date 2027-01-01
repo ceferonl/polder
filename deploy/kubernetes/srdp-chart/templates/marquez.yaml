@@ -14,6 +14,8 @@ spec:
     metadata:
       labels:
         app: marquez
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/marquez-configmap.yaml") . | sha256sum }}
     spec:
       # Kubernetes injects legacy Docker-links-style env vars for every
       # Service in the namespace, including this pod's own `marquez`

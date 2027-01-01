@@ -1,0 +1,55 @@
+{{- /*
+The datasources and dashboards of Grafana. The datasources keep the uids of
+config/grafana/provisioning/datasources/.
+files/dashboards links to config/grafana/dashboards/, and
+files/dashboards-kubernetes holds the dashboards that only the chart has.
+*/ -}}
+{{- if .Values.monitoring.enabled }}
+{{- $dashboards := (.Files.Glob "files/dashboards/*.json").AsConfig }}
+{{- $podLogs := .Files.Get "files/dashboards-kubernetes/logs-per-pod.json" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-grafana-datasources
+data:
+  datasources.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://monitoring-prometheus:9090
+        isDefault: true
+        editable: false
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://monitoring-loki:3100
+        isDefault: false
+        editable: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-grafana-dashboard-provider
+data:
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: srdp
+        type: file
+        allowUiUpdates: false
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-grafana-dashboards
+data:
+  {{- $dashboards | nindent 2 }}
+  logs-per-pod.json: |
+    {{- $podLogs | nindent 4 }}
+{{- end }}

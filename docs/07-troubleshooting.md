@@ -146,6 +146,16 @@ icon: lucide/life-buoy
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
+### The login page shows `An internal error occurred`
+
+- Possible cause: one client address made more login attempts than the limit allows, and Traefik answers HTTP 429.
+  The access log of Traefik shows the 429, and the network tab of the browser shows it too.
+  Behind a shared address, such as an office network, the attempts of all colleagues count together.
+- Wait one minute, and then sign in again.
+- If this happens often, raise the limit as [Limit on login attempts](security.md#limit-on-login-attempts) describes.
+- If users at different locations get the error at the same moment, look at the client address in the access log of Traefik.
+  One address for all users means that the load balancer does not give Traefik the address of the client.
+
 ### Dagster, the SQL console, Marquez or Grafana refuses access
 
 - A page that names a role means that your account does not have that role.
@@ -524,3 +534,11 @@ Keep the key in one backup with the databases `lakekeeper` and `openfga`.
 
 - Cause: you ran `docker compose down -v`, which removes all persistent volumes.
 - Fix: use `docker compose down` (without `-v`) to stop the stack. Only use `-v` when you intend to reset all data.
+
+### A changed configuration file has no effect (Docker Compose)
+
+- Symptom: You change a mounted file, such as `config/alloy/config.alloy` or `deploy/docker/marquez.yml`, and run `just docker-up -d` again.
+  The service keeps its old configuration.
+- Cause: Compose recreates a container when its definition or its image changes. It does not compare the content of a mounted file.
+- Fix: Recreate the service, for example with `just docker-up -d --no-deps --force-recreate alloy marquez`.
+  Use the same arguments with `just platform-up` or `just integration-up` if you started the stack with that recipe.

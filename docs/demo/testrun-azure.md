@@ -28,9 +28,9 @@ Het profiel `integratie` vraagt in `azure_platform_version` een release met #516
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
 De chart vraagt sinds #643 `0.1.0-rc.15` of nieuwer, omdat Traefik de rolcontrole van de API gebruikt.
 Sinds #672 vraagt de chart een release na `0.1.0-rc.17`, omdat pad C de images `dagster-webserver`, `marimo` en `cbs-example` uit de platformrelease haalt.
-De huidige waarde `0.1.0-rc.21` voldoet aan alle drie.
+De huidige waarde `0.1.0-rc.22` voldoet aan alle drie.
 De live run van 27 december 2026 gebruikte `0.1.0-rc.14`, met een chart van vóór #643.
-`0.1.0-rc.21` is nog niet live op Azure getest.
+`0.1.0-rc.22` is nog niet live op Azure getest.
 
 ### Instellingen
 
@@ -414,7 +414,7 @@ Deze afkortingen staan in de tabel.
 De waarden komen uit deze bestanden.
 
 - **Compose:** `deploy/docker/docker-compose.hr.yml`, `docker-compose.integration.yml` en `docker-compose.hr-integration.yml`, en `config/prometheus/scrape.d/integration.yml`.
-- **OVHcloud:** `deploy/gitops/clusters/ovhcloud/integration-dev/`, `deploy/gitops/srdp/ovhcloud/externalsecrets.yaml`, `deploy/opentofu/ovhcloud/integration/envs/dev-kafka/` en `deploy/opentofu/ovhcloud/lakehouse/envs/dev/main.tf`.
+- **OVHcloud:** `deploy/gitops/clusters/ovhcloud/integration-dev/`, `deploy/gitops/lakehouse/ovhcloud/externalsecrets.yaml`, `deploy/opentofu/ovhcloud/integration/envs/dev-kafka/` en `deploy/opentofu/ovhcloud/lakehouse/envs/dev/main.tf`.
 - **Azure:** `deploy/kubernetes/integration-in-cluster/` met de Job `hr-cdc-role-job.yaml`, `deploy/kubernetes/kafka-profile/overlays/azure/`, `deploy/kubernetes/azure/` en `deploy/opentofu/azure/`.
 - **OVHcloud en Azure samen:** `deploy/kubernetes/srdp-chart/values-padc.yaml`, `deploy/kubernetes/integration-chart/` en `deploy/gitops/integration/base/helmrelease-gravitee.yaml`.
 

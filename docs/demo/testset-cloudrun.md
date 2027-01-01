@@ -76,7 +76,7 @@ De set draait eerst de stappen 0 tot en met 5 van het demoscript (`e2e/test_demo
 Op target `kubernetes` bereikt de set de containers via `kubectl` in plaats van `docker`.
 Die weg is live getest op Azure ([uitkomst](testrun-azure.md#uitkomst-van-de-testrun-van-24-december-2026)).
 De chart zet `CHECK_GRAPHQL_URL` voor `hr` op de Dagster-webserver in de eigen namespace, zodat de set de GraphQL-API van Dagster bereikt.
-Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/srdp/ovhcloud/traefik-private/networkpolicy.yaml`).
+Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml`).
 Die NetworkPolicy laat alleen de privé-Traefik bij de webserver.
 Onder die NetworkPolicy bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
 Op 29 december 2026 draaide het profiel `lakehouse` op OVHcloud dev met chart `0.1.0-rc.18` ([#672](https://github.com/ceferonl/polder/issues/672)).
@@ -125,7 +125,7 @@ De controle op Kafka-toegang heeft twee varianten.
 De Job verdwijnt na afloop.
 De recepten `azure-integration-up` en `scaleway-integration-up` maken het Secret `kafka-subscriber` in de namespace van de release.
 De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 komen.
-`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.21`, en die release voldoet.
+`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.22`, en die release voldoet.
 De controlemodule is tegen een lokale broker gedraaid.
 De Job slaagde op 27 december 2026 live op Azure (#523) en op Scaleway (#541).
 
@@ -148,7 +148,7 @@ Bij een [eerdere meting](../research/2026-12-23-managed-kafka-ovhcloud.md) was d
 Op 25 december 2026 las `subscriber`, met alleen `read`, een bericht met een vreemde consumer group.
 Op OVHcloud kan dus elke client met leesrecht op een topic elke consumer group gebruiken.
 Daarom is de Job op OVHcloud ingesteld om alleen `foreign_group_is_denied` over te slaan.
-De ConfigMap `kafka-access-check` in `deploy/gitops/srdp/ovhcloud/` zet daarvoor de variabele `GOLD_EVENTS_SKIP_FOREIGN_GROUP_CHECK` aan.
+De ConfigMap `kafka-access-check` in `deploy/gitops/lakehouse/ovhcloud/` zet daarvoor de variabele `GOLD_EVENTS_SKIP_FOREIGN_GROUP_CHECK` aan.
 De variabele staat standaard uit.
 De uitvoer van de testset meldt de overgeslagen controle met een regel die begint met `NOT RUN: SKIP foreign_group_is_denied`.
 Het overslaan neemt de zwakte van dit platform niet weg.
