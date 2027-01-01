@@ -47,7 +47,7 @@ x-uc3-camel: &uc3-camel
 services:
   gravitee-db:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
-    container_name: srdp-gravitee-db
+    container_name: integration-gravitee-db
     environment:
       POSTGRES_DB: gravitee
       POSTGRES_USER: gravitee
@@ -65,7 +65,7 @@ services:
   gravitee-management-api:
     <<: *gravitee-hardened
     image: graviteeio/apim-management-api:4.14.17@sha256:339f2cac2a7684dc5a93669aca8682aee764140f4e32b0e3985483a6df6f602d
-    container_name: srdp-gravitee-management-api
+    container_name: integration-gravitee-management-api
     environment:
       <<: *gravitee-jdbc
       gravitee_analytics_type: none
@@ -91,7 +91,7 @@ services:
   gravitee-gateway:
     <<: *gravitee-hardened
     image: graviteeio/apim-gateway:4.14.17@sha256:45454728e38f9cd0c8845580153321f769448030a9eb3409b5bf429a6aedb2b5
-    container_name: srdp-gravitee-gateway
+    container_name: integration-gravitee-gateway
     entrypoint:
       - sh
       - -c
@@ -131,7 +131,7 @@ services:
   gravitee-portal:
     <<: *gravitee-hardened
     image: graviteeio/apim-portal-ui:4.14.17@sha256:6b4e0ed42f07f6d9e68c18c5257b4b234303204f3c2ba4725c8f1f05d914c72b
-    container_name: srdp-gravitee-portal
+    container_name: integration-gravitee-portal
     environment:
       PORTAL_API_URL: "https://portal.${SRDP_DOMAIN:?set it in srdp.toml, use just integration-up}/portal/environments/DEFAULT"
     networks:
@@ -141,7 +141,7 @@ services:
   # of demo-client, see scripts/gravitee_setup.py. A rerun updates them.
   gravitee-setup:
     image: dhi.io/python:3.13@sha256:b64a5ab167339b90dbf354078c3cb6dd597816537cd7969fd436f65b851bd982
-    container_name: srdp-gravitee-setup
+    container_name: integration-gravitee-setup
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -199,7 +199,7 @@ services:
   # stop the rest of the demo.
   kafka:
     image: dhi.io/kafka:4.4.0@sha256:2d5d8599f091fb056fb890d3fec0c006c3b181e48a2d550c1adcbe67518c5a57
-    container_name: srdp-kafka
+    container_name: integration-kafka
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     tmpfs:
@@ -257,7 +257,7 @@ services:
   # Creates the topics, then the ACLs, as admin. It retries until the broker answers.
   kafka-init:
     image: dhi.io/kafka:4.4.0@sha256:2d5d8599f091fb056fb890d3fec0c006c3b181e48a2d550c1adcbe67518c5a57
-    container_name: srdp-kafka-init
+    container_name: integration-kafka-init
     entrypoint: ["bash", "/usr/local/bin/kafka-init.sh"]
     read_only: true
     cap_drop: [ALL]
@@ -281,7 +281,7 @@ services:
     build:
       context: ../../
       dockerfile: projects/hr/Dockerfile
-    container_name: srdp-gold-event-listener
+    container_name: integration-gold-event-listener
     command: ["python", "-m", "srdp.events.listener"]
     read_only: true
     cap_drop: [ALL]
@@ -302,7 +302,7 @@ services:
   kafka-connect:
     build:
       context: kafka-connect
-    container_name: srdp-kafka-connect
+    container_name: integration-kafka-connect
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -329,7 +329,7 @@ services:
   # rootless Podman may have given to 65532.
   soap-keys-init:
     image: dhi.io/maven:3-jdk21-dev@sha256:f522690942da16482bf52f2deeacd09004a75add44b6e9e12c6a86a357c5b9a2
-    container_name: srdp-soap-keys-init
+    container_name: integration-soap-keys-init
     entrypoint: ["bash", "/usr/local/bin/soap-keys-init.sh"]
     user: "0:0"
     read_only: true
@@ -356,7 +356,7 @@ services:
     build:
       context: ../../integration
       dockerfile: camel/Dockerfile
-    container_name: srdp-camel
+    container_name: integration-camel
     user: "65532"
     read_only: true
     cap_drop: [ALL]
@@ -377,7 +377,7 @@ services:
     build:
       context: ../../integration
       dockerfile: soap-stub/Dockerfile
-    container_name: srdp-soap-stub
+    container_name: integration-soap-stub
     profiles: ["tools"]
     read_only: true
     cap_drop: [ALL]
@@ -497,9 +497,9 @@ secrets:
 
 networks:
   gravitee:
-    name: srdp-gravitee
+    name: integration-gravitee
   integration:
-    name: srdp-integration
+    name: integration
   uc3:
     name: srdp-uc3
   uc3-metrics:

@@ -71,7 +71,7 @@ def checkout(tmp_path: Path) -> Checkout:
     (stubs / "docker").chmod(0o755)
     (stubs / "services").write_text("postgres\nparity\n")
     (stubs / "on-network").write_text("".join(f"{name}\n" for name in ON_NETWORK))
-    (stubs / "on-db").write_text("srdp-postgres\nsrdp-kafka\n")
+    (stubs / "on-db").write_text("srdp-postgres\nintegration-kafka\n")
     (stubs / "lake-format").write_text("ducklake\n")
     (stubs / "run-code").write_text("0\n")
     (stubs / "report.md").write_text(REPORT)
@@ -138,14 +138,17 @@ def test_service_off_the_network_is_refused(checkout: Checkout, missing: str) ->
     assert checkout.calls(" run ") == []
 
 
-def test_stack_without_kafka_is_refused(checkout: Checkout) -> None:
-    """A lakehouse stack has no Kafka, so the recipe refuses before the run empties a lake."""
-    (checkout.stubs / "on-db").write_text("srdp-postgres\nsrdp-kafka-connect\n")
+@pytest.mark.parametrize(
+    "on_db", ["srdp-postgres\nintegration-kafka-connect\n", "srdp-postgres\nsrdp-kafka\n"], ids=["absent", "old-name"]
+)
+def test_stack_without_kafka_is_refused(checkout: Checkout, on_db: str) -> None:
+    """Without Kafka, or with its old container name, the recipe refuses before the run empties a lake."""
+    (checkout.stubs / "on-db").write_text(on_db)
 
     result = checkout.run()
 
     assert result.returncode == 2
-    assert "srdp-kafka does not run on the network srdp-db" in result.stderr
+    assert "integration-kafka does not run on the network srdp-db" in result.stderr
     assert "SRDP_STACK_PROFILE" in result.stderr
     assert checkout.calls(" run ") == []
 

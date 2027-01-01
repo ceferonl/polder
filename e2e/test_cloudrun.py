@@ -23,7 +23,7 @@ from test_demo import CDC_BRONZE_ASSET, HTTP_NOT_FOUND, HTTP_UNAUTHORIZED
 LAKEHOUSE_TLS_HOSTS = ("api", "auth", "dagster", "marquez")
 INTEGRATION_TLS_HOSTS = ("gateway", "portal")
 TLS_TIMEOUT_SECONDS = 10
-EVENT_LISTENER_CONTAINER = "srdp-gold-event-listener"
+EVENT_LISTENER_CONTAINER = "integration-gold-event-listener"
 UC3_WAIT_SECONDS = 120
 UC3_POLL_SECONDS = 5
 CURL_IMAGE = "docker.io/curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"

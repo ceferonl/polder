@@ -454,7 +454,7 @@ check-lineage:
 
 # Follow the log of the gold event listener.
 events:
-	docker logs --follow srdp-gold-event-listener
+	docker logs --follow integration-gold-event-listener
 
 # Stop or start kafka or the gold event listener, to show that the sensor does not depend on the listener.
 kafka action service:
@@ -790,8 +790,8 @@ lake-parity:
 	done
 	# The route over the CDC topics needs Kafka, which only the integration layer starts.
 	on_db=$(docker ps --filter network=srdp-db --format '{{{{.Names}}')
-	if ! grep -qx srdp-kafka <<< "$on_db"; then
-		echo "lake-parity: srdp-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the demo-host with SRDP_STACK_PROFILE unset." >&2
+	if ! grep -qx integration-kafka <<< "$on_db"; then
+		echo "lake-parity: integration-kafka does not run on the network srdp-db, and the comparison needs the integration layer. Start the stack again with that layer, on the demo-host with SRDP_STACK_PROFILE unset." >&2
 		exit 2
 	fi
 	lake_format=$(docker inspect --format '{{{{range .Config.Env}}{{{{$pair := split . "="}}{{{{if eq (index $pair 0) "LAKE_FORMAT"}}{{{{index $pair 1}}{{{{end}}{{{{end}}' srdp-dagster-code-hr)
