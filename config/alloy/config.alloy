@@ -43,7 +43,7 @@ loki.source.docker "srdp" {
 	forward_to    = [loki.process.redact.receiver]
 }
 
-// Traefik and oauth2-proxy log /oauth2/callback?code=...&state=... in full.
+// The OIDC parameters of a login, for a service that logs the query string.
 loki.process "redact" {
 	stage.replace {
 		expression = `[?&](?:code|state)=([^&\s"]+)`
