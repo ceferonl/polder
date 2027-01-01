@@ -213,13 +213,13 @@ De dienst verwijdert wel een applicatie met een voorvoegsel vóór de naam van e
 Vanaf dat moment weigert de gateway het oude account.
 Gebruik daarna het account met de nieuwe naam.
 
-Roep de beheer-API aan met `curl` in de container `srdp-gravitee-management-api`, als gebruiker `admin`.
+Roep de beheer-API aan met `curl` in de container `integration-gravitee-management-api`, als gebruiker `admin`.
 De functie leest het wachtwoord van `admin` in de container.
 Compose vult die instelling uit `GRAVITEE_ADMIN_PASSWORD`.
 
 ```bash
 M=http://localhost:8083/management/v2/environments/DEFAULT
-gravitee() { docker exec srdp-gravitee-management-api sh -c 'curl -s -u "admin:$gravitee_security_providers_0_users_0_password" "$@"' _ "$@"; }
+gravitee() { docker exec integration-gravitee-management-api sh -c 'curl -s -u "admin:$gravitee_security_providers_0_users_0_password" "$@"' _ "$@"; }
 gravitee "$M/apis?perPage=100"
 gravitee "$M/apis/<api-id>/plans?statuses=PUBLISHED"
 gravitee -X POST "$M/apis/<api-id>/_stop"

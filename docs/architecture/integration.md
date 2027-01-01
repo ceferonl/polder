@@ -44,7 +44,7 @@ paths:
 ## Wat het doet
 
 De integratielaag verbindt het lakehouse met andere systemen, en Kafka vervoert de events.
-In Compose is zij een aparte laag bovenop het lakehouse.
+In Compose is zij een aparte laag bovenop het lakehouse, en haar containers beginnen met `integration-` volgens [de regel voor namen](../reference/srdp.md#waar-srdp-in-een-naam-blijft).
 [Ontsluitingslaag tussen bron en platform](../reference/ontsluitingslaag.md) beschrijft welk onderdeel welk type bron ontsluit, en welk team het beheert.
 
 ### Wat elk onderdeel doet

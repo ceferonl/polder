@@ -9,7 +9,7 @@ services:
   # Replication role, read rights and publication for Debezium, see hr-cdc-source.sql.
   hr-source-cdc-init:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
-    container_name: srdp-hr-source-cdc-init
+    container_name: hr-source-cdc-init
     user: "70:70"
     read_only: true
     cap_drop: [ALL]
