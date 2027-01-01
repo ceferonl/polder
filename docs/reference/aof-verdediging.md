@@ -29,6 +29,7 @@ Het [advies per gat](#advies-per-gat) noemt voor elk gat wat we nu doen, later d
 ## Scope en werkwijze
 
 Dit is een vergelijking op papier, op commit `696c4181`.
+De limiet op inlogpogingen uit [#725](https://github.com/ceferonl/polder/issues/725) kwam daarna op `main`, en is hier wel verwerkt.
 Alle bronnen zijn gelezen op 1 januari 2027.
 Voor deze notitie is niets aangevallen, gescand of getest.
 Waar "getest" staat, gaat het om een bestaande test in de repository of om een eerder vastgelegde meting.
@@ -134,7 +135,7 @@ De laatste drie rijen komen uit de Nederlandse en de andere adviezen.
 | E10 | Geef alleen ingelogde gebruikers toegang tot een dienst | UK, FBI | Gebouwd en getest | Gebouwd en getest | `gedekt` |
 | E11 | Laat foutmeldingen weinig vertellen | UK, FBI, CERT-EU, CA | Onderdeel van de pentest, geen eigen regel of test gevonden | Geen eigen regel of test gevonden | `gat` |
 | E12 | Zet een controle tegen bots op registratie en andere doelwitten | UK, NL | Geen open registratie | Zelfde | `niet van toepassing` |
-| E13 | Beperk verzoeken per account, token of sessie | UK, FBI, NL, FR, IT | Limiet per abonnement op de gateway | Zelfde, en op dev ook per adres | `gat` |
+| E13 | Beperk verzoeken per account, token of sessie | UK, FBI, NL, FR, IT | Limiet per abonnement op de gateway, en per adres bij het inloggen | Zelfde, de limiet bij het inloggen is nog niet op dev gecontroleerd | `gat` |
 | E14 | Beheers wie een account kan maken | UK, NL | Zelfregistratie uit, getest | Zelfde | `gedekt` |
 | E15 | Houd geheimen tegen voordat ze in de repository komen | UK | Controle voor de commit en in CI | Zelfde repository | `gedekt` |
 | E16 | Haal verouderde systemen van internet | UK, BSI | Gaat over de andere systemen van de instelling | Zelfde | `voor de instelling` |
@@ -157,7 +158,9 @@ De laatste drie rijen komen uit de Nederlandse en de andere adviezen.
   Met een koppeling aan Entra kan [elk account van die tenant](../security.md#who-can-sign-in) een gebruiker worden.
 - MFA staat alleen als uitgangspunt in een [voorgestelde ADR](../adr/0014-ingress-and-login.md) (E1).
 - De gateway staat [60 aanroepen per minuut per abonnement](../../scripts/gravitee_setup.py) toe, met een [test op het plan](../../tests/deploy/test_gravitee_setup.py) (E13).
-  Op dev gelden ook limieten per adres, en die zijn [live gemeten](integratielaag-op-dev.md#limieten).
+  Op dev gelden op de gateway ook limieten per adres, en die zijn [live gemeten](integratielaag-op-dev.md#limieten).
+- Traefik beperkt [de inlogpogingen per adres](../security.md#limit-on-login-attempts), op Compose en in de chart (3, E13).
+  Die limiet is gemeten op de demo-host, en de controle op dev volgt nog.
 
 ### Sleutels en koppelingen
 
@@ -186,7 +189,7 @@ De laatste drie rijen komen uit de Nederlandse en de andere adviezen.
 - Een pull request controleert alleen [de dependencies van de wijziging](../../.github/workflows/lighthouse-vuln-scan.yml), zonder vast schema (16).
 - Een termijn of een spoedroute is niet gevonden in `docs/` en [`SECURITY.md`](../../SECURITY.md) (E8).
 - Geen workflow laat AI een wijziging op beveiliging nakijken, en Strix heeft de code [één keer gescand](../security.md#penetration-test) (16).
-- Flux installeert de chart alleen [met een geldige handtekening](../../deploy/gitops/srdp/base/helmchart.yaml), en kijkt elk halfuur naar een nieuwe versie (16).
+- Flux installeert de chart alleen [met een geldige handtekening](../../deploy/gitops/lakehouse/base/helmchart.yaml), en kijkt elk halfuur naar een nieuwe versie (16).
 
 ### Logs en alerts
 
@@ -229,7 +232,8 @@ Beide willen een limiet per account.
 ## 2. Dekking op Compose en Kubernetes
 
 - **Openbare ingangen.** De login voor elke app is gebouwd en getest.
-  Open blijven een rol per app ([#677](https://github.com/ceferonl/polder/issues/677)) en een limiet op inlogpogingen ([#725](https://github.com/ceferonl/polder/issues/725)).
+  Een limiet op inlogpogingen is er ook, en de controle daarvan op dev volgt in [#725](https://github.com/ceferonl/polder/issues/725).
+  Open blijft een rol per app ([#677](https://github.com/ceferonl/polder/issues/677)).
 - **Sleutels en serviceaccounts.** Lezen en schrijven zijn gescheiden, en op dev heeft elke dienst [een eigen S3-sleutel](../architecture/access.md#aparte-sleutels-voor-schrijven-en-lezen).
   Een verloopdatum ontbreekt, en alleen voor de S3-sleutel is het vervangen geoefend.
   Issue [#665](https://github.com/ceferonl/polder/issues/665) bindt die sleutels aan het adres van de omgeving.
@@ -392,7 +396,7 @@ Een gat met meer onderdelen kan in meer rijen staan.
 | Regels voor onze eigen agents (5, 19) | `nu doen` | De agents werken nu al zelfstandig | [#734](https://github.com/ceferonl/polder/issues/734) |
 | Ontbrekende onderwerpen in de pentest, foutmeldingen en de sporen van een test (6, E11) | `nu doen` | De test zegt nu niets over detectie en ingrijpen. Het issue weegt ook een langzame run en OVHcloud dev als doel | [#735](https://github.com/ceferonl/polder/issues/735) |
 | Een rol op elke app, en regels voor inkomend verkeer in `srdp` (3, 15, E2) | `nu doen` | Een overgenomen account of dienst komt dan minder ver | [#677](https://github.com/ceferonl/polder/issues/677) |
-| Limiet op inlogpogingen (3, E13) | `nu doen` | Meerdere bronnen vragen een limiet per account | [#725](https://github.com/ceferonl/polder/issues/725) |
+| Limiet op inlogpogingen per adres, met de controle op dev (3, E13) | `nu doen` | Hij is gebouwd, en op dev nog niet gemeten | [#725](https://github.com/ceferonl/polder/issues/725) |
 
 ### Later
 
@@ -419,6 +423,7 @@ Moment 3 van de roadmap is het moment waarop [een instelling het platform in pro
 | Geen back-up op Compose (18) | `accepteren` | De demo heeft alleen synthetische data, en is opnieuw op te bouwen | [Bekende valkuilen](../architecture/deploy.md#bekende-valkuilen) |
 | Openbare API-beschrijving en architectuur (E18) | `accepteren` | De repository is met opzet open source, en [#506](https://github.com/ceferonl/polder/issues/506) bepaalt de grens | [#506](https://github.com/ceferonl/polder/issues/506) |
 | Geen vaste beveiligingscontrole door AI op elke wijziging (16) | `accepteren` | De controles in CI en de herhaalde pentest dekken een deel, en een extra controle kost bij elke wijziging tijd en geld | Deze notitie |
+| Geen limiet per account bij het inloggen (E13) | `accepteren` | Met een blokkade per account kan een ander een collega buitensluiten, zoals [#725](https://github.com/ceferonl/polder/issues/725) afweegt | Deze notitie |
 | Geen EDR op de hosts (12, `voor de instelling`) | `accepteren` | Dit hoort bij de instelling die de hosts beheert | Deze notitie |
 
 ### Delen van het FRAF die bij ons passen

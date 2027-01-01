@@ -618,6 +618,6 @@ De [verkenning](../research/2026-12-24-scaleway-verkenning.md#advies-over-kafka)
 
 De waarden komen uit deze bestanden.
 
-- **Scaleway:** `deploy/opentofu/scaleway/`, `deploy/gitops/srdp/scaleway/` en `deploy/kubernetes/kafka-profile/overlays/scaleway/`.
+- **Scaleway:** `deploy/opentofu/scaleway/`, `deploy/gitops/lakehouse/scaleway/` en `deploy/kubernetes/kafka-profile/overlays/scaleway/`.
 - **Scaleway en Azure samen:** `deploy/kubernetes/integration-in-cluster/` en `deploy/kubernetes/kafka-profile/components/integration-layer/`.
 - **Alle clouds samen:** `deploy/kubernetes/srdp-chart/values-padc.yaml`, `deploy/kubernetes/integration-chart/` en `deploy/gitops/integration/base/helmrelease-gravitee.yaml`.

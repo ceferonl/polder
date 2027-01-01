@@ -1,0 +1,16 @@
+# Limits the login attempts per client address, see loginRateLimit in values.yaml.
+# Counts per address of the connection, so a client cannot choose its address with X-Forwarded-For.
+# Each route and each Traefik pod counts by itself. An IPv6 client counts as its /64 network.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: login-rate-limit
+  namespace: {{ .Release.Namespace }}
+spec:
+  rateLimit:
+    average: {{ .Values.loginRateLimit.perMinute | int }}
+    period: 1m
+    burst: {{ .Values.loginRateLimit.burst | int }}
+    sourceCriterion:
+      ipStrategy:
+        ipv6Subnet: 64

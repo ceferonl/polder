@@ -26,5 +26,5 @@
   - `docs/reference/pseudonimisering.md`: techniek, metingen, advies en voorwaarden voor pseudonimisering van HR-gegevens, die niet gebouwd is
   - `docs/reference/roadmap.md`: de enige plek voor later werk, per moment waarop het nodig wordt, met de richting volledig Europees
   - `docs/reference/semantische-laag.md`: Cube op DuckLake, de ODS en Trino, en Qlik op Cube, uit spikes; er draait geen semantische laag
-  - `docs/reference/srdp.md`: vastgepinde commit, uitbreidpunten, valkuilen, DuckDB-versie per omgeving
+  - `docs/reference/srdp.md`: vastgepinde commit, uitbreidpunten, de conventies waar `srdp` in een naam blijft, valkuilen, DuckDB-versie per omgeving
   - `docs/reference/tabelformaten.md`: DuckLake, Iceberg en Delta met hun catalogi, rechten en toegang tot de opslag, uit spikes

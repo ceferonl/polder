@@ -209,6 +209,9 @@ services:
     environment:
       # Read by the routing templates in config/traefik/dynamic/.
       SRDP_DOMAIN: "${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}"
+      # The limit on login attempts per client address. Set it in srdp.toml, just passes it on.
+      SRDP_LOGIN_ATTEMPTS_PER_MINUTE: "${SRDP_LOGIN_ATTEMPTS_PER_MINUTE:-10}"
+      SRDP_LOGIN_ATTEMPTS_BURST: "${SRDP_LOGIN_ATTEMPTS_BURST:-30}"
     volumes:
       - "../../config/traefik/traefik.yml:/etc/traefik/traefik.yaml:ro"
       # Each routing file is mounted on its own, so an overlay can add its own

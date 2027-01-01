@@ -1649,7 +1649,7 @@ The recipe `padd-uc3-replay` ended without an error, but there was no failed eve
 ## Pad C: SRDP through Flux
 
 Pad C installs SRDP as a HelmRelease of Flux.
-The files are in `deploy/gitops/srdp/`.
+The files are in `deploy/gitops/lakehouse/`.
 The HelmChart `srdp` reads the chart from `oci://ghcr.io/ceferonl/charts` and checks its cosign signature.
 The HelmRelease `srdp` installs that HelmChart.
 The leaf `deploy/gitops/clusters/ovhcloud/<env>/apps` sets the chart version, the domain and the prefix.
@@ -1693,7 +1693,9 @@ The load balancer connects from the address of its amphora, and the OVHcloud API
 The address can change when OVHcloud rebuilds or replaces the amphora.
 A pod cannot forge the header, because Cilium keeps the address of the pod as the source, also for a node address on 30080 or 30443.
 A host with its own address on the subnet can forge the header, such as a node or the mesh router.
-No public route uses the client IP for access, so a forged header changes only the logs and the forwarded headers.
+The [limit on login attempts](security.md#limit-on-login-attempts) uses the address in that header.
+No public route uses the client IP to give access.
+For the rest, a forged header changes only the logs and the forwarded headers.
 
 Traefik writes the Floating IP into the status of each Ingress of class `srdp-traefik`.
 external-dns publishes the DNS records from that status.
@@ -3539,7 +3541,7 @@ On dev, its route comes from git and not from the chart, as [Public entry of the
 An old session has a token without the role, so step 5 is necessary.
 Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster, the SQL console, Marquez or Grafana.
 
-On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
+On pad C, `deploy/gitops/lakehouse/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
 These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
 To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
