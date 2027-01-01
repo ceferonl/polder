@@ -214,6 +214,12 @@ Wat de run heeft gekost, is niet bekend.
 
 DuckDB en dlt gebruiken geen rekenpool van OVHcloud, want [ze rekenen zelf](https://docs.ovhcloud.com/en/guides/public-cloud/data-analytics/lakehouse/lakehouse-concepts).
 
+## Video van de run
+
+De video `lakehouse-run-ovh.webm` van opzet B op OVHcloud duurt 80,3 seconden en staat buiten git.
+
+![Beelden uit het begin, het midden en het einde van de video](../demo/images/testrun-ovhcloud-beheerd-lakehouse.jpg)
+
 ## Niet getest
 
 - De echte login van de API via Zitadel, want de API van de spike accepteerde één vast token.
