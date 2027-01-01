@@ -3,6 +3,7 @@
 ## Demo
 - Wijzigingen ten opzichte van SRDP: `DEMO-CHANGES.md`
 - Referenties die Context7 niet heeft, in `docs/reference/`:
+  - `docs/reference/aof-verdediging.md`: maatregelen van CSA, CISA en NCSC tegen aanvallen met AI-agents naast ons platform, met bewijs voor Compose en Kubernetes en een advies per gat
   - `docs/reference/camel-aflevering.md`: instellingen en metingen voor een Camel-route die een Kafka-event aflevert, met watermerk en replay
   - `docs/reference/oeapi-v6/`: OEAPI-schema's, tag `v6.0-rc.3`, vastgepind
   - `docs/reference/oeapi-mapping.md`: HR-model naar OEAPI `Person`, `Organisation` en `x-ceda-hr`

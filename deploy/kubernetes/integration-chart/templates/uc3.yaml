@@ -16,6 +16,8 @@ spec:
     metadata:
       labels:
         app: uc3
+      annotations:
+        checksum/uc3-ca: {{ include (print $.Template.BasePath "/uc3-ca-configmap.yaml") . | sha256sum }}
     spec:
       {{- include "integration.uc3Pod" (dict "root" . "name" "uc3" "routes" (list "common" "deliver" "gold-event") "env" (dict)) | nindent 6 }}
 {{- end }}

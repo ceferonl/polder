@@ -1009,12 +1009,10 @@ def render_alerts(groups: list[Manifest]) -> list[Manifest]:
 
 
 def test_monitoring_has_no_alerts_by_default(local_monitoring: list[Manifest]) -> None:
-    """Without alertGroups Prometheus reads no rule file and its pod has no checksum."""
+    """Without alertGroups Prometheus reads no rule file."""
     data = find(local_monitoring, "ConfigMap", "monitoring-prometheus-config")["data"]
     assert "rule_files" not in yaml.safe_load(data["prometheus.yml"])
     assert "alerts.yml" not in data
-    template = find(local_monitoring, "Deployment", "monitoring-prometheus")["spec"]["template"]
-    assert "checksum/alerts" not in template["metadata"].get("annotations", {})
 
 
 def test_monitoring_renders_alert_groups() -> None:
@@ -1031,7 +1029,7 @@ def test_monitoring_restarts_on_a_new_rule() -> None:
     first, second = (
         find(render_alerts(groups), "Deployment", "monitoring-prometheus")["spec"]["template"]["metadata"][
             "annotations"
-        ]["checksum/alerts"]
+        ]["checksum/config"]
         for groups in (ALERT_GROUPS, changed)
     )
     assert first != second
