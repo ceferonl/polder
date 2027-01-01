@@ -3521,7 +3521,8 @@ Follow these steps once, when an installation upgrades to the first release with
 From that release, Dagster, the SQL console and the table previews of the API need that role.
 Marquez and Grafana need it from the first release after chart `0.1.0-rc.18`.
 The HR dashboard needs `hr-reader` or `platform-admin`.
-The developer portal needs one of the same two roles from the first release after chart `0.1.0-rc.18`.
+The developer portal needs one of the same two roles.
+On dev, its route comes from git and not from the chart, as [Public entry of the gateway on dev](#public-entry-of-the-gateway-on-dev) describes.
 
 1. Create the role before the upgrade, with the code of the new release.
    Run `just docker-oidc` on Compose, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
