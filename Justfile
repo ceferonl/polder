@@ -24,6 +24,11 @@ domain := `uv run --no-project python -c 'import sys, tomllib; sys.stdout.write(
 # set as a JSON string to keep its newlines.
 domain_args := "--set-string 'global.domain=" + domain + "' --set-string 'zitadel.zitadel.configmapConfig.ExternalDomain=auth." + domain + "' --set-string 'oauth2-proxy.extraArgs.cookie-domain=." + domain + "' --set-string 'oauth2-proxy.extraArgs.whitelist-domain=." + domain + "' --set-string 'oauth2-proxy.extraArgs.oidc-issuer-url=https://auth." + domain + "' --set-string 'oauth2-proxy.extraArgs.extra-jwt-issuers=https://auth." + domain + "=$(OAUTH2_PROXY_CLIENT_ID)' --set-string 'oauth2-proxy.customRequestHeaders[0]=Host:auth." + domain + "' --set-string 'oauth2-proxy.hostAliases[0].hostnames[0]=auth." + domain + "'"
 local_domain_args := domain_args + " --set-json 'zitadel.login.customConfigmapConfig=\"ZITADEL_SERVICE_USER_TOKEN_FILE=\\\"/login-client/pat\\\"\\nZITADEL_API_URL=\\\"http://srdp-zitadel:8080\\\"\\nCUSTOM_REQUEST_HEADERS=\\\"Host:auth." + domain + ",X-Zitadel-Public-Host:auth." + domain + "\\\"\\n\"'"
+# The limit on login attempts, from srdp.toml [login]. Every recipe exports it for Compose, and the local kind deploy passes it to the chart.
+_login_limit := `uv run --no-project python -c 'import sys, tomllib; login = tomllib.load(open("srdp.toml", "rb"))["login"]; sys.stdout.write("{} {}".format(login["attempts_per_minute"], login["attempts_burst"]))'`
+export SRDP_LOGIN_ATTEMPTS_PER_MINUTE := replace_regex(_login_limit, ' .*', '')
+export SRDP_LOGIN_ATTEMPTS_BURST := replace_regex(_login_limit, '.* ', '')
+local_login_args := "--set 'loginRateLimit.perMinute=" + SRDP_LOGIN_ATTEMPTS_PER_MINUTE + "' --set 'loginRateLimit.burst=" + SRDP_LOGIN_ATTEMPTS_BURST + "'"
 # Every hostname the stack serves, for the mkcert certificates. The wildcard
 # also covers a client project's own hostnames under the domain.
 domain_hosts := '"' + domain + '" "*.' + domain + '" "auth.' + domain + '" "marimo.' + domain + '" "dagster.' + domain + '" "streamlit.' + domain + '" "marquez.' + domain + '" "api.' + domain + '" "duckdb.' + domain + '"'
@@ -186,11 +191,11 @@ _traefik-crds chart='deploy/kubernetes/srdp-chart':
 # Deploy the full stack to local kind via Helm (extra args go to helm, e.g. -f srdp-chart/values-local-s3.yaml)
 local-deploy *args: kind-load-images chart-deps local-tls local-secrets _local-api-ca
 	{{_kind_env}} && just _traefik-crds
-	{{_kind_env}} && cd deploy/kubernetes && helm upgrade --install srdp srdp-chart --namespace {{namespace}} --create-namespace -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{args}}
+	{{_kind_env}} && cd deploy/kubernetes && helm upgrade --install srdp srdp-chart --namespace {{namespace}} --create-namespace -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{local_login_args}} {{args}}
 	@echo "Reading Traefik's assigned ClusterIP to wire it into oauth2-proxy's hostAliases..."
 	@{{_kind_env}} && TRAEFIK_IP=$(kubectl get svc srdp-traefik -n {{namespace}} -o jsonpath='{.spec.clusterIP}'); \
 	echo "Traefik ClusterIP: $TRAEFIK_IP"; \
-	cd deploy/kubernetes && helm upgrade srdp srdp-chart --namespace {{namespace}} -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{args}} --set-string "oauth2-proxy.hostAliases[0].ip=$TRAEFIK_IP"
+	cd deploy/kubernetes && helm upgrade srdp srdp-chart --namespace {{namespace}} -f srdp-chart/values.yaml -f srdp-chart/values-local.yaml {{registry_args}} {{local_domain_args}} {{local_login_args}} {{args}} --set-string "oauth2-proxy.hostAliases[0].ip=$TRAEFIK_IP"
 	just local-oidc
 
 # Uninstall the local Helm release and its PVCs
