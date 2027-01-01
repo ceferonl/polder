@@ -11,7 +11,7 @@ paths:
   - path: src/srdp/hub
     summary: Toont de startpagina met een overzicht van de onderdelen van het platform.
   - path: config/traefik
-    summary: Stelt de routering en TLS van Traefik in.
+    summary: Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in.
   - path: config/haproxy
     summary: Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen.
   - path: config/prometheus
@@ -43,7 +43,7 @@ paths:
 | [src/srdp/setup](../../src/srdp/setup) | Bereidt een omgeving voor met herhaalbare stappen voor databases, opslag, sleutels en het beheer van omgevingen. |
 | [src/srdp/backup](../../src/srdp/backup) | Kopieert een Postgres-dump en de DuckLake-bestanden als één paar naar de back-upbucket. |
 | [src/srdp/hub](../../src/srdp/hub) | Toont de startpagina met een overzicht van de onderdelen van het platform. |
-| [config/traefik](../../config/traefik) | Stelt de routering en TLS van Traefik in. |
+| [config/traefik](../../config/traefik) | Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in. |
 | [config/haproxy](../../config/haproxy) | Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen. |
 | [config/prometheus](../../config/prometheus) | Stelt in welke doelen Prometheus uitleest. |
 | [config/grafana](../../config/grafana) | Bevat de dashboards en databronnen van Grafana. |

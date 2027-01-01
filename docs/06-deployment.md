@@ -1693,7 +1693,9 @@ The load balancer connects from the address of its amphora, and the OVHcloud API
 The address can change when OVHcloud rebuilds or replaces the amphora.
 A pod cannot forge the header, because Cilium keeps the address of the pod as the source, also for a node address on 30080 or 30443.
 A host with its own address on the subnet can forge the header, such as a node or the mesh router.
-No public route uses the client IP for access, so a forged header changes only the logs and the forwarded headers.
+The [limit on login attempts](security.md#limit-on-login-attempts) uses the address in that header.
+No public route uses the client IP to give access.
+For the rest, a forged header changes only the logs and the forwarded headers.
 
 Traefik writes the Floating IP into the status of each Ingress of class `srdp-traefik`.
 external-dns publishes the DNS records from that status.
