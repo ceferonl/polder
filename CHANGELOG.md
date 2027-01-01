@@ -264,6 +264,7 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 
 ### Fixed
 
+- Compose gives Postgres 1 GB of shared memory, so an asset no longer fails with `could not resize shared memory segment` on a large DuckLake catalog.
 - A dbt model can be built more than once. Before, every run of `srdp_etl_job` after the first one failed with `Cascade Drop not supported in DuckLake`.
 - The marimo example shows the age breakdown and the CBS income data again.
 - A partitioned asset that uses the lake IO manager now fails with a clear error. Before, every write replaced the whole table, so only the last partition was kept.
