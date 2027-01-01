@@ -13,7 +13,7 @@ Het kan zijn dat een later moment eerder komt.
 3. [Een instelling neemt het platform in productie](#3-een-instelling-neemt-het-platform-in-productie). Het platform krijgt wat een demo niet nodig heeft, zoals herstel, bewaking, beschikbaarheid en toegang per rol.
 4. [Een tweede instelling of een extern team komt op hetzelfde platform](#4-een-tweede-instelling-of-een-extern-team-komt-op-hetzelfde-platform). Teams delen één platform zonder elkaar te raken.
 5. [Een tweede domein, zoals onderwijsdata, komt op hetzelfde lakehouse](#5-een-tweede-domein-zoals-onderwijsdata-komt-op-hetzelfde-lakehouse). Een tweede domein staat los van HR.
-6. [Er komt een nieuwe manier om het lake te lezen of te beheren](#6-er-komt-een-nieuwe-manier-om-het-lake-te-lezen-of-te-beheren). Andere tools lezen het lake met dezelfde rechten en definities.
+6. [Er komt een nieuwe manier om het lake te lezen of te beheren](#6-er-komt-een-nieuwe-manier-om-het-lake-te-lezen-of-te-beheren). Andere tools lezen het lake met dezelfde rechten en definities, of een beheerde dienst neemt de catalogus over.
 7. [Een voorwaarde uit de spike met OpenLakeForge treedt in](#7-een-voorwaarde-uit-de-spike-met-openlakeforge-treedt-in). Onderdelen van OpenLakeForge vullen een gat dat dan pas telt.
 
 [Volledig Europees](#volledig-europees) is een richting naast deze momenten, voor een instelling die daarvoor kiest.
@@ -121,6 +121,7 @@ Elk onderwerp heeft een eigen moment, en Quack on Demand en de MCP-server voor d
 | Cube als semantische laag, zodra een tweede afnemer dezelfde definities nodig heeft | Elke BI-tool gebruikt dezelfde definitie. Cube leest de ODS voor de actuele stand, en Trino op Iceberg als ook historie nodig is | [de spikes met een semantische laag](semantische-laag.md) |
 | Een platform-API voor agents, met `consumer-mcp`, `devops-mcp`, skills en een kleine UI, zodra #677 klaar is en een team of een externe afnemer het platform met een agent wil gebruiken | Een afnemer vindt datasets zonder toegang tot de data, en een beheerder bedient het platform met een agent | #678 |
 | Data bevragen via een MCP-server die alleen leest, zodra rechten per gebruiker op de data werken | Een agent ziet alleen wat de gebruiker mag zien | [les 15 uit #446](../research/2026-12-24-datavloot-en-open-source-platforms.md#wat-wij-ervan-leren) |
+| Het beheerde Lakehouse van OVHcloud in plaats van Lakekeeper, zodra die dienst uit de alpha is met een openbaar tarief, Iceberg de standaard is (#639) en een instelling ervoor kiest | OVHcloud beheert dan de catalogus en de opslag van het lake. De HR-keten draaide er al op, met twee omwegen die nog in het platform moeten | #740 en [de spike](ovhcloud-beheerd-lakehouse.md) |
 
 ## 7. Een voorwaarde uit de spike met OpenLakeForge treedt in
 
