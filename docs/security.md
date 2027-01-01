@@ -123,7 +123,7 @@ Each policy `srdp-allow-<service>` opens one service for its clients.
 
 `values-hr.yaml` turns on `networkPolicies.codeLocationsToDagster`, because the HR checks start runs through the GraphQL API.
 `values-padc.yaml` turns it off again, so on OVHcloud only the private Traefik reaches the read-write webserver.
-Azure and Scaleway load that layer too, have no private Traefik, and turn the value on again in their own values.
+A cloud without a private Traefik loads that layer too, and turns the value on again in its own values.
 
 - The policies need a network plugin that enforces them.
   Without one, Kubernetes accepts the policies and blocks nothing.
