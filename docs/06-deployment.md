@@ -3545,7 +3545,7 @@ To go back to an older chart, revert the chart pin and the middlewares in one co
 
 ### Upgrade to the new login settings
 
-Follow these steps once, when an installation upgrades to the first release after chart `0.1.0-rc.18`.
+Follow these steps once, when an installation upgrades to the first release after chart `0.1.0-rc.20`.
 
 1. Upgrade the installation.
 2. Run `just docker-oidc` on Compose, `just demo-host-oidc` on the demo-host, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
