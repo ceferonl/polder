@@ -123,6 +123,7 @@ Only the leaf `integration-dev` uses it.
 The other side is the component `clusters/ovhcloud/dev/apps/integration-gateway` in the leaf `dev`.
 It adds two ExternalSecrets with the node addresses and the client certificate.
 It also patches HelmRelease `srdp`, so the public Traefik forwards both public hosts to the edge.
+The portal host asks for the platform sign-in and a role first.
 [The runbook](../../docs/06-deployment.md#public-entry-of-the-gateway-on-dev) describes how to operate this entry.
 
 ### Kafka is off by default

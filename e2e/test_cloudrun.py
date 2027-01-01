@@ -18,7 +18,7 @@ from oeapi import HTTP_OK, ROLE_ACCOUNT, DemoSettings, OeapiClient, load_validat
 from srdp.ods.assets import ODS_CHECK_NAME
 from stack import DAGSTER_CONTAINER, Chain, Clock, CommandError, Runner, command_runner
 from targets import TargetSettings
-from test_demo import CDC_BRONZE_ASSET, HTTP_UNAUTHORIZED
+from test_demo import CDC_BRONZE_ASSET, HTTP_NOT_FOUND, HTTP_UNAUTHORIZED
 
 LAKEHOUSE_TLS_HOSTS = ("api", "auth", "dagster", "marquez")
 INTEGRATION_TLS_HOSTS = ("gateway", "portal")
@@ -34,6 +34,7 @@ PROMETHEUS_SUCCESS = "success"
 TARGET_UP = "1"
 KUBERNETES = "kubernetes"
 PUBLIC_GATEWAY_ISSUE = "https://github.com/ceferonl/polder/issues/444"
+PORTAL_API_PATHS = ("configuration", "apis", "_search/apis")
 
 
 class _PrometheusSample(BaseModel):
@@ -53,6 +54,12 @@ def _skip_on_kubernetes(target_settings: TargetSettings, reason: str) -> None:
     """Skip the test on target kubernetes with the given reason."""
     if target_settings.target == KUBERNETES:
         pytest.skip(reason)
+
+
+def _skip_without_public_gateway(target_settings: TargetSettings) -> None:
+    """Skip the test on a target where the gateway and the portal have no public host."""
+    if target_settings.gateway_url:
+        pytest.skip(f"the gateway has no public host on this target, see {PUBLIC_GATEWAY_ISSUE}")
 
 
 def _assert_certificate(host: str) -> None:
@@ -98,8 +105,7 @@ def test_lineage_in_marquez(runner: Runner) -> None:
 @pytest.mark.parametrize("host", INTEGRATION_TLS_HOSTS)
 def test_tls_certificate_valid_integration(host: str, settings: DemoSettings, target_settings: TargetSettings) -> None:
     """The certificate of an integration host is valid for at least MIN_CERT_DAYS days."""
-    if target_settings.gateway_url:
-        pytest.skip(f"the gateway has no public host on this target, see {PUBLIC_GATEWAY_ISSUE}")
+    _skip_without_public_gateway(target_settings)
     _assert_certificate(f"{host}.{settings.domain}")
 
 
@@ -153,6 +159,28 @@ def test_gateway_serves_oeapi_v2(
     response = OeapiClient(http, load_validator(url), url).get("/persons", tokens[ROLE_ACCOUNT])
     assert response.status_code == HTTP_OK
     assert http.get(f"{url}/persons").status_code == HTTP_UNAUTHORIZED
+
+
+@pytest.mark.integration
+def test_portal_asks_for_the_login(http: httpx.Client, settings: DemoSettings, target_settings: TargetSettings) -> None:
+    """The portal page redirects to the login, and the API behind it refuses a call without a session."""
+    _skip_without_public_gateway(target_settings)
+    portal = f"https://portal.{settings.domain}"
+    assert f"auth.{settings.domain}".lower() in redirect_hosts(http, f"{portal}/")
+    statuses = {path: http.get(f"{portal}/portal/environments/DEFAULT/{path}").status_code for path in PORTAL_API_PATHS}
+    assert statuses == dict.fromkeys(PORTAL_API_PATHS, HTTP_UNAUTHORIZED)
+
+
+@pytest.mark.integration
+def test_gateway_gives_no_redirect(
+    http: httpx.Client, settings: DemoSettings, tokens: dict[str, SecretStr], target_settings: TargetSettings
+) -> None:
+    """A path with a trailing slash gives no Location header, because the API knows only its internal host."""
+    url = f"{target_settings.gateway_base(settings.domain)}/v2/oeapi/persons/"
+    headers = {"Authorization": f"Bearer {tokens[ROLE_ACCOUNT].get_secret_value()}"}
+    response = http.get(url, headers=headers)
+    assert response.status_code == HTTP_NOT_FOUND
+    assert "location" not in response.headers
 
 
 @pytest.mark.integration

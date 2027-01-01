@@ -347,6 +347,8 @@ def create_app(extra_routers: Iterable[APIRouter] = (), access: CatalogAccess | 
     app = FastAPI(
         title="SRDP API",
         description="Basic read-only info on the DuckLake catalog and Dagster.",
+        # The redirect would name the host of the request, and behind the gateway that is an internal name.
+        redirect_slashes=False,
     )
     app.state.access = access or CatalogAccess(None)
     app.include_router(router)

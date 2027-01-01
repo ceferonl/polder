@@ -31,11 +31,31 @@
                 port: 443
                 scheme: https
                 serversTransport: integration-gateway
+          # The portal page calls this API in the background, and such a call cannot follow a redirect to the login.
+          - kind: Rule
+            match: "Host(`portal.{{ .Values.global.domain }}`) && PathPrefix(`/portal/`)"
+            middlewares:
+              - name: no-encoded-slash
+              - name: portal-rate-limit
+              - name: oauth-auth-token
+              - name: require-hr-reader
+              - name: strip-access-token
+              - name: no-cookies
+            services:
+              - name: integration-gateway
+                port: 443
+                scheme: https
+                serversTransport: integration-gateway
           - kind: Rule
             match: "Host(`portal.{{ .Values.global.domain }}`)"
             middlewares:
               - name: no-encoded-slash
               - name: portal-rate-limit
+              - name: oauth-login-errors
+              - name: oauth-auth-token
+              - name: require-hr-reader
+              - name: strip-access-token
+              - name: no-cookies
             services:
               - name: integration-gateway
                 port: 443
@@ -45,6 +65,35 @@
         tls:
           certResolver: le
           secretName: integration-gateway-client
+    # The login callback of the portal. padc-oidc registers the host of each Ingress with this label in Zitadel.
+    # external-dns-traefik already publishes this host from the IngressRoute, so external-dns-ingress skips it.
+    - apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: portal-auth-ingress
+        namespace: srdp
+        labels:
+          srdp-oauth2-callback: "true"
+        annotations:
+          external-dns.kubernetes.io/controller: none
+          traefik.ingress.kubernetes.io/router.middlewares: srdp-no-encoded-slash@kubernetescrd
+          traefik.ingress.kubernetes.io/router.tls.certresolver: le
+      spec:
+        ingressClassName: srdp-traefik
+        tls:
+          - hosts:
+              - "portal.{{ .Values.global.domain }}"
+        rules:
+          - host: "portal.{{ .Values.global.domain }}"
+            http:
+              paths:
+                - path: /oauth2
+                  pathType: Prefix
+                  backend:
+                    service:
+                      name: srdp-oauth2-proxy
+                      port:
+                        number: 80
     - apiVersion: traefik.io/v1alpha1
       kind: ServersTransport
       metadata:
