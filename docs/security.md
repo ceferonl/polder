@@ -26,8 +26,9 @@ Everything SRDP builds can be traced to its source.
 ### Pull Request Gates
 
 - CI runs the same hooks on all files, so skipping them locally does not get a change through.
-- A change reaches `main` only through a pull request with one approval and resolved review conversations.
-- A new push dismisses earlier approvals.
+- A change reaches `main` only through a pull request with green checks.
+- This demo requires no approval, because the agent merges its own pull requests.
+  [Issue #178](https://github.com/ceferonl/polder/issues/178) brings back the approval for production.
 - Direct pushes, force pushes and deletion of `main` are blocked for everyone.
 
 ### Dependencies and Updates
@@ -42,9 +43,8 @@ A build contains exactly what was reviewed.
 - Base images, `uv` and third-party images are pinned by digest, a hash of the exact image.
 - GitHub Actions and pre-commit hooks are pinned by commit SHA.
 - Tests fail on a base or third-party image without a digest and on an Action or hook without a commit SHA.
-- Renovate opens pull requests for new image and chart versions.
-- Dependabot opens pull requests for new versions of GitHub Actions.
-- A maintainer approves each version change.
+- Renovate is off in this demo, and there is no Dependabot configuration for version updates.
+  A new version therefore needs a pull request by hand.
 
 ### Container Images
 
@@ -56,10 +56,10 @@ An attacker finds little to use in it.
 
 ### Code and Image Scanning
 
-- Trivy scans the images that SRDP builds on every pull request that changes them, and every day.
-- Trivy scans the platform images again before a release, and a critical finding stops the release.
-- A pull request fails on a critical vulnerability that has a fix.
-- The daily scan reports to the GitHub Security tab and does not fail the build.
+- Trivy scans the images of this demo during a release, and a critical finding with a fix stops the release.
+- The workflows of SRDP that scan the images on a pull request and every day are off in this demo.
+  [Issue #731](https://github.com/ceferonl/polder/issues/731) adds a scheduled scan.
+- CI checks the dependencies that a pull request changes for known vulnerabilities.
 - Dependabot alerts on vulnerable Python packages.
 - GitHub scans every push for secrets and blocks known credential formats.
 - Each accepted risk sits in `.trivyignore` with a reason and an expiry date.
@@ -329,5 +329,6 @@ A surface without a finding is no proof that the surface is safe.
 
 Report a vulnerability through [GitHub's private vulnerability reporting](https://github.com/ceferonl/polder/security/advisories/new).
 The [security policy](https://github.com/ceferonl/polder/blob/main/SECURITY.md) has the details.
+[Verdediging tegen aanvallen met AI-agents](reference/aof-verdediging.md) compares the controls with the advice of the Cloud Security Alliance, CISA and NCSC-UK against automated attacks.
 SRDP does not claim compliance with a standard.
 The controls on this page can support the supply chain part of an assessment under NEN 7510, ISO 27001, NIS2 or the EU Cyber Resilience Act.
