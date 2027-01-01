@@ -12,6 +12,16 @@ spec:
   entryPoints:
     - websecure
   routes:
+    # Zitadel redirects here after a logout without a return address. The login app has the page under its base path.
+    - match: Host(`auth.{{ .Values.global.domain }}`) && Path(`/logout/done`) && Method(`GET`)
+      kind: Rule
+      priority: 130
+      middlewares:
+        - name: no-encoded-slash
+        - name: zitadel-logout-done
+      services:
+        - name: srdp-zitadel-login
+          port: 3000
     # The form posts of the login page, each at most one password. Pages and assets are GET requests and stay free.
     - match: Host(`auth.{{ .Values.global.domain }}`) && (PathPrefix(`/ui/v2/login`) || PathPrefix(`/ui/login/v2`)) && Method(`POST`)
       kind: Rule
@@ -58,3 +68,12 @@ spec:
     # For local: use certificate generated manually
     secretName: custom-ingress-cert
     {{- end }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: zitadel-logout-done
+  namespace: {{ .Release.Namespace }}
+spec:
+  replacePath:
+    path: /ui/v2/login/logout/done

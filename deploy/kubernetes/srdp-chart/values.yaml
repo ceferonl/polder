@@ -437,6 +437,16 @@ oauth2-proxy:
   service:
     portNumber: 80
 
+  # The cookie holds a reference to the session in Valkey (templates/valkey.yaml).
+  sessionStorage:
+    type: redis
+    redis:
+      clientType: standalone
+      existingSecret: srdp-valkey
+      passwordKey: password
+      standalone:
+        connectionUrl: redis://valkey:6379
+
   extraArgs:
     skip-provider-button: "true"
     http-address: "0.0.0.0:4180"
@@ -446,6 +456,9 @@ oauth2-proxy:
     cookie-samesite: "lax"
     # The default lifetime of the access token in the session, the same as Compose.
     cookie-expire: "12h"
+    # sign_out also ends the session of Zitadel. The subchart renders this value as a template,
+    # and {id_token} is a placeholder of oauth2-proxy itself.
+    backend-logout-url: "https://auth.{{ .Values.global.domain }}/oidc/v1/end_session?id_token_hint={id_token}"
     provider: "oidc"
     provider-display-name: "ZITADEL"
     footer: "-"
@@ -481,6 +494,21 @@ oauth2-proxy:
 
   image:
     tag: "v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
+
+# The session store of oauth2-proxy, the same image as Compose. It runs while
+# oauth2-proxy.sessionStorage.type is redis.
+valkey:
+  image:
+    repository: docker.io/valkey/valkey
+    tag: "9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
 
 # Dagster orchestration
 dagster:

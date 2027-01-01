@@ -37,7 +37,7 @@ class Page(HTMLParser):
         if tag in {"meta", "link"}:
             return
         self._open.append((tag, attributes.get("class", "").split()))
-        if tag == "a":
+        if tag == "a" and attributes.get("class") != "logout":
             self._card = attributes["id"]
             self.hrefs[self._card] = attributes["href"]
             self.cards[self._card] = []
@@ -181,10 +181,18 @@ def test_every_link_has_title_and_description():
 
 
 def test_every_link_is_a_card():
-    """The demo recordings wait on a.card."""
-    links = [attrs for tag, attrs in page_for(ALL).tags if tag == "a"]
+    """The demo recordings wait on a.card. The logout link is not a card."""
+    links = [attrs for tag, attrs in page_for(ALL).tags if tag == "a" and attrs.get("class") != "logout"]
 
     assert [attrs.get("class") for attrs in links] == ["card"] * 11
+
+
+def test_header_has_a_logout_link():
+    """Every start page has it, also one with a single component."""
+    for active in (ALL, {Component.ZITADEL}):
+        [link] = [attrs for tag, attrs in page_for(active).tags if tag == "a" and attrs.get("class") == "logout"]
+        assert link["href"] == "/oauth2/sign_out"
+        assert ">Uitloggen</a>" in render_page("Dataplatform", "example.test", active)
 
 
 def test_lists_keep_their_role():

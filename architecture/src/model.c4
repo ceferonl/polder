@@ -478,12 +478,18 @@ model {
         link https://oauth2-proxy.github.io/oauth2-proxy/ 'OAuth2 Proxy as the preferred open source forwarding authentication service.'
       }
 
+      session-store = container 'Session Store' {
+        description 'Holds the login sessions in memory. A restart ends every session.'
+        link https://valkey.io/ 'Valkey as the open source session store.'
+      }
+
       -> core 'secures'
       -> services 'secures'
       -> observability 'secures'
 
       reverse-proxy -> forward-auth 'forwards authentication check to'
       idp -> forward-auth 'provides authentication via'
+      forward-auth -> session-store 'keeps sessions in'
 
     }
   }

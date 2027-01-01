@@ -49,6 +49,8 @@ OTHER_REQUESTS = [
     ("POST", "/oauth/v2/token"),
     ("POST", "/oauth/v2/introspect"),
     ("GET", "/oidc/v1/userinfo"),
+    ("GET", "/oidc/v1/end_session"),
+    ("GET", "/logout/done"),
     ("POST", "/v2/users"),
     ("GET", "/v2/sessions/1"),
     ("POST", "/zitadel.session.v2.SessionService/ListSessions"),
@@ -58,11 +60,12 @@ OTHER_REQUESTS = [
 
 
 class Route(NamedTuple):
-    """A Traefik router: its rule, its priority and its middlewares."""
+    """A Traefik router: its rule, its priority, its middlewares and its service."""
 
     rule: str
     priority: int
     middlewares: list[str]
+    service: str
 
 
 def compose_http(*names: str) -> dict[str, dict[str, Any]]:
@@ -81,11 +84,17 @@ def routes(target: str) -> list[Route]:
     if target == "chart":
         rules = find(render("values.yaml"), "IngressRoute", "zitadel-ingressroute")["spec"]["routes"]
         return [
-            Route(r["match"], r.get("priority", len(r["match"])), [m["name"] for m in r["middlewares"]]) for r in rules
+            Route(
+                r["match"],
+                r.get("priority", len(r["match"])),
+                [m["name"] for m in r["middlewares"]],
+                r["services"][0]["name"],
+            )
+            for r in rules
         ]
     files = ("srdp.yml", "login.yml") if target == "compose-platform" else ("srdp.yml",)
     routers = compose_http(*files)["routers"].values()
-    return [Route(r["rule"], r.get("priority", len(r["rule"])), r["middlewares"]) for r in routers]
+    return [Route(r["rule"], r.get("priority", len(r["rule"])), r["middlewares"], r["service"]) for r in routers]
 
 
 def matches(rule: str, method: str, path: str) -> bool:
@@ -104,9 +113,14 @@ def matches(rule: str, method: str, path: str) -> bool:
     return eval(expression)  # noqa: S307
 
 
+def route(target: str, method: str, path: str) -> Route:
+    """Return the router that serves this request."""
+    return max((r for r in routes(target) if matches(r.rule, method, path)), key=lambda r: r.priority)
+
+
 def chain(target: str, method: str, path: str) -> list[str]:
     """Return the middlewares of the router that serves this request."""
-    return max((r for r in routes(target) if matches(r.rule, method, path)), key=lambda r: r.priority).middlewares
+    return route(target, method, path).middlewares
 
 
 @pytest.fixture(autouse=True)
@@ -128,6 +142,20 @@ def test_attempt_is_limited(target: str, method: str, path: str) -> None:
 def test_other_request_is_free(target: str, method: str, path: str) -> None:
     """Pages, assets, discovery, keys and token requests pass without the limit."""
     assert LIMIT not in chain(target, method, path)
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_logout_page_is_rewritten(target: str) -> None:
+    """A GET of the page that Zitadel shows after a logout goes to the login app."""
+    assert "zitadel-logout-done" in chain(target, "GET", "/logout/done")
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_post_to_logout_page_goes_to_zitadel(target: str) -> None:
+    """A POST to the logout page reaches Zitadel, and not the login app."""
+    served = route(target, "POST", "/logout/done")
+    assert served.middlewares == ["no-encoded-slash"]
+    assert served.service == ("srdp-zitadel" if target == "chart" else "zitadel")
 
 
 @pytest.mark.parametrize("target", TARGETS)

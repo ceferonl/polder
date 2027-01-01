@@ -227,9 +227,10 @@ docker-up-release version *args: docker-tls docker-secrets
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose pull
 	cd deploy/docker && SRDP_UID=$(id -u) SRDP_GID=$(id -g) SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose up {{args}}
 
-# Create or update the oauth2-proxy app and the roles platform-admin and platform-user in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
-docker-oidc: && _api-restart
+# Create or update the oauth2-proxy app and the roles platform-admin and platform-user in the Compose Zitadel, then recreate oauth2-proxy and the API, with Valkey up first. srdp-setup takes this over in #60.
+docker-oidc: docker-secrets && _api-restart
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-compose deploy/docker/.env '{{domain}}'
+	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose up -d --no-deps --wait valkey
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose up -d --no-deps oauth2-proxy
 
 # Give a running API the project ID of .env, which its role check needs. The files and the image tag come from the running stack.
@@ -536,6 +537,22 @@ entra-check env="demo-host":
 	unset SSL_CERT_FILE
 	SRDP_DOMAIN="$domain" ENTRA_CHECK_CA_FILE="$ca" PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && if [ -n "$ENTRA_CHECK_CA_FILE" ]; then export SSL_CERT_FILE="$ENTRA_CHECK_CA_FILE"; fi && exec python e2e/entra_check.py'
 
+# Check in a real browser that signing out ends the session, as demo-viewer. Run it through demo-host-run.
+# The env is demo-host (default, mkcert CA, also for kind), dev, stage or prod. A pad C env uses <env>.<padc_zone> and sets no CA, so Python trusts the system store.
+# The login of demo-viewer is in ~/.config/platform/demo-viewer.secrets, and for a pad C env in ~/.config/platform/padc-<env>/demo-viewer.secrets.
+# A LOGOUT_CHECK_VIEWER_FILE of the caller replaces that file. On kind, the demo-host file only works when kind has that account with the same password.
+logout-check env="demo-host":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	env={{quote(env)}}
+	case "$env" in
+	  demo-host) domain={{quote(domain)}}; ca="$(mkcert -CAROOT)/rootCA.pem"; viewer="${LOGOUT_CHECK_VIEWER_FILE:-$HOME/.config/platform/demo-viewer.secrets}" ;;
+	  dev|stage|prod) domain="$env.{{padc_zone}}"; ca=""; viewer="${LOGOUT_CHECK_VIEWER_FILE:-$HOME/.config/platform/padc-$env/demo-viewer.secrets}" ;;
+	  *) echo "unknown env '$env', use demo-host, dev, stage or prod" >&2; exit 1 ;;
+	esac
+	unset SSL_CERT_FILE
+	SRDP_DOMAIN="$domain" LOGOUT_CHECK_CA_FILE="$ca" LOGOUT_CHECK_VIEWER_FILE="$viewer" PYTHONPATH=projects/hr/src:e2e uv run --group recording --extra api --extra ducklake --extra platform --extra openlineage sh -c 'playwright install chromium && if [ -n "$LOGOUT_CHECK_CA_FILE" ]; then export SSL_CERT_FILE="$LOGOUT_CHECK_CA_FILE"; fi && exec python e2e/logout_check.py'
+
 # Film the platform on dev, the only env that the subtitles fit, as video 2: Entra login, HR chain, API and operator access over the mesh.
 # The mesh session starts after the installs, because its key lives 10 minutes. The host needs the hub access of padc-mesh-probe.
 demo-record-platform env="dev":
@@ -739,9 +756,9 @@ openmetadata-remove:
 
 # Set the Zitadel roles, service accounts and Entra IdP of the platform, then recreate oauth2-proxy for SRDP_PROJECT_ID.
 # The secrets folder holds entra.secrets and entra-user.secrets, and gets zitadel-service-accounts.secrets.
-demo-accounts secrets_dir="~/.config/platform":
+demo-accounts secrets_dir="~/.config/platform": docker-secrets
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py demo-accounts-compose deploy/docker/.env '{{domain}}' {{quote(secrets_dir)}}
-	cd deploy/docker && if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{platform_compose}}"; fi && SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' $compose up -d --no-deps oauth2-proxy
+	cd deploy/docker && if [ -n "${COMPOSE_FILE:-}" ]; then compose="docker compose"; else compose="{{platform_compose}}"; fi && export SRDP_DOMAIN='{{domain}}' SRDP_LOGIN_PUBLIC_HOST='{{login_public_host}}' && $compose up -d --no-deps --wait valkey && $compose up -d --no-deps oauth2-proxy
 
 # On a stack with LAKE_FORMAT=iceberg, check what the login of the apps can change in the lake, with a scratch table of Dagster.
 # Give refused with authorization on, or allowed with [setup.lakekeeper] authorization = false. Run it through demo-host-run.

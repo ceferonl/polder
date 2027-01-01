@@ -285,6 +285,7 @@ Bij een volgende login toont Zitadel het formulier niet meer.
 
 1. Open `https://api.srdp.localhost/oauth2/sign_out`.
 2. Open `https://api.srdp.localhost/token`.
+   Vraagt Zitadel om een login, kies dan het Entra-account of klik op *Microsoft*.
 3. Controleer dat de pagina "Signed in as" met het Entra-account toont.
 4. Zet het token als `USER_TOKEN` in de shell en voer `claims "$USER_TOKEN"` uit.
 
@@ -293,7 +294,7 @@ De functie `claims` staat in [Controleren](#controleren).
 Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200.
 Die route vraagt `platform-user`, en met alleen `hr-reader` geeft hij 403 (gemeten op 2027-01-01 op kind, met een lokale gebruiker).
 
-oauth2-proxy logt opnieuw in met de nieuwste Zitadel-sessie.
+Had oauth2-proxy bij stap 1 al geen sessie meer, dan logt het in met de nieuwste Zitadel-sessie.
 Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stappen hierboven.
 
 Het recept `entra-check` doet deze stappen automatisch en controleert ook `GET /catalog/tables`.
@@ -377,14 +378,28 @@ De sessie gaat standaard 10 dagen mee, volgens de instelling `externalLoginCheck
 Die 10 dagen komen uit de instellingen en zijn niet uitgezeten.
 Met de instelling op 8 seconden weigerde Zitadel na 10 seconden een stille login.
 
-De apps achter oauth2-proxy hebben daarnaast een derde vorm van toegang, de eigen sessie van oauth2-proxy in een cookie.
+De apps achter oauth2-proxy hebben daarnaast een derde vorm van toegang, de eigen sessie van oauth2-proxy.
+Die sessie staat in Valkey, en de cookie in de browser is alleen een verwijzing ernaar.
 Die sessie duurt 12 uur, met `cookie-expire` in `deploy/docker/docker-compose.yml` en `deploy/kubernetes/srdp-chart/values.yaml`.
 Dat is even lang als het toegangstoken in de sessie.
-Op de demo-host met oauth2-proxy 7.15.6 en Zitadel 4.23.2 bleef een bewaarde cookie werken na uitloggen, na het einde van de sessie in Zitadel en na het deactiveren van de gebruiker.
+Uitloggen op de startpagina verwijdert de sessie uit Valkey en beëindigt de sessie in Zitadel, zoals [Wie kan inloggen](../security.md#who-can-sign-in) beschrijft.
+Op 2027-01-01 weigerde de demo-host na het uitloggen een kopie van de cookie, en vroeg Zitadel weer het wachtwoord.
+Dat is gemeten met Compose, oauth2-proxy 7.15.6, Zitadel 4.23.2, Valkey 9.2.2 en een account met een wachtwoord.
+Op dezelfde dag slaagde dezelfde controle op een verse uitrol van de chart op kind.
+OVHcloud en een login via Entra zijn niet getest.
+Bij Entra blijft de sessie van Microsoft bestaan, en of Microsoft daarna een wachtwoord vraagt is niet getest.
+
+Een eerdere meting gaat over de opzet met de hele sessie in de cookie, van vóór Valkey.
+Op 2027-01-01 bleef op de demo-host met oauth2-proxy 7.15.6 en Zitadel 4.23.2 een bewaarde cookie werken na uitloggen, na het einde van de sessie in Zitadel en na het deactiveren van de gebruiker.
 Een proef met `cookie-expire` op 60 seconden weigerde dezelfde cookie daarna wel.
+De duur van een sessie is nog steeds de grens voor een gedeactiveerde gebruiker die niet uitlogt, maar dat is met Valkey niet opnieuw gemeten.
 `cookie-refresh` staat uit, omdat die instelling zonder refresh token niets verandert aan een sessie waarvan het token nog geldig is.
-Een nieuw cookiesecret en een herstart van oauth2-proxy met dat secret horen alle sessies te beëindigen, ook die van andere gebruikers.
-Het vervangen van het cookiesecret is niet getest.
+Alle sessies direct beëindigen, ook die van andere gebruikers, gaat met een herstart van Valkey.
+Draai op een Compose-host `docker restart srdp-valkey`, en op Kubernetes `kubectl -n srdp rollout restart deployment/valkey`.
+Op de demo-host wijzig je de stack alleen via de recepten `demo-host-*`, zoals `just demo-host-down` en daarna `just demo-host-up`.
+Een browser met een lopende sessie van Zitadel komt daarna zonder wachtwoord terug, zoals een proef op de demo-host liet zien.
+Een herstart weigert dus niemand.
+Wil je iemand weigeren, deactiveer die gebruiker dan eerst in Zitadel.
 
 ### Voorwaarden voor pad C
 
@@ -401,8 +416,8 @@ Het verslag van de spike raadt deze aanpak aan voor pad C, met deze voorwaarden:
 5. Deactiveer bij spoed de gebruiker in Zitadel en beëindig diens sessies.
    Deze route is niet getest.
    Een al uitgegeven token blijft geldig tot `exp`.
-   De sessie van oauth2-proxy eindigt hier niet mee, dus de apps kunnen open blijven tot de cookie verloopt.
-   Vervang daarom daarna ook het cookiesecret en herstart oauth2-proxy, zoals [Hoe lang toegang blijft](#hoe-lang-toegang-blijft) beschrijft.
+   De sessie van oauth2-proxy eindigt hier niet mee, dus de apps kunnen open blijven tot die sessie verloopt.
+   Herstart daarom daarna ook Valkey, zoals [Hoe lang toegang blijft](#hoe-lang-toegang-blijft) beschrijft.
 
 Voor een instelling zonder P1 is er een alternatief dat niet is getest.
 De webhook kan bij een ontbrekende lijst aan Microsoft Graph vragen of de gebruiker in de groep zit, met [`checkMemberGroups`](https://learn.microsoft.com/en-us/graph/api/directoryobject-checkmembergroups).

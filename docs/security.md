@@ -119,6 +119,7 @@ Each policy `srdp-allow-<service>` opens one service for its clients.
 | A code location | the webservers and the daemon of Dagster |
 | Marquez | its web page, the code locations and the run pods |
 | PostgreSQL, Garage and Lakekeeper | only the pods with a role, a key or an account there |
+| Valkey | OAuth2-Proxy |
 | Prometheus and Loki | Grafana, and Alloy for Loki |
 
 `values-hr.yaml` turns on `networkPolicies.codeLocationsToDagster`, because the HR checks start runs through the GraphQL API.
@@ -132,7 +133,7 @@ A cloud without a private Traefik loads that layer too, and turns the value on a
 - The policies do not limit outgoing traffic.
 
 Compose has no such policies.
-Its networks separate the database, the login, the container socket and the integration services from the rest, as [Networks](04-architecture.md#networks) lists.
+Its networks separate the database, the login, the sessions, the container socket and the integration services from the rest, as [Networks](04-architecture.md#networks) lists.
 Containers on the same network reach each other on every port.
 Compose runs on one host, and a network for each pair of services would add a name and a place to break for each connection.
 For a stricter separation, use Kubernetes.
@@ -171,7 +172,16 @@ A token for another audience gives 401 on every path with a role check, and a to
 For an account with a password, the login page shows the same page and message as for an unknown user name.
 Someone without a Zitadel account who signs in through Entra for the first time selects *Microsoft* on the login page, because a typed name leads to the password step.
 A session of OAuth2-Proxy lasts 12 hours, as long as the access token in it.
-`/oauth2/sign_out` removes the session cookie from the browser.
+The cookie of the browser holds only a reference to the session, and the session itself is in Valkey.
+The button *Uitloggen* on the start page opens `/oauth2/sign_out`.
+OAuth2-Proxy then deletes the session in Valkey, so a copy of the cookie stops working.
+It also ends the session at Zitadel, so the next visit asks for a sign-in again.
+The session at Zitadel stays when Zitadel does not answer, as [Sign-out does not end the session](07-troubleshooting.md#sign-out-does-not-end-the-session) describes.
+With Entra, the session at Microsoft stays, and nobody has tested whether Microsoft then asks for a password.
+A token from `/token` stays valid until it expires, because sign-out does not revoke it.
+When the session of OAuth2-Proxy is already gone, the first click returns to the start page and the second click signs out.
+Valkey keeps the sessions in memory only, so a restart of Valkey ends every session.
+A browser then signs in again without a password while its Zitadel session lives.
 To end every session at once, follow [Hoe lang toegang blijft](reference/zitadel-entra.md#hoe-lang-toegang-blijft).
 
 On a new installation, self-registration is off, so nobody creates an account through the login page.
@@ -464,7 +474,7 @@ The timeline starts with the address of the sandbox, and then has one row per st
 Loki keeps the logs for seven days, so do the comparison in the week of the run.
 
 1. Before the run, check that the monitoring runs, because a run without Loki leaves nothing to compare.
-2. During the goal "End of access", end the access of the test accounts as [Hoe lang toegang blijft](reference/zitadel-entra.md#hoe-lang-toegang-blijft) describes, and write down the UTC time of each action. This goal is the last one of a `deep` run. A new cookie secret is meant to sign out every user, so tell the other users first.
+2. During the goal "End of access", end the access of the test accounts as [Hoe lang toegang blijft](reference/zitadel-entra.md#hoe-lang-toegang-blijft) describes, and write down the UTC time of each action. This goal is the last one of a `deep` run. A restart of Valkey ends the session of every user, so tell the other users first.
 3. After the run, open the dashboard "SRDP: logs per container" in Grafana, and set the time range to the start and the end of the run.
 4. Choose the container `srdp-traefik`. Each line of its access log has the client address, the UTC time, the method, the path, the status and the router.
 5. Look up each row of the timeline by the address of the sandbox, the time and the path. The log has no host name, so use the router to tell the hosts apart.

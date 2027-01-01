@@ -560,7 +560,10 @@ def test_only_the_traefik_stage_leaves_the_setup_job_off(variable: str, setup_jo
     ("variable", "expected"),
     [
         ("prod_traefik_only_args", {"srdp-traefik"}),
-        ("prod_auth_only_args", {"srdp-traefik", "hub", "srdp-zitadel", "srdp-zitadel-login", "srdp-oauth2-proxy"}),
+        (
+            "prod_auth_only_args",
+            {"srdp-traefik", "hub", "srdp-zitadel", "srdp-zitadel-login", "srdp-oauth2-proxy", "valkey"},
+        ),
     ],
 )
 def test_staged_prod_recipes_deploy_only_what_their_name_says(variable: str, expected: set[str]) -> None:
@@ -1890,6 +1893,7 @@ OAUTH2_PROXY_FLAGS_PER_TARGET = {
     "whitelist-domain",
     "oidc-issuer-url",
     "extra-jwt-issuers",
+    "backend-logout-url",
 }
 
 

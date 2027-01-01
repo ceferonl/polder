@@ -292,8 +292,8 @@ Een map zonder manifest is geen bruikbare back-up.
 - Een load balancer of een bucket met objecten [houdt `tofu destroy` tegen](../07-troubleshooting.md#load-balancer-or-bucket-blocks-tofu-destroy).
 - De status Ready van de HelmRelease zegt niet dat de pods draaien, want Flux wacht daar niet op.
 - De back-up [bevat geen Secrets](../06-deployment.md#what-the-backup-does-not-hold), en de Compose-stack heeft geen back-up.
-- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login.
-  De [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen poort 80 en 443 onder rootless Podman.
+- De Compose-stack gaat overal uit van poort 443 zonder poort in de URL, dus een hogere poort breekt de login, en de [hostvoorwaarden](../demo/demo-host-runbook.md#hostvoorwaarden) regelen die poort onder rootless Podman.
+- Maak het Secret `srdp-valkey` vóór een upgrade naar de chart met [de sessieopslag](../06-deployment.md#upgrade-to-the-session-store), want zonder dat Secret starten de nieuwe pods van de login niet.
 - De volumes van de demo-host zijn gedeeld, dus een reset wist de demodata voor iedereen, en een nieuwe versie kan een database blijvend migreren.
 - Een nieuwe naam kan een cloudresource [vervangen](../reference/ovhcloud-lakehouse.md#namen-wijzigen), zoals een bucket of een S3-gebruiker, dus volg voor elke hernoeming het [runbook](../06-deployment.md#pad-c-rename-a-cloud-resource).
 - Na een nodewissel in pad C krijgt een nieuwe node pas verkeer na [een nieuwe apply](../06-deployment.md#pad-c-public-load-balancer).

@@ -49,6 +49,7 @@ ALLOWED_RECIPES = frozenset(
         "hr-seed",
         "kafka",
         "lake-parity",
+        "logout-check",
         "openmetadata-env",
         "openmetadata-remove",
         "openmetadata-setup",

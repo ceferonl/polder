@@ -26,6 +26,8 @@ READER_SECRET = "r" * 64
 READERS = ["marimo", "streamlit", "api", "duckdb-ui"]
 # Compose interpolates services behind a profile too, so every render needs these; synthetic values.
 MONITORING_TEST_ENV = {"POSTGRES_MONITORING_PASSWORD": "synthetic", "GRAFANA_ADMIN_PASSWORD": "synthetic"}
+# The variables that docker-compose.yml requires besides the domain.
+REQUIRED_TEST_ENV = {**MONITORING_TEST_ENV, "VALKEY_PASSWORD": "synthetic"}
 
 
 def render_project(
@@ -34,7 +36,7 @@ def render_project(
     """Return the whole resolved Compose project of these files for an .env with these variables."""
     env_file = tmp_path / ".env"
     env_file.write_text(
-        "".join(f"{key}={value}\n" for key, value in {"SRDP_DOMAIN": DOMAIN, **MONITORING_TEST_ENV, **env}.items())
+        "".join(f"{key}={value}\n" for key, value in {"SRDP_DOMAIN": DOMAIN, **REQUIRED_TEST_ENV, **env}.items())
     )
     args = [DOCKER, "compose", *(arg for file in files for arg in ("-f", str(file))), "--env-file", str(env_file)]
     for profile in profiles:
@@ -47,6 +49,14 @@ def render_project(
 def render(tmp_path: Path, env: dict[str, str], *profiles: str) -> dict[str, Any]:
     """Return the resolved Compose services for an .env with these variables."""
     return render_project(tmp_path, env, *profiles)["services"]
+
+
+def test_empty_valkey_password_stops_compose(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compose renders no stack with a Valkey without a password."""
+    monkeypatch.delenv("VALKEY_PASSWORD", raising=False)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        render(tmp_path, {"VALKEY_PASSWORD": ""})
+    assert "VALKEY_PASSWORD" in error.value.stderr
 
 
 def test_postgres_has_shared_memory(tmp_path: Path) -> None:

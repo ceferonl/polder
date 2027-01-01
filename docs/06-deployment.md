@@ -192,6 +192,7 @@ fi
   | `srdp-postgres` | `password` (superuser), `replication-password` (replication only) |
   | `srdp-zitadel` | `masterkey`, `db-password` (the `zitadel` database role), `admin-password` (first admin) |
   | `srdp-oauth2-proxy` | `client-id`, `client-secret`, `cookie-secret` |
+  | `srdp-valkey` | `password` (the session store of OAuth2-Proxy) |
   | `srdp-dagster` | `postgresql-password` |
   | `srdp-marquez` | `db-password` |
   | `srdp-ducklake-pg-writer` | `password` (the `ducklake_writer` role that Dagster uses) |
@@ -232,7 +233,7 @@ fi
   Add `ALTER DEFAULT PRIVILEGES FOR ROLE ducklake_writer IN SCHEMA public GRANT SELECT ON TABLES TO ducklake_reader`, because DuckLake creates tables at run time.
 - **Changing an internal password**: these are service-to-service credentials, so change one only as a deliberate rotation.
   Change the value in its Secret, run `helm upgrade`, then restart the services that use it.
-  Marquez restarts by itself. For Dagster, run `kubectl -n srdp rollout restart deploy/srdp-dagster-webserver deploy/srdp-dagster-webserver-read-only deploy/srdp-dagster-daemon deploy/srdp-dagster-user-deployments-cbs-example`.
+  Marquez restarts by itself. For `srdp-valkey`, run `kubectl -n srdp rollout restart deployment/valkey deployment/srdp-oauth2-proxy`, which ends every session. For Dagster, run `kubectl -n srdp rollout restart deploy/srdp-dagster-webserver deploy/srdp-dagster-webserver-read-only deploy/srdp-dagster-daemon deploy/srdp-dagster-user-deployments-cbs-example`.
   For Zitadel, run `kubectl -n srdp rollout restart deploy/srdp-zitadel`, because a running pod keeps the old password.
   The new pod waits in an init container until its new password works.
 - **Master key format**: ZITADEL expects a 32-character master key string. Generate one, for example, with `tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32`.
@@ -3631,6 +3632,41 @@ A session that is older than 12 hours ends at the upgrade, and the user signs in
 A script that opens the hub, Marimo, Quarto or the base dashboard with a bearer token stops working.
 Such a script can call the API instead.
 
+### Upgrade to the session store
+
+Follow these steps once, when an installation upgrades from a release without Valkey.
+From that release, OAuth2-Proxy keeps each session in Valkey, and it does not start without Valkey.
+
+1. Create the Secret `srdp-valkey` before the new chart.
+   It has the key `password`, with 32 letters and digits.
+   - On path C, follow the steps below. Flux syncs the ExternalSecret from git before it applies a chart pin.
+   - The recipes that create the other platform Secrets also create this one, such as `just local-deploy` on kind and `just azure-up`.
+   - On Compose, `just docker-up`, `just docker-up-release` and `just demo-host-up` fill `VALKEY_PASSWORD` in `deploy/docker/.env`.
+     Without that variable every Compose command stops, also `just docker-down`.
+     Run `just docker-secrets` first in that case.
+   - On another cluster, create the Secret yourself.
+2. Upgrade the installation.
+   Without the Secret, the new pods of OAuth2-Proxy and Valkey wait with `CreateContainerConfigError`, and the old pod of OAuth2-Proxy keeps running.
+   The new pods start when the Secret exists.
+3. Tell the users that each of them passes the login page once.
+
+On path C, do these steps for step 1:
+
+1. Before you merge the change that brings the ExternalSecret `srdp-valkey`, run `just padc-secrets <env>` from a checkout of that change.
+2. After the sync, check the Secret with `kubectl -n srdp get secret srdp-valkey`.
+3. When the Secret is missing, sync the ExternalSecret again:
+
+   ```bash
+   kubectl -n srdp annotate externalsecret srdp-valkey force-sync="$(date +%s)" --overwrite
+   ```
+
+On 2027-01-01, the upgrade was tested on Compose on the demo-host, and with the chart on kind.
+Nobody has tested the upgrade on OVHcloud or on another cloud.
+
+To go back, set `oauth2-proxy.sessionStorage.type: cookie` in your values file.
+Each user then passes the login page once more.
+Nobody has tested this.
+
 ### Upgrade to the new topic names
 
 From chart `0.1.0-rc.23`, the topics of the platform have names without `srdp`, such as `lakehouse.gold.materialized`.
@@ -4202,6 +4238,7 @@ Save these Secrets and files:
 
 - Every Secret in `deploy/secrets.toml` without a `scope`, except `srdp-ducklake-s3-writer`, `srdp-ducklake-s3-reader` and `srdp-backup-s3-writer`.
   These three hold S3 keys, which come from the OpenTofu outputs.
+  You can give `srdp-valkey` a new password at a restore, because Valkey keeps nothing on disk.
 - The key `replication-password` of `srdp-postgres`.
 - The Secrets `login-client`, `iam-admin-pat` and `iam-admin`, which Zitadel makes at the first install.
 - The file `zitadel-service-accounts-kind.secrets` with the service accounts of the OEAPI.

@@ -104,7 +104,7 @@ views {
 
   view security of srdp.security {
     title '2. Components / Security'
-    description 'The reverse proxy, the identity provider and forward authentication.'
+    description 'The reverse proxy, the identity provider, forward authentication and the session store.'
     include *
     global style status
     autoLayout TopBottom
