@@ -243,6 +243,23 @@ The base `values.yaml` turns on a nightly dump of PostgreSQL to a volume in the 
 A nightly backup outside the cluster is off by default.
 [Backup and recovery](#backup-and-recovery) describes both.
 
+### Configuration changes
+
+`helm upgrade` restarts a pod when a ConfigMap of the chart that the pod reads changes.
+Each pod template has a checksum of its ConfigMap in an annotation, such as `checksum/config`.
+The pods of Dagster, Zitadel, OAuth2-Proxy and PostgreSQL get this annotation from their subcharts.
+
+The Dagster code locations are an exception, because their subchart cannot read a ConfigMap of the SRDP chart.
+A new run always reads the current ConfigMap, but the code location itself keeps the old values.
+Restart the code locations after a change of `global.domain`, `lake`, `lakekeeper`, `ducklakeStorage` or `ducklakeMaintenance`:
+
+```bash
+kubectl -n srdp rollout restart deploy -l component=user-deployments
+```
+
+The chart does not manage the ConfigMaps `srdp-oeapi`, `srdp-oeapi-ca` and `srdp-iceberg-ca`.
+Restart their readers after you change one of them by hand.
+
 ### Resource requests and limits
 
 Every container and init container of the chart has requests and limits for CPU and memory.

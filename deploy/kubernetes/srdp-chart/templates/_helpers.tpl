@@ -240,6 +240,11 @@ With Lakekeeper also LAKE_FORMAT and the ICEBERG_* settings without a secret.
     name: srdp-ducklake-storage
 {{- end -}}
 
+{{/* Pod annotation that restarts an app when the settings of srdp.ducklakeEnvFrom change. */}}
+{{- define "srdp.ducklakeChecksum" -}}
+checksum/ducklake-storage: {{ include (print $.Template.BasePath "/ducklake-storage-configmap.yaml") . | sha256sum }}
+{{- end -}}
+
 {{/* "true" when the apps read the Parquet files from the ducklake-data volume. */}}
 {{- define "srdp.usesDucklakeVolume" -}}
 {{- and (eq .Values.lake.format "ducklake") (eq .Values.ducklakeStorage.backend "local") -}}

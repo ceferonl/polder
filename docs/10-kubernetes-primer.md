@@ -76,6 +76,7 @@ On OVHcloud a PVC becomes a Block Storage volume, a virtual disk that stays arou
 A **Secret** holds sensitive values such as passwords.
 A **ConfigMap** holds regular configuration.
 Pods read both as environment variables or as files.
+A `helm upgrade` [restarts the pods](06-deployment.md#configuration-changes) that read a changed ConfigMap.
 In Compose the closest thing is the `.env` file.
 
 ### Namespace
