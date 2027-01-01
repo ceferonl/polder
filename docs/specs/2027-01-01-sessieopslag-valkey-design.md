@@ -1,6 +1,7 @@
 # Ontwerp: uitloggen beëindigt de sessie, met Valkey als sessieopslag
 
-Status: proef geslaagd op 2027-01-01, wacht op goedkeuring van de maintainer.
+Status: goedgekeurd door de maintainer op 2027-01-01, na een geslaagde proef.
+Het [bouwplan](2027-01-01-sessieopslag-valkey-plan.md) verdeelt het werk in taken.
 Regelnummers ontbreken bewust, omdat de bestanden nog wijzigen.
 
 ## 1. Doel en waarom
@@ -76,7 +77,7 @@ Een klik op het account vraagt het wachtwoord.
 
 ### 4.2 Valkey
 
-- Eén container in Compose en één pod in de chart, met het image `dhi.io/valkey`, versie 9, vastgepind op digest.
+- Eén container in Compose en één pod in de chart, met het officiële image `docker.io/valkey/valkey:9.2.2-alpine`, vastgepind op digest. De proef gebruikte `dhi.io/valkey`, maar dat vraagt een login die de meeste clusters niet hebben, en zonder Valkey start de login niet. Het officiële image startte in een losse container ook zonder rootrechten, zonder capabilities en met een alleen-lezen bestandssysteem.
 - Geen opslag en geen back-up. Na een herstart van Valkey zijn alle sessies weg en gaat elke browser opnieuw langs Zitadel. Zolang de sessie bij Zitadel loopt, kan dat zonder wachtwoord.
 - Een limiet van 64 MB op de data, met `volatile-ttl`. Bij een volle opslag vervalt de sessie die het eerst afloopt.
 - Een eigen wachtwoord in het Secret `srdp-valkey`, sleutel `password`, via `deploy/secrets.toml`.
@@ -90,7 +91,8 @@ Wie Valkey leest, heeft dus nog geen bruikbare sessie.
 
 | Situatie | Gedrag |
 |---|---|
-| Valkey is onbereikbaar | Niemand komt via de browser in de apps. Aanroepen met een Bearer-token hebben geen sessie nodig. |
+| Valkey is onbereikbaar | Niemand komt via de browser in de apps. Een aanroep met een Bearer-token heeft geen sessie nodig en blijft in Compose werken. In de chart controleert de readinessProbe via `/ready` ook Valkey, dus na ongeveer 30 seconden weigert Traefik daar ook die aanroepen. Een start van oauth2-proxy mislukt zolang Valkey weg is. |
+| De sessie van oauth2-proxy is al weg als iemand op *Uitloggen* klikt, bijvoorbeeld na een herstart van Valkey | oauth2-proxy heeft dan geen ID-token om de sessie bij Zitadel te beëindigen. De browser komt vanzelf weer op de startpagina, en een tweede klik logt wel uit. |
 | Zitadel antwoordt niet tijdens het uitloggen | De sessie van oauth2-proxy stopt wel, die van Zitadel loopt door. oauth2-proxy schrijft `error while calling backend logout` in zijn log. |
 | Valkey antwoordt enkele seconden niet | oauth2-proxy wist de sessie van wie in die tijd iets opent. De browser gaat daarna langs Zitadel en komt zonder wachtwoord terug, maar een half ingevuld formulier kan verloren gaan. |
 | Alle sessies moeten direct stoppen | Herstart Valkey. Een nieuw cookiesecret is daarvoor niet meer nodig. |
@@ -107,7 +109,7 @@ Alloy maskeert `id_token_hint` al, en een test moet dat voor deze melding vastle
 
 ### 4.5 Samenloop met ander werk
 
-- #677 en #725 wijzigen ook de login in Compose en de chart. De bouw begint daarom pas als die twee op `main` staan.
+- #725 staat op `main`. #677 wijzigt ook de login in Compose en de chart en brengt de NetworkPolicies, dus de bouw begint pas als #677 op `main` staat.
 - #725 beperkt het aantal inlogpogingen per adres. Na een herstart van Valkey gaan alle gebruikers tegelijk langs Zitadel, vaak vanaf één adres. Een test moet laten zien dat de limiet die golf doorlaat.
 
 ## 5. Proef
