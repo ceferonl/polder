@@ -5,9 +5,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
+import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -251,6 +254,110 @@ def test_time_limit_stops_the_whole_group() -> None:
     )
     assert result.returncode == 75
     assert time.monotonic() - started < 15
+
+
+class Limited(NamedTuple):
+    """A command behind the time limit of the spike. Its script writes the ID of its process group to ``pid_file``."""
+
+    prefix: str
+    pid_file: Path
+
+    def argv(self, seconds: int, script: str) -> list[str]:
+        """Return the arguments that run a shell script behind the limit, as a recipe does."""
+        record = 'echo $$ > "$1.new"; mv "$1.new" "$1"; '
+        return [
+            "bash",
+            "-c",
+            f'exec {self.prefix} "$@"',
+            "bash",
+            str(seconds),
+            "sh",
+            "-c",
+            record + script,
+            "sh",
+            str(self.pid_file),
+        ]
+
+    def group_exists(self) -> bool:
+        """Return whether a process of the group is left."""
+        try:
+            os.killpg(int(self.pid_file.read_text()), 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+    def group_ends(self) -> bool:
+        """Return whether the group is gone within two seconds, in which the host collects an ended process."""
+        end = time.monotonic() + 2
+        while self.group_exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        return not self.group_exists()
+
+
+@pytest.fixture
+def limited(tmp_path: Path) -> Iterator[Limited]:
+    """Return the time limit, and kill what is left of its command after the test."""
+    prefix = run_just("--evaluate", "_spike_lakehouse_limit")
+    assert prefix.returncode == 0, prefix.stderr
+    command = Limited(prefix.stdout, tmp_path / "pid")
+    yield command
+    if command.pid_file.exists() and command.group_exists():
+        os.killpg(int(command.pid_file.read_text()), signal.SIGKILL)
+
+
+# Runs its arguments in a new terminal and gives their exit code.
+IN_TERMINAL = "import os, pty, sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))"
+
+
+def test_time_limit_reads_no_terminal(limited: Limited) -> None:
+    """In a terminal, a command that reads its input gets the end of the input, and does not stop for ever."""
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", IN_TERMINAL, *limited.argv(3, "cat; echo ended")],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=8,
+    )
+    assert result.returncode == 0, result.stdout
+    assert "ended" in result.stdout
+
+
+def test_time_limit_passes_piped_input(limited: Limited) -> None:
+    """Input from a pipe reaches the command, because the parts mask and readers read it."""
+    result = subprocess.run(  # noqa: S603
+        limited.argv(5, "cat"), input="one\ntwo\n", capture_output=True, text=True, check=False, timeout=10
+    )
+    assert (result.returncode, result.stdout) == (0, "one\ntwo\n")
+
+
+# The command ignores TERM itself, or it ends while its child ignores TERM.
+STUBBORN = ['trap "" TERM; exec sleep 20', '(trap "" TERM; exec sleep 20) & wait']
+
+
+@pytest.mark.parametrize("script", STUBBORN, ids=["command", "child"])
+def test_time_limit_kills_a_stubborn_group(limited: Limited, script: str) -> None:
+    """A process that ignores TERM is gone after the limit."""
+    result = subprocess.run(  # noqa: S603
+        limited.argv(1, script), stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False, timeout=10
+    )
+    assert result.returncode == 75, result.stderr
+    assert "time limit reached" in result.stderr
+    assert limited.group_ends()
+
+
+@pytest.mark.parametrize("sent", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_signal_kills_a_stubborn_group(limited: Limited, sent: signal.Signals) -> None:
+    """A signal to the prefix ends a command that ignores TERM, and the exit code is 130."""
+    script = 'trap "" TERM; : > "$1.ready"; exec sleep 20'
+    ready = limited.pid_file.with_name("pid.ready")
+    with subprocess.Popen(limited.argv(15, script), stdin=subprocess.DEVNULL) as process:  # noqa: S603
+        end = time.monotonic() + 5
+        while not ready.exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        process.send_signal(sent)
+        assert process.wait(timeout=8) == 130
+    assert limited.group_ends()
 
 
 def run_part(home: Path, target: str, part: str) -> tuple[subprocess.CompletedProcess[str], str]:
@@ -810,7 +917,7 @@ def test_destroy_works_without_secrets_file(cloud: Cloud) -> None:
 
 
 def test_destroy_order(cloud: Cloud) -> None:
-    """First the report is copied, then the lakehouse deleted, then the environment, then the files."""
+    """First the lakehouse is deleted, which stops the cost, then come the copies, the environment and the files."""
     files = write_all(cloud)
     cloud.stub(
         "docker",
@@ -827,7 +934,10 @@ def test_destroy_order(cloud: Cloud) -> None:
     [api] = [index for index, call in enumerate(calls) if "lh_api.py" in call]
     [down] = [index for index, call in enumerate(calls) if " down -v " in call]
     assert len(copies) == 6
-    assert max(copies) < api < down
+    assert api < min(copies)
+    assert max(copies) < down
+    # Six copies of 30 seconds and the removal of 60 must still fit in the 540 seconds of a recipe.
+    assert int(calls[api].split("--timeout ")[1].split()[0]) <= 300 - 7 * 2
     assert "-p srdp-ovhcloud-lakehouse " in calls[down]
     assert {CLOUD_SECRETS, LOCAL_SECRETS, DUMPS} <= set(calls[down + 1 :])
     assert not [path for path in files if path.exists()]
@@ -852,14 +962,45 @@ def test_failed_report_copy_does_not_stop(cloud: Cloud) -> None:
 
 @pytest.mark.parametrize(("code", "text"), [(1, "may still exist"), (75, "run just spike-lakehouse-destroy again")])
 def test_leftover_keeps_secrets(cloud: Cloud, code: int, text: str) -> None:
-    """A delete that fails or still waits keeps every file and the environment."""
+    """A delete that fails or still waits copies nothing and keeps every file and the environment."""
     files = write_all(cloud)
     cloud.stub("uv", f"exit {code}")
     result = run_just("spike-lakehouse-destroy", env=cloud.env)
     assert result.returncode == code, result.stderr
     assert text in result.stderr
     assert all(path.exists() for path in files)
-    assert not [call for call in cloud.calls() if " down " in call]
+    assert not (cloud.cfg / REPORT).exists()
+    [api] = cloud.calls()
+    assert "lh_api.py" in api
+
+
+def test_destroy_goes_on_after_a_wait(cloud: Cloud) -> None:
+    """A repeat after exit 75 copies the reports and removes the rest."""
+    files = write_all(cloud)
+    cloud.stub("uv", "exit 75")
+    assert run_just("spike-lakehouse-destroy", env=cloud.env).returncode == 75
+    cloud.stub("uv", "")
+    result = run_just("spike-lakehouse-destroy", env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert len(list((cloud.cfg / REPORT).iterdir())) == 6
+    assert not [path for path in files if path.exists()]
+
+
+@pytest.mark.parametrize("during", ["lh_report.py", " down "])
+@pytest.mark.parametrize("sent", ["INT", "TERM", "HUP"])
+def test_destroy_interrupted_after_the_delete(cloud: Cloud, sent: str, during: str) -> None:
+    """After the delete, an interrupted `destroy` says that only the clean-up is left, and keeps every file."""
+    files = write_all(cloud)
+    # The stub runs in the group of the time limit, and the session of the test has the ID of the group of the recipe.
+    cloud.stub(
+        "docker", f'case "$*" in *"{during}"*) kill -s {sent} -- "-$(ps -o sid= -p $$ | tr -d " ")"; sleep 5 ;; esac'
+    )
+    result = run_signalled(cloud, "spike-lakehouse-destroy")
+    assert result.returncode != 0
+    assert "the lakehouse is deleted" in result.stderr
+    assert "may still exist" not in result.stderr
+    assert all(path.exists() for path in files)
+    assert len([call for call in cloud.calls() if during in call]) == 1
 
 
 @pytest.mark.parametrize("code", [1, 75])
@@ -1144,12 +1285,18 @@ def test_failed_down_keeps_the_files(cloud: Cloud) -> None:
     assert all(path.exists() for path in files)
 
 
-def test_down_refuses_while_lakehouse_exists(cloud: Cloud) -> None:
-    """A stored lakehouse ID stops `down` before it removes anything, and no value is shown."""
+# The recipes that remove the results without a copy. Without a step, spike-lakehouse-local begins with start.
+REMOVERS = [("spike-lakehouse-down",), ("spike-lakehouse-local", "start"), ("spike-lakehouse-local",)]
+
+
+@pytest.mark.parametrize("recipe", REMOVERS)
+def test_removal_refuses_while_lakehouse_is_named(cloud: Cloud, recipe: tuple[str, ...]) -> None:
+    """A stored lakehouse ID stops the recipe before it removes anything, and no value is shown."""
     files = write_all(cloud)
     before = (cloud.cfg / CLOUD_SECRETS).read_bytes()
-    result = run_just("spike-lakehouse-down", env=cloud.env)
+    result = run_just(*recipe, env=cloud.env)
     assert result.returncode == 1, result.stderr
+    assert "the cloud secrets file still names a lakehouse" in result.stderr
     assert "just spike-lakehouse-destroy" in result.stderr
     assert cloud.calls() == []
     assert all(path.exists() for path in files)
@@ -1158,11 +1305,32 @@ def test_down_refuses_while_lakehouse_exists(cloud: Cloud) -> None:
         assert value not in result.stdout + result.stderr
 
 
-def test_down_refuses_unreadable_cloud_file(cloud: Cloud) -> None:
+@pytest.mark.parametrize("recipe", REMOVERS)
+def test_removal_refuses_unreadable_cloud_file(cloud: Cloud, recipe: tuple[str, ...]) -> None:
     """A cloud file that cannot be read can hold an ID, so nothing is removed."""
     # A directory fails to read for every user, also for root.
     (cloud.cfg / CLOUD_SECRETS).mkdir()
-    result = run_just("spike-lakehouse-down", env=cloud.env)
+    result = run_just(*recipe, env=cloud.env)
     assert result.returncode == 1, result.stderr
     assert "cannot read" in result.stderr
     assert cloud.calls() == []
+
+
+@pytest.mark.parametrize(
+    ("recipe", "script"),
+    [
+        (("spike-lakehouse-local", "catalog"), "lh_probes.py catalog"),
+        (("spike-lakehouse-local", "tables"), "lh_probes.py tables"),
+        (("spike-lakehouse-local", "chain1"), "lh_chain.py 1"),
+        (("spike-lakehouse-local", "chain2"), "lh_chain.py 2"),
+        (("spike-lakehouse-up",), "lh_chain.py reference"),
+    ],
+)
+def test_other_steps_run_beside_a_lakehouse(cloud: Cloud, recipe: tuple[str, ...], script: str) -> None:
+    """A stored lakehouse ID stops no recipe that keeps the results."""
+    write_all(cloud)
+    cloud.stub("docker", 'case "$*" in wait*) echo 0 ;; esac')
+    result = run_just(*recipe, env=cloud.env)
+    assert result.returncode == 0, result.stderr
+    assert [call for call in cloud.calls() if script in call]
+    assert not [call for call in cloud.calls() if " down " in call]

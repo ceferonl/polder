@@ -3011,8 +3011,42 @@ spike_lakehouse_secrets := home_directory() / ".config" / "platform" / "ovhcloud
 # The dumps of the source before each local run of the chain, which ovh loads again.
 spike_lakehouse_dumps := home_directory() / ".config" / "platform" / "ovhcloud-lakehouse-spike"
 
-# Command prefix like `_limit` that stops the whole process group and exits 75, so no child of docker stays behind.
-_spike_lakehouse_limit := '''perl -e '$s = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV; die "exec: $!" } $SIG{ALRM} = sub { kill "TERM", -$p; waitpid $p, 0; warn "time limit reached, run the step again\n"; exit 75 }; $SIG{INT} = $SIG{TERM} = sub { kill "TERM", -$p; exit 130 }; alarm $s; waitpid $p, 0; exit($? ? ($? >> 8 || 1) : 0)' '''
+# Command prefix like `_limit` for a whole process group, so no child of docker stays behind.
+# After the limit, or after INT, TERM or HUP to the prefix, the group gets TERM and 2 seconds later KILL. The exit code is 75 after the limit and 130 after a signal.
+# The group is in the background of a terminal, where a read stops a process for ever, so the command gets no terminal as input. A pipe or a file stays its input.
+_spike_lakehouse_limit := replace('''perl -e '
+$s = ""; $t = shift;
+$SIG{$_} eq "IGNORE" or $SIG{$_} = sub { $s ||= shift } for qw(INT TERM HUP);
+$SIG{ALRM} = sub { $s ||= "ALRM" };
+defined($p = fork) or die "cannot fork: $!";
+if (!$p) { setpgrp; open STDIN, "<", "/dev/null" if -t STDIN; exec @ARGV; die "exec: $!" }
+alarm $t;
+sub nap { select undef, undef, undef, 0.05 }
+until (($r = waitpid $p, 1) or $s) { nap() }
+$s = "" if $r and $s eq "ALRM";
+exit($? ? ($? >> 8 || 1) : 0) if !$s;
+kill "TERM", -$p;
+for (1..40) { $r ||= waitpid $p, 1; last if $r and !kill 0, -$p; nap() }
+kill "KILL", -$p;
+waitpid $p, 0 if !$r;
+exit 130 if $s ne "ALRM";
+warn "time limit reached, run the step again\n";
+exit 75' ''', "\n", " ")
+
+# Recipe lines that stop a recipe which removes the results, while the cloud secrets file names a lakehouse.
+_spike_lakehouse_refuse_cloud := 'cloud=' + quote(spike_lakehouse_secrets) + '''
+
+if [ -e "$cloud" ]; then
+  # grep answers 1 without a match; any other failure means that the file was not read.
+  code=0
+  grep -q '^LAKEHOUSE_SPIKE_ID=.' "$cloud" || code=$?
+  case "$code" in
+    0) echo "the cloud secrets file still names a lakehouse, finish it with: just spike-lakehouse-destroy" >&2; exit 1 ;;
+    1) ;;
+    *) echo "cannot read $cloud, so nothing is removed" >&2; exit 1 ;;
+  esac
+fi
+'''
 
 # Recipe lines that remove the Compose project of the lakehouse spike, and then the local secrets and dumps that belong to its volumes.
 _spike_lakehouse_remove_local := _spike_lakehouse_limit + ' 60 just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack down -v --remove-orphans; rm -f ' + quote(spike_lakehouse_local_secrets) + ' ' + quote(spike_lakehouse_local_secrets + '.bak') + '; rm -rf ' + quote(spike_lakehouse_dumps)
@@ -3075,6 +3109,7 @@ _spike-lakehouse-compose target *args:
 	exec docker compose -p srdp-ovhcloud-lakehouse -f spikes/ovhcloud-lakehouse/compose.yml "${files[@]}" "$@"
 
 # Spike #631: rehearse the lakehouse spike on a local Polaris. Step start empties the environment, sets it up and fills the source; all runs every step.
+# Step start refuses while the cloud secrets file names a lakehouse, because it removes the results.
 # The chain changes the source and the lake, so repeat it from step start: start, catalog, tables, chain1, chain2.
 spike-lakehouse-local step='all':
 	#!/usr/bin/env bash
@@ -3090,6 +3125,7 @@ spike-lakehouse-local step='all':
 	{{_secrets_edit}}
 	compose() { just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack "$@"; }
 	step_start() {
+	  {{_spike_lakehouse_refuse_cloud}}
 	  compose down -v --remove-orphans
 	  # A slow build exits 75 and keeps its cached layers, so run the step again.
 	  {{_spike_lakehouse_limit}} 330 just _spike-lakehouse-compose local --profile run build runner
@@ -3394,7 +3430,7 @@ spike-lakehouse-up mode='new':
 	echo "keys written to $secrets"
 	echo "the lakehouse runs and costs money, remove it with: just spike-lakehouse-destroy"
 
-# Spike #631: copy the report, delete the lakehouse with its data, take the local environment down and remove the secrets files and dumps.
+# Spike #631: delete the lakehouse with its data, copy the reports, take the local environment down and remove the secrets files and dumps.
 spike-lakehouse-destroy:
 	#!/usr/bin/env bash
 	{{_spike_access_prelude}}
@@ -3403,6 +3439,18 @@ spike-lakehouse-destroy:
 	# Without these, the EXIT trap sees code 0 when a signal ends the recipe.
 	trap 'exit 130' INT
 	trap 'exit 143' TERM HUP
+	# First, because only this step stops the cost. The reports are in a local volume.
+	# The copies take at most 6 times 32 seconds and the removal 62, so the recipe stays within 540 seconds.
+	code=0
+	left=$((250 - SECONDS))
+	LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" destroy || code=$?
+	if [ "$code" -eq 75 ]; then
+	  trap - EXIT
+	  echo "the deletion is not done yet, run just spike-lakehouse-destroy again" >&2
+	  exit 75
+	fi
+	if [ "$code" -ne 0 ]; then exit "$code"; fi
+	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
 	report="$cfg/ovhcloud-lakehouse-spike-report"
 	stamp=$(date -u +%Y%m%dT%H%M%SZ)
 	# Copy the output of a runner command to the report. A failed copy leaves no file and does not stop the clean-up.
@@ -3425,16 +3473,6 @@ spike-lakehouse-destroy:
 	else
 	  echo "warning: cannot make $report, so no report is copied" >&2
 	fi
-	code=0
-	left=$((450 - SECONDS))
-	LAKEHOUSE_SPIKE_ID="$(get LAKEHOUSE_SPIKE_ID)" uv run --extra api --extra ducklake python spikes/ovhcloud-lakehouse/lh_api.py --timeout "$left" destroy || code=$?
-	if [ "$code" -eq 75 ]; then
-	  trap - EXIT
-	  echo "the deletion is not done yet, run just spike-lakehouse-destroy again" >&2
-	  exit 75
-	fi
-	if [ "$code" -ne 0 ]; then exit "$code"; fi
-	trap 'code=$?; if [ "$code" -ne 0 ]; then echo "the lakehouse is deleted, run just spike-lakehouse-destroy again to finish the clean-up" >&2; fi' EXIT
 	{{_spike_lakehouse_remove_local}}
 	rm -f "$secrets" "$secrets.bak"
 	echo "the lakehouse, the local environment, the secrets files and the dumps are gone"
@@ -3444,17 +3482,7 @@ spike-lakehouse-destroy:
 spike-lakehouse-down:
 	#!/usr/bin/env bash
 	set -euo pipefail
-	cloud={{quote(spike_lakehouse_secrets)}}
-	if [ -e "$cloud" ]; then
-	  # grep answers 1 without a match; any other failure means that the file was not read.
-	  code=0
-	  grep -q '^LAKEHOUSE_SPIKE_ID=.' "$cloud" || code=$?
-	  case "$code" in
-	    0) echo "a lakehouse still exists and costs money, and its results are not copied yet; run: just spike-lakehouse-destroy" >&2; exit 1 ;;
-	    1) ;;
-	    *) echo "cannot read $cloud, so nothing is removed" >&2; exit 1 ;;
-	  esac
-	fi
+	{{_spike_lakehouse_refuse_cloud}}
 	# Compose makes the local secrets file when it is missing, and a failed down must not leave that one behind.
 	made={{quote(spike_lakehouse_local_secrets)}}
 	if [ ! -e "$made" ]; then trap 'rm -f "$made"' EXIT; fi
