@@ -138,7 +138,10 @@ def judge(number: int, run: chain.RouteRun, results: Path, findings: Findings) -
 def _load_saved(directory: Path) -> chain.RouteRun:
     """Read a saved run, and say how to make it when it is missing."""
     if not (directory / RECORD_FILE).exists():
-        msg = f"no saved run at {directory}; `just spike-lakehouse-local` makes the local runs, and chain1 comes first"
+        msg = (
+            f"no saved run at {directory}; chain1 comes first, and `just spike-lakehouse-local` makes the local runs, "
+            "but only after `just spike-lakehouse-destroy` when there is a lakehouse"
+        )
         raise FileNotFoundError(msg)
     return load_run(directory)
 

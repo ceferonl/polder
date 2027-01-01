@@ -19,7 +19,7 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from lh_report import STEPS_FILE, Noted, Recorder, StepResult
+from lh_report import STEPS_FILE, Noted, Recorder
 from lh_workaround import FINDINGS_FILE, Findings, apply, judge_passed, read_findings
 from pydantic import BaseModel
 
@@ -241,16 +241,6 @@ def _wait[T](probe: Callable[[], tuple[T | None, str]], seconds: float) -> T:
         time.sleep(min(POLL_SECONDS, left))
 
 
-def _forget(recorder: Recorder) -> None:
-    """Record every step as unfinished, so no earlier outcome survives a check that dies."""
-    records = logging.getLogger("lh_report")
-    level = records.level
-    records.setLevel(logging.WARNING)  # a fresh record is not a step that failed
-    for step in STEPS:
-        recorder.add(StepResult(step=step, outcome="fails", seconds=0, detail="did not finish"))
-    records.setLevel(level)
-
-
 def _since(results: Path) -> float:
     path = results / MARK_FILE
     if not path.exists():
@@ -262,7 +252,7 @@ def _since(results: Path) -> float:
 def _mark(results: Path, recorder: Recorder) -> None:
     """Store the start of a new stack and forget the outcomes of the earlier one."""
     read_findings(results / FINDINGS_FILE)  # every service of the stack needs them
-    _forget(recorder)
+    recorder.forget(STEPS)
     (results / MARK_FILE).write_text(_Mark(started=time.time()).model_dump_json(), encoding="utf-8")
 
 
@@ -282,7 +272,7 @@ def _find(results: Path, recorder: Recorder, seconds: float) -> None:
     Raises:
         SystemExit: With ``WAITING`` while there is no run, or ``BROKEN`` if the code location does not load.
     """
-    _forget(recorder)
+    recorder.forget(STEPS)
     since = _since(results)
 
     def probe() -> tuple[Run | _Location | None, str]:
@@ -476,7 +466,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "mark":
         _mark(results, recorder)
     elif args.command == "forget":
-        _forget(recorder)
+        recorder.forget(STEPS)
     elif args.command == "unmark":
         _unmark(results)
     elif args.command == "find":

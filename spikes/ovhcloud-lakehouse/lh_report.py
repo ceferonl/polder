@@ -50,6 +50,14 @@ class Noted(NamedTuple):
     detail: str
 
 
+class Step(NamedTuple):
+    """A step of a part, with the arguments of ``Recorder.run``."""
+
+    name: str
+    action: Callable[[], str | Noted]
+    needs: Sequence[str] = ()
+
+
 class Recorder:
     """Append each step result to a JSON Lines file, so a crash keeps the earlier ones.
 
@@ -89,8 +97,24 @@ class Recorder:
         self.add(StepResult(step=step, outcome=done.outcome, seconds=time.monotonic() - start, detail=done.detail))
         return done.outcome in PASSED
 
+    def run_all(self, steps: Sequence[Step]) -> None:
+        """Run ``steps`` in order, after ``forget`` for all of them. A step that fails does not stop the others."""
+        self.forget([step.name for step in steps])
+        for step in steps:
+            self.run(step.name, step.action, step.needs)
+
+    def forget(self, steps: Sequence[str]) -> None:
+        """Record each step as unfinished, so no earlier outcome survives a run that dies."""
+        for step in steps:
+            self._append(StepResult(step=step, outcome="fails", seconds=0, detail="did not finish"))
+
     def add(self, result: StepResult) -> None:
-        """Append ``result`` to the file, with its texts masked."""
+        """Append ``result`` to the file, with its texts masked, and log the outcome."""
+        masked = self._append(result)
+        LOG.info("%s: %s", masked.step, masked.outcome)
+
+    def _append(self, result: StepResult) -> StepResult:
+        """Append ``result`` to the file with its texts masked, and return what it wrote."""
         masked = result.model_copy(update={"step": mask(result.step), "detail": mask(result.detail)})
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.open("a+b") as file:
@@ -100,7 +124,7 @@ class Recorder:
                 if file.read(1) != b"\n":
                     file.write(b"\n")
             file.write(masked.model_dump_json().encode() + b"\n")
-        LOG.info("%s: %s", masked.step, masked.outcome)
+        return masked
 
 
 def read_results(path: Path) -> list[StepResult]:
@@ -204,7 +228,7 @@ def main(argv: Sequence[str] = ()) -> None:
         return
     path = Path(os.environ["LH_RESULTS"]) / STEPS_FILE
     if args.command == "unfinished":
-        Recorder(path).add(StepResult(step=args.step, outcome="fails", seconds=0, detail="did not finish"))
+        Recorder(path).forget([args.step])
         return
     if args.command == "record":
         Recorder(path).add(StepResult(step=args.step, outcome=args.outcome, seconds=0, detail=args.detail))

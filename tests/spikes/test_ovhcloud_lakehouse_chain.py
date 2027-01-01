@@ -154,8 +154,10 @@ def test_ovh_run_is_held_against_local(tmp_path: Path, fte: str, outcome: str) -
 
 
 def test_ovh_run_without_reference(tmp_path: Path) -> None:
-    """Without a local run the step cannot compare, and says which recipe makes one."""
-    with pytest.raises(FileNotFoundError, match="just spike-lakehouse-local"):
+    """Without a local run the step cannot compare, and says which recipes make one."""
+    with pytest.raises(
+        FileNotFoundError, match=r"just spike-lakehouse-local.*only after.*just spike-lakehouse-destroy"
+    ):
         lh_chain.judge(1, make_run(), tmp_path / "ovh", lh_workaround.Findings())
 
 
