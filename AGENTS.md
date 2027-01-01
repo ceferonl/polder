@@ -23,6 +23,19 @@ Update that document in the same pull request.
 - Then retry with `just demo-host-up 9`.
 - Clear a stuck demo-host lease yourself, when the session of its holder no longer runs. Follow `docs/demo/demo-host-runbook.md`.
 
+## Stop what you started
+
+An idle stack keeps the demo-host warm, because its health checks run every few seconds.
+
+- Finish a spike in the same session. Write the outcome in the issue or in `docs/reference/`.
+- Then run the `*-down` recipe of the spike, such as `just spike-ducklake-down` or `just iceberg-probe-down`.
+- Give each new spike with containers a `*-down` recipe in the same pull request.
+- Run the `*-down` recipe before you remove the worktree of the spike.
+- When you no longer need the demo-host stack, run `just demo-host-down` and then `just demo-host-release`.
+- Leave a stack on only when the user asks for it. Name that stack in your last message.
+- Do not stop the stack while another worktree holds the lease.
+- Before your last message, run `docker ps --filter name=srdp`. Stop each container that you started.
+
 ## Test runs on a cloud
 
 - Make a demo video of every test run on a cloud. A test run without a video is not complete.

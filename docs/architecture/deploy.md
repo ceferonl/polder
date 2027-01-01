@@ -73,7 +73,7 @@ De profielen `s3`, `iceberg` en `monitoring` zetten optionele diensten aan.
 De demo-host draait dezelfde stack onder rootless Podman, met een eigen overlay als laatste.
 `just demo-host-pentest` draait een pentest met Strix tegen die stack, en [Penetration Test](../security.md#penetration-test) beschrijft de opzet en de uitkomst.
 Het recept bouwt een eigen sandbox uit `deploy/pentest/Dockerfile`, die poort 443 op zijn loopback doorgeeft aan Traefik op het netwerk `srdp-app`, en de stack zelf verandert daarvoor niet.
-De modus is `quick`, `deep` of `resume <run>`, waarbij `resume` een afgekapte scan voortzet in plaats van opnieuw te beginnen.
+De modi `quick` en `deep` testen daarna ook de vondsten uit de concept-advisories van de repository opnieuw, en `resume <run>` zet een afgekapte scan voort in plaats van opnieuw te beginnen.
 
 De demo-host heeft één stack, die alle worktrees delen.
 Een aparte eigenaar-clone draait de stack, en een lease in een bestand bepaalt welke worktree haar mag wijzigen.
@@ -160,7 +160,7 @@ Op Azure installeert `just azure-up` de chart met Helm.
 
 `src/srdp/hub` maakt bij de start één pagina met links naar de onderdelen die aanstaan.
 Monitoring is optioneel en bestaat onder meer uit Prometheus, Loki, Alloy en Grafana.
-De bewaartijd is 7 dagen, en de dashboards tonen de API, het platform, de host en de logs.
+De bewaartijd is 7 dagen, en [een beheerder](access.md#rollen) ziet in de dashboards de API, het platform, de host en de logs [zonder tokens](../demo/demo-host-runbook.md#monitoring-van-het-platform).
 De demo gebruikt Grafana omdat het Prometheus direct leest ([#147](https://github.com/ceferonl/polder/issues/147)).
 Loki en Alloy komen ook van Grafana Labs, zijn open source onder AGPL en draaien op het platform zelf ([#377](https://github.com/ceferonl/polder/issues/377)).
 
@@ -202,7 +202,7 @@ De catalogustabellen van DuckLake maakt hij dan nog wel, als het wachtwoord van 
 2. Het recept vult de secrets in Secret Manager, en External Secrets haalt ze naar het cluster.
 3. Met de router van de [operator-mesh](../11-operator-mesh.md) aan controleert het recept het hubproject, het gedeelde beheerproject op OVHcloud.
    Heeft dat project nog wijzigingen, dan stopt het recept voor een review.
-4. Flux installeert de chart, en het recept richt daarna de login in.
+4. Flux installeert de chart, en het recept richt daarna de login in, met het loginbeleid van Zitadel.
 
 `just padc-down <omgeving>` ruimt in een vaste volgorde op:
 

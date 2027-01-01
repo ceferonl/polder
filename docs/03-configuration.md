@@ -72,7 +72,7 @@ Set `LAKE_MAINTENANCE_RETENTION_DAYS` to change how long [DuckLake maintenance](
 
 The optional `monitoring` profile runs Prometheus, Loki, Grafana Alloy and Grafana.
 To start it, add `monitoring` to `COMPOSE_PROFILES` in `.env`, for example `COMPOSE_PROFILES=s3,monitoring`.
-Grafana then serves `https://<domain>/grafana/` behind the SRDP login.
+Grafana then serves `https://<domain>/grafana/` for users with the role `platform-admin`.
 Alloy reads the container logs through the `socket-proxy` service, which alone mounts the container socket.
 Only `socket-proxy` and Alloy are on the internal network `srdp-socket`.
 Rootful Docker with a `docker` group needs `user: "65532:<gid of that group>"` for `socket-proxy` in an override, and rootful Docker is not tested.
@@ -222,7 +222,8 @@ OAuth2-Proxy needs an OIDC application in Zitadel.
 A `just` recipe creates it with an admin token that Zitadel makes on its first start.
 It also adds a redirect URI for every host behind the login, and gives OAuth2-Proxy the client ID and secret.
 It creates the role `platform-admin`, gives it to the first administrator, and gives the API the project ID for the role check.
-Before this step, Dagster and the SQL console refuse every user.
+It also makes the login page show the same page and message for an account with a password as for an unknown user name.
+Before this step, Dagster, the SQL console, Marquez and Grafana refuse every user.
 A rerun changes nothing when the application is up to date.
 
 - **Docker Compose**: run `just docker-oidc` after the stack is up.

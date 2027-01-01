@@ -3,8 +3,8 @@ Alloy of the monitoring component, the counterpart of the alloy service in
 docker-compose.yml. It tails the logs of the pods in the release namespace
 through the Kubernetes API and pushes them to Loki, with the labels pod,
 container and service. A namespaced Role gives it that access, no ClusterRole.
-It redacts the OIDC parameters code and state in logged request URIs, and the
-value of a password, before the push, as config/alloy/config.alloy does.
+It redacts the OIDC parameters code and state and a token in logged request
+URIs, a JWT, and the value of a password, before the push, as config/alloy/config.alloy does.
 */ -}}
 {{- if .Values.monitoring.enabled }}
 apiVersion: v1
@@ -49,10 +49,22 @@ data:
       forward_to = [loki.process.redact.receiver]
     }
 
-    // Traefik and oauth2-proxy log /oauth2/callback?code=...&state=... in full.
+    // The OIDC parameters of a login, for a service that logs the query string.
     loki.process "redact" {
       stage.replace {
         expression = `[?&](?:code|state)=([^&\s"]+)`
+        replace    = "<redacted>"
+      }
+
+      // An app behind Traefik can log a token from a query string, also percent-encoded in a return address.
+      stage.replace {
+        expression = `(?i)(?:[?&]|%3F|%26|\\u0026)(?:access_token|id_token|id_token_hint|refresh_token|token)(?:=|%3D)([^&\s"\\%]+)`
+        replace    = "<redacted>"
+      }
+
+      // A JWT, wherever it is in a line.
+      stage.replace {
+        expression = `(eyJ[\w-]+\.[\w-]+\.[\w-]*)`
         replace    = "<redacted>"
       }
 

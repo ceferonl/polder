@@ -567,7 +567,7 @@ The versions were DuckDB 2.0.0, dlt 1.33.0, PyIceberg 0.12.0 and Lakekeeper 0.15
 - The slash is filtered per route, because an entrypoint has no exception per route.
   The Marquez UI puts namespaces and names such as `uc3%2Fhr_csv_delivery` in the path.
   The only other route on the Marquez host is `/oauth2`.
-  An encoded path such as `/a%2Fb` on that host still reaches the Marquez route with login.
+  An encoded path such as `/a%2Fb` on that host still reaches the Marquez route, with the login and the role check.
   The path `/oauth2%2Fx` also reaches that route in Compose, because the Compose rule for `/oauth2/` needs a literal slash.
   The chart Ingress uses `/oauth2` with `pathType: Prefix`, which Traefik matches by character, so there the middleware refuses `/oauth2%2Fx` with `400`.
 - The Helm chart sets the same filter in `values.yaml`, under `traefik.ports`, and renders the same middleware.
@@ -584,7 +584,10 @@ The versions were DuckDB 2.0.0, dlt 1.33.0, PyIceberg 0.12.0 and Lakekeeper 0.15
 ### OAuth2-Proxy
 
 - Configured as a Traefik forward-auth middleware (`zitadel-auth`).
+- Accepts a Zitadel token in the `Authorization` header on the API and on routes with a role check. The other pages need a browser session.
+- Keeps a session for 12 hours, as long as the access token in it.
 - Protects all app services (Dagster, Marimo, Streamlit, API, DuckDB UI, Marquez and the hub). Requests are redirected to Zitadel for OIDC login.
+- Logs each request without its URI, because a query string can hold a token. On Compose, the access log of Traefik has the path. In the chart, that log is off.
 - The `dagster.srdp.localhost` domain is included in the oauth2-proxy router rule alongside the other app domains.
 
 ### Dagster

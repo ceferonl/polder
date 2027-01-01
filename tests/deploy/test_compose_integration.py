@@ -13,11 +13,14 @@ import pytest
 import yaml
 from tests.deploy.test_compose_login import DOMAIN, JUSTFILE, REPO_ROOT, routing
 
+from srdp.setup.local_secrets import extra_gated_hosts
+
 INTEGRATION_COMPOSE = REPO_ROOT / "deploy" / "docker" / "docker-compose.integration.yml"
 HR_INTEGRATION_COMPOSE = REPO_ROOT / "deploy" / "docker" / "docker-compose.hr-integration.yml"
 BASE_COMPOSE = REPO_ROOT / "deploy" / "docker" / "docker-compose.yml"
 MANAGEMENT_CONFIG = REPO_ROOT / "config" / "gravitee" / "management-api.yml"
 KAFKA_CONNECT = REPO_ROOT / "deploy" / "docker" / "kafka-connect"
+GATEWAY_ROUTES = REPO_ROOT / "config" / "traefik" / "dynamic" / "gateway.yml"
 ROUTING_MOUNT = "../../config/traefik/dynamic/gateway.yml:/etc/traefik/dynamic/gateway.yml:ro"
 GRAVITEE_SECRETS = {
     "GRAVITEE_DB_PASSWORD",
@@ -83,14 +86,30 @@ def test_every_pad_d_image_is_pinned() -> None:
     assert {name: image for name, image in images.items() if not DIGEST.search(image)} == {}
 
 
-def test_gravitee_routers_run_no_forward_auth() -> None:
-    """The gateway validates the JWT itself and the portal is public."""
+def test_gateway_runs_no_forward_auth() -> None:
+    """The gateway validates the JWT itself, so a machine needs no login."""
     routers = gateway_routing()["routers"]
-    assert set(routers) == {"gravitee-gateway", "gravitee-portal", "gravitee-portal-api"}
-    assert {name: router["middlewares"] for name, router in routers.items()} == {
-        name: ["no-encoded-slash"] for name in routers
-    }
+    assert set(routers) == {"gravitee-gateway", "oauth2-proxy-portal", "gravitee-portal", "gravitee-portal-api"}
+    assert routers["gravitee-gateway"]["middlewares"] == ["no-encoded-slash"]
     assert [name for name, router in routers.items() if "entryPoints" in router] == []
+
+
+def test_portal_host_has_the_login_callback() -> None:
+    """The login of the portal returns to its own host, where Traefik ranks the longer rule first."""
+    routers = gateway_routing()["routers"]
+    callback = routers["oauth2-proxy-portal"]
+    assert callback["rule"] == f"Host(`portal.{DOMAIN}`) && PathPrefix(`/oauth2/`)"
+    assert (callback["service"], callback["middlewares"]) == ("oauth2-proxy", ["no-encoded-slash"])
+    assert len(callback["rule"]) > len(routers["gravitee-portal"]["rule"])
+    assert extra_gated_hosts(GATEWAY_ROUTES.read_text(), DOMAIN) == [f"portal.{DOMAIN}"]
+
+
+def test_portal_gets_no_authorization() -> None:
+    """Gravitee never sees the token of the caller, as on dev."""
+    headers = routing("srdp.yml")["middlewares"]["no-authorization"]["headers"]
+    assert headers == {"customRequestHeaders": {"Authorization": ""}}
+    for router in ("gravitee-portal", "gravitee-portal-api"):
+        assert "no-authorization" in gateway_routing()["routers"][router]["middlewares"], router
 
 
 def test_gravitee_hosts_are_gateway_and_portal() -> None:

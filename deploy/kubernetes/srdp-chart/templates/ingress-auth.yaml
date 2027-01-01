@@ -90,6 +90,19 @@ spec:
       X-Auth-Request-Access-Token: ""
 
 ---
+# First in the chain of a page that asks only for the login, so only a browser session opens it.
+# The API keeps the header, because a user calls it with their own token.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: no-authorization
+  namespace: {{ .Release.Namespace }}
+spec:
+  headers:
+    customRequestHeaders:
+      Authorization: ""
+
+---
 # Last in every chain with a login check, so an app never sees the login cookie.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -269,7 +282,7 @@ metadata:
   name: marimo-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}
@@ -309,7 +322,7 @@ metadata:
     {{- with .Values.streamlit.requiredRole }}
     traefik.ingress.kubernetes.io/router.middlewares: {{ $.Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ $.Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ $.Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ $.Release.Namespace }}-require-{{ . }}@kubernetescrd,{{ $.Release.Namespace }}-strip-access-token@kubernetescrd,{{ $.Release.Namespace }}-no-cookies@kubernetescrd
     {{- else }}
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- end }}
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
@@ -344,7 +357,7 @@ metadata:
   name: quarto-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}
@@ -603,7 +616,7 @@ metadata:
   name: hub-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-no-authorization@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}
@@ -637,7 +650,7 @@ metadata:
   name: marquez-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-platform-admin@kubernetescrd,{{ .Release.Namespace }}-strip-access-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}
@@ -672,7 +685,7 @@ metadata:
   name: monitoring-grafana-ingress
   namespace: {{ .Release.Namespace }}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-no-encoded-slash@kubernetescrd,{{ .Release.Namespace }}-oauth-login-errors@kubernetescrd,{{ .Release.Namespace }}-oauth-auth-token@kubernetescrd,{{ .Release.Namespace }}-require-platform-admin@kubernetescrd,{{ .Release.Namespace }}-strip-access-token@kubernetescrd,{{ .Release.Namespace }}-no-cookies@kubernetescrd
     {{- with .Values.global.certResolver }}
     traefik.ingress.kubernetes.io/router.tls.certresolver: {{ . }}
     {{- end }}

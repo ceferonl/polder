@@ -20,9 +20,20 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
 - Dagster, the SQL console and the table details and previews of the API need the role `platform-admin`, on Compose and in the chart.
   A project can give a table another role with `CatalogAccess`, and `streamlit.requiredRole` in the chart asks for a role on the dashboard.
   Follow [Upgrade to the role check](docs/06-deployment.md#upgrade-to-the-role-check) before you upgrade.
+- Marquez and Grafana need the role `platform-admin`, on Compose and in the chart.
+- The developer portal needs the platform sign-in and the role `hr-reader` or `platform-admin`.
+  Run `just docker-oidc` on Compose or `just padc-oidc <env>` on OVHcloud once after the upgrade, so Zitadel knows the callback of the portal.
+- The logs of Traefik, the API, OAuth2-Proxy and Marquez hold no query string, and Alloy redacts tokens before Loki.
+  The access log of Zitadel is off on Compose, as in the chart.
+- On new installations, the login page shows the same page and message for an account with a password as for an unknown user name.
+  Run `just docker-oidc`, `just local-oidc` or `just padc-oidc <env>` once on an existing installation, as [Upgrade to the new login settings](docs/06-deployment.md#upgrade-to-the-new-login-settings) describes.
 
 ### Changed
 
+- The API answers 404 on a path with an extra slash at the end, and no longer redirects to the path without it.
+- A session of OAuth2-Proxy lasts 12 hours instead of 168, and its pages have no footer.
+- The hub, marimo, Quarto and a dashboard without a role check open only with a browser session, and no longer with a bearer token.
+  The API and the routes with a role check still accept a bearer token.
 - marimo starts with `--allow-origins` and its public address on both targets, because marimo 0.26.1 refuses a WebSocket from another origin.
 - Apps behind the login receive no cookies, so an app cannot use cookies of its own. OpenMetadata keeps them, because it stores its session in a cookie.
 - Dagster is 1.13.35 on both targets, in the images and in the Helm subchart.

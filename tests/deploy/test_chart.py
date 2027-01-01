@@ -1203,10 +1203,10 @@ def test_postgres_exporter_needs_external_db() -> None:
     assert "monitoring.postgresExporter" in error
 
 
-def test_monitoring_grafana_behind_login(local_monitoring: list[Manifest]) -> None:
+def test_monitoring_grafana_asks_for_the_role(local_monitoring: list[Manifest]) -> None:
     ingress = find(local_monitoring, "Ingress", "monitoring-grafana-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd,{NO_COOKIES}"
+    assert middlewares == f"{NO_SLASH},{LOGIN_ERRORS},{ADMIN_CHAIN},{NO_COOKIES}"
     [rule] = ingress["spec"]["rules"]
     assert rule["host"] == "srdp.localhost"
     [path] = rule["http"]["paths"]
@@ -1854,6 +1854,15 @@ def test_self_registration_is_off(values_files: tuple[str, ...]) -> None:
     assert yaml.safe_load(config)["DefaultInstance"]["LoginPolicy"]["AllowRegister"] is False
 
 
+@pytest.mark.parametrize(
+    "values_files", [("values.yaml",), ("values-prod.example.yaml",), ("values.yaml", "values-local.yaml")]
+)
+def test_login_gives_one_answer(values_files: tuple[str, ...]) -> None:
+    """Every install creates its Zitadel instance with unknown user names ignored."""
+    config = find(render(*values_files), "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"]
+    assert yaml.safe_load(config)["DefaultInstance"]["LoginPolicy"]["IgnoreUnknownUsernames"] is True
+
+
 def test_one_code_location_name_everywhere(local: list[Manifest]) -> None:
     """The chart, the Compose workspace and the API default name the same Dagster code location."""
     chart_name = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["dagster"]["dagster-user-deployments"][
@@ -2386,6 +2395,7 @@ MIDDLEWARES = "traefik.ingress.kubernetes.io/router.middlewares"
 ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
 NO_COOKIES = "srdp-no-cookies@kubernetescrd"
 LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
+NO_AUTHORIZATION = "srdp-no-authorization@kubernetescrd"
 
 
 @pytest.mark.parametrize(
@@ -2402,10 +2412,63 @@ def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chai
     assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain},{NO_COOKIES}"
 
 
+def test_marquez_asks_for_the_role(local: list[Manifest]) -> None:
+    """Marquez asks for platform-admin, without the slash filter that its UI cannot have."""
+    chain = find(local, "Ingress", "marquez-ingress")["metadata"]["annotations"][MIDDLEWARES]
+    assert chain == f"{LOGIN_ERRORS},{ADMIN_CHAIN},{NO_COOKIES}"
+
+
+def test_access_log_drops_the_query() -> None:
+    """The chart has no access log by default, and one that an operator turns on holds no query string."""
+    option = "--accesslog.fields.queryparameters.defaultmode=drop"
+    args = {
+        enabled: containers(
+            find(
+                render("values.yaml", set_values=(f"traefik.accessLog.enabled={enabled}",)),
+                "Deployment",
+                "srdp-traefik",
+            )["spec"]["template"]["spec"]
+        )[-1]["args"]
+        for enabled in ("true", "false")
+    }
+    assert "--accesslog=true" in args["true"]
+    assert option in args["true"]
+    assert not [arg for arg in args["false"] if "accesslog" in arg]
+
+
+def test_login_log_format_matches_compose(local: list[Manifest]) -> None:
+    """oauth2-proxy logs each request without its URI, on both targets."""
+    [container] = find(local, "Deployment", "srdp-oauth2-proxy")["spec"]["template"]["spec"]["containers"]
+    [chart] = [arg for arg in container["args"] if arg.startswith("--request-logging-format=")]
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert chart in compose["oauth2-proxy"]["command"]
+    assert "{{.StatusCode}}" in chart
+    assert "RequestURI" not in chart
+
+
+@pytest.mark.parametrize("option", ["--footer=-", "--cookie-expire=12h"])
+def test_login_pages_match_compose(local: list[Manifest], option: str) -> None:
+    """The pages have no footer and a session ends after 12 hours, on both targets."""
+    [container] = find(local, "Deployment", "srdp-oauth2-proxy")["spec"]["template"]["spec"]["containers"]
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert option in container["args"]
+    assert option in compose["oauth2-proxy"]["command"]
+
+
+def test_marquez_request_log_matches_compose(local: list[Manifest]) -> None:
+    """Marquez logs the path of a request without the query string, on both targets."""
+    chart = yaml.safe_load(find(local, "ConfigMap", "marquez-config")["data"]["marquez.yml"])
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "marquez.yml").read_text())
+    assert chart["server"]["requestLog"] == compose["server"]["requestLog"]
+    [appender] = compose["server"]["requestLog"]["appenders"]
+    assert "%U" in appender["logFormat"]
+    assert not {"%r", "%q"} & set(appender["logFormat"].replace('"', " ").split())
+
+
 @pytest.mark.parametrize(
     ("role", "chain"),
     [
-        ("", "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
+        ("", f"{NO_AUTHORIZATION},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
         ("hr-reader", f"{LOGIN_ERRORS},{ADMIN_CHAIN.replace('platform-admin', 'hr-reader')}"),
         ("platform-admin", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
     ],
@@ -2434,11 +2497,7 @@ def test_hr_layer_gates_the_dashboard() -> None:
 def test_role_gates_match_compose(local: list[Manifest], name: str) -> None:
     """Both targets ask the API for the same roles with the same headers."""
     dynamic = REPO_ROOT / "config" / "traefik" / "dynamic"
-    gates = {
-        **yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"],
-        **yaml.safe_load((dynamic / "hr-dashboard.yml").read_text())["http"]["middlewares"],
-    }
-    compose = gates[name]["forwardAuth"]
+    compose = yaml.safe_load((dynamic / "srdp.yml").read_text())["http"]["middlewares"][name]["forwardAuth"]
     chart = find(local, "Middleware", name)["spec"]["forwardAuth"]
     assert chart["address"] == compose["address"].replace("http://api:8000/", "http://api.srdp.svc.cluster.local:80/")
     assert chart["authRequestHeaders"] == compose["authRequestHeaders"]
@@ -4084,6 +4143,24 @@ def test_no_app_receives_the_login_cookie(layers: str) -> None:
     assert checked
     assert all(chain.endswith(f",{NO_COOKIES}") for chain in checked)
     assert find(manifests, "Middleware", "no-cookies")["spec"] == {"headers": {"customRequestHeaders": {"Cookie": ""}}}
+
+
+@pytest.mark.parametrize("layers", RENDERS)
+def test_login_only_pages_take_no_bearer_token(layers: str) -> None:
+    """An Ingress without a role check drops the caller's Authorization header before the login check, except the API."""
+    values_files, set_values = RENDERS[layers]
+    manifests = render(*values_files, set_values=set_values)
+    chains = {
+        m["metadata"]["name"]: m["metadata"].get("annotations", {}).get(MIDDLEWARES, "")
+        for m in manifests
+        if m["kind"] == "Ingress"
+    }
+    login_only = {n: c for n, c in chains.items() if "oauth-auth" in c and "-require-" not in c}
+    assert set(login_only) >= {"api-ingress", "hub-ingress"}
+    for name, chain in login_only.items():
+        assert chain.startswith(f"{NO_SLASH},{NO_AUTHORIZATION},") is (name != "api-ingress"), name
+    strip = find(manifests, "Middleware", "no-authorization")["spec"]
+    assert strip == {"headers": {"customRequestHeaders": {"Authorization": ""}}}
 
 
 def test_streamlit_uploads_need_no_cookie(local: list[Manifest]) -> None:

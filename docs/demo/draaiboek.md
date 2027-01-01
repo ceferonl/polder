@@ -426,8 +426,8 @@ De terminal staat klaar sinds VB-8, dus geen commando toont een token of een geh
 |---|---|
 | Tijd | 15:00 tot 16:30 |
 | Scherm of commando | `https://portal.<domein>/`, dan "Explore APIs", "OEAPI v2", "Documentation" en de groep `oeapi` openklappen |
-| Wat de kijker ziet | Twee versies van de OEAPI met hun specificatie, zonder login.<br>"General information" toont als Access URL `https://gateway.<domein>/v2/oeapi`. |
-| Wat de presentator zegt | Een developer vindt hier de API en haar specificatie. De aanroep `GET /persons` gebruiken wij zo om de wijziging op te vragen. |
+| Wat de kijker ziet | Twee versies van de OEAPI met hun specificatie.<br>De presentator is al ingelogd sinds DP-1, dus de portal vraagt geen tweede login.<br>"General information" toont als Access URL `https://gateway.<domein>/v2/oeapi`. |
+| Wat de presentator zegt | Een developer met een account vindt hier de API en haar specificatie. De aanroep `GET /persons` gebruiken wij zo om de wijziging op te vragen. |
 | Terugval | Het stapbeeld |
 
 #### GW-2 Geen toegang zonder abonnement

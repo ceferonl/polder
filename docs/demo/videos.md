@@ -148,7 +148,7 @@ De video eindigt met het schema, met alle onderdelen in oranje.
 
 - De voorwaarden van [Opname en presentatie](opname.md#voorwaarden) gelden ook hier.
 - De kijkgebruiker `demo-viewer` bestaat, zoals [Opname en presentatie](opname.md#eenmalig-na-elke-verse-stack) beschrijft.
-- De kijkgebruiker heeft de rol `platform-admin`, want de video opent Dagster en de SQL-console.
+- De kijkgebruiker heeft de rol `platform-admin`, want de video opent Dagster, de SQL-console, Marquez en Grafana.
   Geef de rol met `just demo-host-run demo-record-viewer`, ook aan een bestaande kijkgebruiker.
 - Er is geen demo bezig of in voorbereiding, want het recept wist de demodata en stopt de ontvanger enkele minuten.
 
