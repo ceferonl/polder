@@ -286,7 +286,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Op pad C kan de S3-sleutel van `api` de bestanden van `bronze`, `silver` en `quarantine` niet lezen.
   Een preview in de API van een tabel met bestanden in die lagen hoort daarom te falen, en die fout is niet getest.
   Een kleine tabel blijft leesbaar, want haar rijen staan in de catalogus.
-- Flux past `deploy/gitops/srdp/ovhcloud/externalsecrets.yaml` na een merge toe, en de chart van een omgeving verandert pas met een nieuwe pin.
+- Flux past `deploy/gitops/lakehouse/ovhcloud/externalsecrets.yaml` na een merge toe, en de chart van een omgeving verandert pas met een nieuwe pin.
   Haal een ExternalSecret daarom pas weg als de chart van elke omgeving zijn Secret niet meer leest, want anders start een pod zonder sleutel.
 - Een nieuwe eigenaar vervangt de hele bucket.
   Bij een lek van [de sleutel van de eigenaar](../12-leaked-s3-key.md#replace-the-owner-key) bouw je daarom de omgeving opnieuw op.
