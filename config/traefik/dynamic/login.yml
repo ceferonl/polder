@@ -26,6 +26,17 @@ http:
       middlewares:
         - "no-encoded-slash"
         - "zitadel-login-public-host"
+    # The form posts of the same pages, with the limit of srdp.yml.
+    zitadel-login-https-attempts:
+      entryPoints:
+        - "websecure"
+      service: "zitadel-login"
+      rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) && PathPrefix(`/ui/v2/login`) && Method(`POST`) && !PathPrefix(`/ui/v2/login/passkey`) && !PathPrefix(`/ui/v2/login/u2f`))'
+      priority: 1001
+      middlewares:
+        - "no-encoded-slash"
+        - "login-rate-limit"
+        - "zitadel-login-public-host"
 
   middlewares:
     zitadel-login-public-host:
