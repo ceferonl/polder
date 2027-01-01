@@ -229,7 +229,7 @@
     "basis": "getest",
     "source_date": "2026-12-21",
     "verdict": "gedekt",
-    "evidence": "Elke dienst controleert het certificaat van de database met `verify-full`: `deploy/kubernetes/srdp-chart/values-padc.yaml:15-16`. Dev gebruikt deze waarden: `deploy/gitops/srdp/base/helmchart.yaml:22`.",
+    "evidence": "Elke dienst controleert het certificaat van de database met `verify-full`: `deploy/kubernetes/srdp-chart/values-padc.yaml:15-16`. Dev gebruikt deze waarden: `deploy/gitops/lakehouse/base/helmchart.yaml:22`.",
     "tested_by": "beide",
     "advice": null
   },
@@ -749,7 +749,7 @@
     "basis": "getest",
     "source_date": "2026-12-22",
     "verdict": "gedekt",
-    "evidence": "External Secrets leest elk pad elk uur: `deploy/gitops/srdp/ovhcloud/externalsecrets.yaml:10`. De paden bleven gelijk na een herbouw van dev: `docs/reference/ovhcloud-lakehouse.md:478-480`.",
+    "evidence": "External Secrets leest elk pad elk uur: `deploy/gitops/lakehouse/ovhcloud/externalsecrets.yaml:10`. De paden bleven gelijk na een herbouw van dev: `docs/reference/ovhcloud-lakehouse.md:478-480`.",
     "tested_by": "beide",
     "advice": null
   },

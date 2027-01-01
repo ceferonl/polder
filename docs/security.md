@@ -26,8 +26,9 @@ Everything SRDP builds can be traced to its source.
 ### Pull Request Gates
 
 - CI runs the same hooks on all files, so skipping them locally does not get a change through.
-- A change reaches `main` only through a pull request with one approval and resolved review conversations.
-- A new push dismisses earlier approvals.
+- A change reaches `main` only through a pull request with green checks.
+- This demo requires no approval, because the agent merges its own pull requests.
+  [Issue #178](https://github.com/ceferonl/polder/issues/178) brings back the approval for production.
 - Direct pushes, force pushes and deletion of `main` are blocked for everyone.
 
 ### Dependencies and Updates
@@ -42,9 +43,8 @@ A build contains exactly what was reviewed.
 - Base images, `uv` and third-party images are pinned by digest, a hash of the exact image.
 - GitHub Actions and pre-commit hooks are pinned by commit SHA.
 - Tests fail on a base or third-party image without a digest and on an Action or hook without a commit SHA.
-- Renovate opens pull requests for new image and chart versions.
-- Dependabot opens pull requests for new versions of GitHub Actions.
-- A maintainer approves each version change.
+- Renovate is off in this demo, and there is no Dependabot configuration for version updates.
+  A new version therefore needs a pull request by hand.
 
 ### Container Images
 
@@ -56,10 +56,10 @@ An attacker finds little to use in it.
 
 ### Code and Image Scanning
 
-- Trivy scans the images that SRDP builds on every pull request that changes them, and every day.
-- Trivy scans the platform images again before a release, and a critical finding stops the release.
-- A pull request fails on a critical vulnerability that has a fix.
-- The daily scan reports to the GitHub Security tab and does not fail the build.
+- Trivy scans the images of this demo during a release, and a critical finding with a fix stops the release.
+- The workflows of SRDP that scan the images on a pull request and every day are off in this demo.
+  [Issue #731](https://github.com/ceferonl/polder/issues/731) adds a scheduled scan.
+- CI checks the dependencies that a pull request changes for known vulnerabilities.
 - Dependabot alerts on vulnerable Python packages.
 - GitHub scans every push for secrets and blocks known credential formats.
 - Each accepted risk sits in `.trivyignore` with a reason and an expiry date.
@@ -168,6 +168,56 @@ To turn self-registration off on an existing installation:
 2. Open *Login Behavior and Security*.
 3. Turn off *User Registration allowed*.
 4. Turn off *Organization Registration allowed*.
+
+### Limit on login attempts
+
+Traefik limits the login attempts of each client address on `auth.<domain>`.
+One address can make 30 attempts at once.
+While its attempts continue, it gets 10 new attempts per minute.
+Traefik answers a request above the limit with HTTP 429, and the request does not reach Zitadel.
+
+The limit counts each form that the login page sends, and each request to the Zitadel API that checks a password.
+Pages, scripts, OIDC discovery, signing keys and token requests do not count.
+The login page and the API each have their own count.
+
+A login with a password or through Entra takes two attempts.
+So 15 colleagues behind one address can sign in at the same moment, and then five more per minute.
+That is about 150 colleagues in half an hour.
+A session lasts 12 hours, so most users sign in once a day.
+
+To change the limit:
+
+1. Estimate how many people behind one address sign in at the same moment.
+2. Set the burst to two times that number.
+3. On Compose and on kind, set `attempts_per_minute` and `attempts_burst` in the `[login]` table of `srdp.toml`.
+4. On another cluster, set `loginRateLimit.perMinute` and `loginRateLimit.burst` in the values of the chart.
+5. Deploy again with the recipe of your target.
+
+Keep both numbers as low as your organization allows, because a higher number also gives an attacker more guesses.
+The value 0 for the number per minute turns the limit off.
+
+Traefik counts the address of the connection and ignores `X-Forwarded-For`.
+An IPv6 client counts as its `/64` network.
+The address depends on the target:
+
+| Target | Address that Traefik counts |
+|:---|:---|
+| Path C on OVHcloud | The client, from the PROXY header of the load balancer. Traefik trusts that header only from the subnet of the environment. |
+| Another cluster with a load balancer | The client, when the Service of Traefik has `externalTrafficPolicy: Local` and the load balancer keeps the source address. `values-prod.example.yaml` sets the first part. |
+| Compose under rootless Podman, as on the demo-host | One address for all clients outside the stack, so they share one limit. |
+
+A load balancer that replaces the source address needs the PROXY protocol on both sides.
+Without it, all users share one limit.
+Rootful Docker, Docker Desktop, kind and the load balancers of other clouds are not tested.
+
+Each Traefik pod keeps its own count in memory.
+The chart runs one pod.
+With more pods, one address gets the limit once per pod, and a restart clears the count.
+
+Zitadel can also lock an account after a number of wrong passwords.
+That policy is off by default in Zitadel, and SRDP leaves it off, as [ADR-0014](adr/0014-ingress-and-login.md#when-the-login-fails) decides.
+With the policy on, anyone who knows a login name can lock a colleague out.
+The limit makes guessing slower, and it does not replace a strong password and MFA.
 
 ### Give an administrator access
 
@@ -329,5 +379,6 @@ A surface without a finding is no proof that the surface is safe.
 
 Report a vulnerability through [GitHub's private vulnerability reporting](https://github.com/ceferonl/polder/security/advisories/new).
 The [security policy](https://github.com/ceferonl/polder/blob/main/SECURITY.md) has the details.
+[Verdediging tegen aanvallen met AI-agents](reference/aof-verdediging.md) compares the controls with the advice of the Cloud Security Alliance, CISA and NCSC-UK against automated attacks.
 SRDP does not claim compliance with a standard.
 The controls on this page can support the supply chain part of an assessment under NEN 7510, ISO 27001, NIS2 or the EU Cyber Resilience Act.

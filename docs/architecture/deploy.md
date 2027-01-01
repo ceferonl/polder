@@ -11,7 +11,7 @@ paths:
   - path: src/srdp/hub
     summary: Toont de startpagina met een overzicht van de onderdelen van het platform.
   - path: config/traefik
-    summary: Stelt de routering en TLS van Traefik in.
+    summary: Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in.
   - path: config/haproxy
     summary: Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen.
   - path: config/prometheus
@@ -43,7 +43,7 @@ paths:
 | [src/srdp/setup](../../src/srdp/setup) | Bereidt een omgeving voor met herhaalbare stappen voor databases, opslag, sleutels en het beheer van omgevingen. |
 | [src/srdp/backup](../../src/srdp/backup) | Kopieert een Postgres-dump en de DuckLake-bestanden als één paar naar de back-upbucket. |
 | [src/srdp/hub](../../src/srdp/hub) | Toont de startpagina met een overzicht van de onderdelen van het platform. |
-| [config/traefik](../../config/traefik) | Stelt de routering en TLS van Traefik in. |
+| [config/traefik](../../config/traefik) | Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in. |
 | [config/haproxy](../../config/haproxy) | Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen. |
 | [config/prometheus](../../config/prometheus) | Stelt in welke doelen Prometheus uitleest. |
 | [config/grafana](../../config/grafana) | Bevat de dashboards en databronnen van Grafana. |
@@ -91,8 +91,7 @@ In de chart voegt de platformlaag alleen het image en de instellingen van de OEA
 `just kind-up` en `just local-deploy` zetten de chart op een lokaal cluster.
 Op Linux met rootless Podman kiezen de kind-recepten zelf een aanpassing voor `docker`, een eigen kind-config en een eigen kubeconfig, uit `deploy/kubernetes/rootless-podman`.
 Het cluster luistert dan op poort 80 en 443 van `127.0.0.2`, zodat een Compose-stack op `127.0.0.1` kan blijven draaien.
-Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat van poort 443 zonder poort in de URL.
-Bij Compose is bekend dat [een hogere poort de login breekt](#bekende-valkuilen).
+Een eigen adres is gekozen boven een eigen poort, omdat ook het cluster uitgaat van poort 443 zonder poort in de URL en bij Compose [een hogere poort de login breekt](#bekende-valkuilen).
 [Kind op rootless Podman](../07-troubleshooting.md#kind-create-cluster-fails-with-delegateyes-on-rootless-podman) beschrijft de bediening en de meting van het aantal sleutelringen.
 De integratielaag heeft eigen charts, en [Integratie](integration.md) beschrijft wat die doen.
 In pad C draait de integratielaag op een eigen cluster per omgeving, uit [ADR-0022](../adr/0022-integratiecluster-per-omgeving.md).
@@ -121,7 +120,7 @@ Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één ve
 ### Omgeving, regio en domein
 
 De demo is één Compose-stack op één machine, met één container per dienst.
-De databases van het platform delen één PostgreSQL (`srdp-postgres`).
+De databases van het platform delen één PostgreSQL (`srdp-postgres`), met 1 GB [gedeeld geheugen](../07-troubleshooting.md#an-asset-fails-with-could-not-resize-shared-memory-segment).
 De HR-bron, Gravitee en OpenMetadata hebben elk een eigen PostgreSQL-container.
 Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)), voor back-up, herstel en minder gedeelde uitval.
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
@@ -147,10 +146,10 @@ De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een 
 ### Flux
 
 In pad C en op Scaleway installeert Flux het platform.
-Flux leest de manifesten uit deze repository en haalt de chart uit het register.
+Flux haalt de chart uit het register en de manifesten uit deze repository.
 Elk cluster met Flux volgt precies één map onder `deploy/gitops/clusters`.
 Flux controleert de handtekening van de chart voordat het die installeert.
-Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform.
+Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform uit `deploy/gitops/lakehouse`.
 Het integratiecluster heeft ook `config` en `network`, en in dev `monitoring`.
 Netwerkwaarden komen uit Secret Manager, omdat adressen niet in git staan.
 In pad B installeren de `just prod-*`-recepten de chart met Helm, en installeert Flux alleen External Secrets.
@@ -242,6 +241,7 @@ Een map zonder manifest is geen bruikbare back-up.
 - Elke service zonder `build` in `deploy/docker/docker-compose.yml` heeft standaard een image met een vaste digest: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest`.
 - De chart rendert geen secret van het platform zelf, met de basiswaarden, de lokale waarden en een externe Postgres: `tests/deploy/test_chart.py:test_chart_renders_no_platform_secret`.
 - marimo accepteert op Compose en in de chart alleen een WebSocket van zijn publieke adres: `tests/deploy/test_compose.py:test_marimo_accepts_its_public_origin` en `tests/deploy/test_chart.py:test_marimo_accepts_its_public_origin`.
+- Een nieuwe versie van een ConfigMap uit een chart herstart elke pod die hem leest, behalve [de code locations van Dagster](../06-deployment.md#configuration-changes): `tests/deploy/test_chart_restarts.py:test_changed_config_restarts_its_readers`.
 - De setupstap ontneemt `PUBLIC` het recht om met de catalogusdatabase te verbinden, en geeft dat recht aan de schrijfrol en de leesrol: `tests/setup/test_bootstrap.py:test_only_the_target_roles_may_connect`.
 - De back-up maakt eerst de dump, dan de kopie van het lake en als laatste het manifest: `tests/backup/test_job.py:test_order_is_dump_then_lake_then_manifest`.
 - Een plan in Atlantis laadt alleen het bestand met de sleutels van het plan-account: `tests/deploy/test_padc_scripts.py:test_padc_tofu_loads_own_account`.

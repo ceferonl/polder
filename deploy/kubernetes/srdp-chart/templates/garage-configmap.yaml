@@ -1,0 +1,22 @@
+{{- if .Values.garage.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage-config
+data:
+  # No secrets here: GARAGE_RPC_SECRET and GARAGE_ADMIN_TOKEN come from the
+  # srdp-garage Secret, Garage reads both from the environment.
+  garage.toml: |
+    metadata_dir = "/var/lib/garage/meta"
+    data_dir = "/var/lib/garage/data"
+    db_engine = "sqlite"
+    replication_factor = 1
+    rpc_bind_addr = "[::]:3901"
+
+    [s3_api]
+    s3_region = {{ .Values.ducklakeStorage.s3.region | default "garage" | quote }}
+    api_bind_addr = "[::]:3900"
+
+    [admin]
+    api_bind_addr = "[::]:3903"
+{{- end }}

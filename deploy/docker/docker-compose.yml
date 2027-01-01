@@ -111,6 +111,8 @@ services:
     restart: always
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: srdp-postgres
+    # Each ATTACH of DuckLake reads the whole catalog with parallel queries, which need room in /dev/shm.
+    shm_size: 1g
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
     healthcheck:
@@ -209,6 +211,9 @@ services:
     environment:
       # Read by the routing templates in config/traefik/dynamic/.
       SRDP_DOMAIN: "${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}"
+      # The limit on login attempts per client address. Set it in srdp.toml, just passes it on.
+      SRDP_LOGIN_ATTEMPTS_PER_MINUTE: "${SRDP_LOGIN_ATTEMPTS_PER_MINUTE:-10}"
+      SRDP_LOGIN_ATTEMPTS_BURST: "${SRDP_LOGIN_ATTEMPTS_BURST:-30}"
     volumes:
       - "../../config/traefik/traefik.yml:/etc/traefik/traefik.yaml:ro"
       # Each routing file is mounted on its own, so an overlay can add its own

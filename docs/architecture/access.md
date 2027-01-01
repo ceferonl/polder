@@ -50,8 +50,8 @@ Pad C is de productieopzet op OVHcloud, met de omgevingen dev, stage en prod.
 ### Inloggen
 
 Zitadel beheert de accounts en geeft de tokens uit, en de loginpagina toont voor een account met een wachtwoord dezelfde pagina en melding als voor een onbekende naam.
-Traefik vraagt oauth2-proxy bij elke aanroep van een app of er een geldige sessie is.
-Zonder sessie stuurt Traefik de gebruiker door naar het inlogscherm.
+Traefik beperkt het aantal inlogpogingen per clientadres, zoals [Security](../security.md#limit-on-login-attempts) beschrijft met de waarde en de reden.
+Traefik vraagt oauth2-proxy bij elke aanroep van een app of er een geldige sessie is, en stuurt de gebruiker zonder sessie door naar het inlogscherm.
 De app krijgt daarna de identiteit en het e-mailadres van de gebruiker in headers, en die zijn alleen bedoeld om te tonen.
 oauth2-proxy controleert geen rol, dus de login alleen opent elke app zonder rolcontrole voor elke actieve gebruiker van Zitadel.
 Met de Entra-koppeling kan elk account van de Entra-tenant zo'n gebruiker worden, zoals [Security](../security.md#who-can-sign-in) beschrijft.
@@ -126,8 +126,7 @@ Zijn sleutel gaat niet naar Secret Manager en staat alleen in de state en de out
 De twee databaserollen van de catalogus blijven op pad C gedeeld.
 Elke dienst met een login op de catalogus ziet daarom de namen, de kolommen en de statistieken van alle tabellen.
 Zo'n dienst kan ook de rijen van kleine tabellen lezen, want [die staan in de catalogus zelf](../12-leaked-s3-key.md#what-an-s3-key-does-not-open).
-Dev gebruikt de sleutels per dienst sinds 25 december 2026, na de bucketwissel van [#388](https://github.com/ceferonl/polder/issues/388), en de sleutelcontrole slaagde daar.
-Stage en prod zijn niet live getest.
+Dev gebruikt de sleutels per dienst sinds 25 december 2026, na de bucketwissel van [#388](https://github.com/ceferonl/polder/issues/388), en de sleutelcontrole slaagde daar, maar stage en prod zijn niet live getest.
 
 De gekozen volgende stap is een voorwaarde op het bronadres in de policy van elke dienst, in [#665](https://github.com/ceferonl/polder/issues/665).
 In [de meting van 27 december 2026](../reference/eu-cloud-checks.md#s3-toegang) weigerde S3 een sleutel buiten het toegestane adres met HTTP 403, zodat een gelekte sleutel buiten het platform zijn waarde verliest.
@@ -210,6 +209,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Dagster, de SQL-console, Marquez en Grafana vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role`, `tests/deploy/test_compose_access.py:test_marquez_asks_for_the_role`, `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`, `tests/deploy/test_chart.py:test_marquez_asks_for_the_role` en `tests/deploy/test_chart.py:test_monitoring_grafana_asks_for_the_role`.
 - Compose en de chart vragen dezelfde rollen: `tests/deploy/test_chart.py:test_role_gates_match_compose`.
 - In een nieuwe Zitadel staat zelfregistratie uit en krijgt elke gebruikersnaam hetzelfde antwoord: `test_self_registration_is_off` en `test_login_gives_one_answer` in `tests/deploy/test_compose.py` en `tests/deploy/test_chart.py`.
+- Elk verzoek dat een wachtwoord controleert, valt onder de limiet op inlogpogingen, in Compose en in de chart: `tests/deploy/test_login_rate_limit.py:test_attempt_is_limited`.
 - In de chart voor pad C noemt de pod van elke app en elke code location van het lake alleen het S3-secret van die dienst: `tests/deploy/test_chart.py:test_padc_service_reads_only_its_s3_key`.
 - De dienstnamen in de opslagmodule en `okms_secrets.py` zijn gelijk, en het kopcommentaar van `deploy/secrets.toml` noemt ze allemaal: `tests/deploy/test_pad_c.py:test_lake_service_names_agree`.
 - In de roots van `lakehouse/envs/` verwijzen de twee outputs voor Secret Manager niet naar de sleutel van de bucketeigenaar: `tests/deploy/test_pad_c.py:test_env_owner_key_stays_out_of_okms`.
@@ -286,7 +286,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Op pad C kan de S3-sleutel van `api` de bestanden van `bronze`, `silver` en `quarantine` niet lezen.
   Een preview in de API van een tabel met bestanden in die lagen hoort daarom te falen, en die fout is niet getest.
   Een kleine tabel blijft leesbaar, want haar rijen staan in de catalogus.
-- Flux past `deploy/gitops/srdp/ovhcloud/externalsecrets.yaml` na een merge toe, en de chart van een omgeving verandert pas met een nieuwe pin.
+- Flux past `deploy/gitops/lakehouse/ovhcloud/externalsecrets.yaml` na een merge toe, en de chart van een omgeving verandert pas met een nieuwe pin.
   Haal een ExternalSecret daarom pas weg als de chart van elke omgeving zijn Secret niet meer leest, want anders start een pod zonder sleutel.
 - Een nieuwe eigenaar vervangt de hele bucket.
   Bij een lek van [de sleutel van de eigenaar](../12-leaked-s3-key.md#replace-the-owner-key) bouw je daarom de omgeving opnieuw op.

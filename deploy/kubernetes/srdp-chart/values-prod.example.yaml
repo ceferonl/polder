@@ -39,6 +39,8 @@ traefik:
     spec:
       type: LoadBalancer
       clusterIP: ""
+      # Keeps the address of the client, which the limit on login attempts counts (loginRateLimit in values.yaml).
+      externalTrafficPolicy: Local
 
   podSecurityContext:
     fsGroup: 65532
