@@ -108,15 +108,15 @@ Those protections depend on cluster configuration and do not follow from install
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
 Every active Zitadel user can therefore open the apps that ask only for the sign-in.
-Dagster and the SQL console also ask for the role `platform-admin`, and the HR dashboard asks for `hr-reader` or `platform-admin`.
+Dagster, the SQL console, Marquez and Grafana also ask for the role `platform-admin`, and the HR dashboard and the developer portal ask for `hr-reader` or `platform-admin`.
 Traefik asks the API for that check at `GET /authorize`, after the sign-in.
 Traefik refuses the request when the API does not answer.
 The API also asks for a role before it returns the columns, the row count or the rows of a table.
 A table without a rule needs `platform-admin`.
-Marimo, Quarto, Marquez, Grafana, OpenMetadata and the hub ask only for the sign-in.
+Marimo, Quarto, OpenMetadata and the hub ask only for the sign-in.
 SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
-Three routes of the platform skip the forwardAuth.
-The Gravitee gateway and portal routes run no forwardAuth (`config/traefik/dynamic/gateway.yml`).
+Two routes of the platform skip the forwardAuth.
+The route of the Gravitee gateway runs no forwardAuth (`config/traefik/dynamic/gateway.yml`), because the gateway checks the token itself.
 The OEAPI paths `/persons` and `/organisations` of the OEAPI run no forwardAuth, on Compose and on Kubernetes.
 The API checks the token and the `hr-reader` role itself on every OEAPI route (`src/srdp/oeapi/auth.py`).
 The app names that role in `projects/oeapi/src/api/app.py`.
@@ -124,8 +124,16 @@ A machine with a service account can therefore call these paths without a browse
 Compose routes them in `config/traefik/dynamic/oeapi.yml`.
 The chart routes them in the Ingress `api-oeapi-ingress`, which exists only with `api.oeapi.enabled`.
 All other API paths keep the forwardAuth.
-OAuth2-Proxy does not accept the demo project as an audience, because it checks no role.
-A service account without a role would then pass the login of every app.
+OAuth2-Proxy also accepts a Zitadel token in the `Authorization` header, so that a user can call the API outside a browser.
+Traefik removes that header on the hub, Marimo, Quarto and a dashboard without a role check, so these pages open only with a browser session.
+[Toegang](architecture/access.md) lists which API paths ask only for the sign-in and which paths ask for a role.
+A token for another audience gives 401 on every path with a role check, and a token without the role gives 403.
+
+For an account with a password, the login page shows the same page and message as for an unknown user name.
+Someone without a Zitadel account who signs in through Entra for the first time selects *Microsoft* on the login page, because a typed name leads to the password step.
+A session of OAuth2-Proxy lasts 12 hours, as long as the access token in it.
+`/oauth2/sign_out` removes the session cookie from the browser.
+To end every session at once, follow [Hoe lang toegang blijft](reference/zitadel-entra.md#hoe-lang-toegang-blijft).
 
 On a new installation, self-registration is off, so nobody creates an account through the login page.
 An existing installation keeps its login policy and still allows registration until you turn it off, as the last steps below describe.
@@ -149,7 +157,11 @@ To add a user:
 The user changes the password at the first sign-in.
 SRDP configures no SMTP server, so Zitadel sends no e-mail.
 
-The setting applies when Zitadel creates its instance.
+The recipe that creates the OIDC client also sets the login page of an existing installation.
+These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
+An organization with its own login policy keeps that policy, so set *Ignore unknown Usernames* there yourself.
+
+The setting for self-registration applies when Zitadel creates its instance.
 To turn self-registration off on an existing installation:
 
 1. Open *Default settings* in the Zitadel console.
@@ -212,6 +224,11 @@ On that date only a white-box scan of a clone at that commit ran.
 The first live run followed on 2026-12-27.
 The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
+Since issue #707 a `quick` or `deep` run also gets the draft security advisories of the repository.
+Strix first tests freely and then tests each known finding again.
+The recipe reads the advisories with `gh`, so the account that starts the run must be able to read them.
+The recipe stops when it cannot read them, so a run never skips this retest without a message.
+The text of the advisories goes to the model provider of the run.
 
 The ChatGPT subscription blocks the `gpt-6.2` models for this work through its content guardrails.
 The `gpt-5.6` family passes the guardrail, so the test used `gpt-5.6-luna`.
@@ -284,6 +301,29 @@ A capped run continues with `just demo-host-pentest resume <run>`, which resumes
 | Web interfaces behind the login | Yes, with the viewer session | Covered |
 
 The findings across these goals are in the private security advisory.
+
+**Deep run after the version upgrades (step 3).**
+On 2026-12-29 a new deep run ran against the live stack at commit `df53ad2a`, with the maintainer's approval.
+That commit has Zitadel 4.23.2, oauth2-proxy 7.15.6 and Dagster 1.13.35.
+The run used the same version of Strix, sandbox image and model as the complete run of step 2.
+`just strix_deep_budget=10 demo-host-pentest deep` lowered the cost limit to 10 dollars.
+The run finished in about 39 minutes and cost 4.83 dollars.
+All 12 agents finished, and the run reviewed 88 surfaces without a recorded gap.
+It covered the four goals of the table above again.
+It filed eight findings, one high, six medium and one informational.
+These severities come from Strix.
+The maintainer assessed each finding on the same day, and the assessment is in the advisory.
+The findings, and the state of the findings of step 2, are in a private security advisory as `SECURITY.md` describes.
+
+The run has these limits:
+
+- The proxy tools of Strix did not start, as in step 2, so the agents sent their requests without them.
+- OpenMetadata did not run, so the run tested only its entry.
+- The run had no browser account without a role, so it tested the separation between roles only with tokens.
+- OVHcloud dev was not a target.
+
+A surface without a finding is no proof that the surface is safe.
+[Issue #703](https://github.com/ceferonl/polder/issues/703) tracks this work.
 
 ## Reporting and Standards
 

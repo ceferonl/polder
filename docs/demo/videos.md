@@ -46,6 +46,8 @@ De maintainer beslist of een video publiek wordt.
 - De opname start met een nagemaakt geheim op een pagina, en stopt als de controle dat geheim niet vindt.
 - Tijdens het filmen leest een scan elke 500 ms de tekst en de invulvelden van de pagina.
 - De scan zoekt de geheimen die de opname kent, en e-mailadressen, IP-adressen, account-ID's en bedragen.
+  Hij slaat alleen het verborgen veld `$ACTION_KEY` over.
+  De loginpagina van Zitadel zet daar een formuliersleutel in die op een account-ID lijkt.
 - Zit er meer dan 2 seconden tussen twee volledige scans, dan stopt de opname van video 2.
   De opnames van video 1, 3, 4, 5, 6, 7 en 8 filmen dat segment opnieuw, hooguit twee keer, en stoppen daarna ook.
 - Na het samenvoegen controleert de opname de video en de gegevens over het bestand op de bekende geheimen.
@@ -146,7 +148,7 @@ De video eindigt met het schema, met alle onderdelen in oranje.
 
 - De voorwaarden van [Opname en presentatie](opname.md#voorwaarden) gelden ook hier.
 - De kijkgebruiker `demo-viewer` bestaat, zoals [Opname en presentatie](opname.md#eenmalig-na-elke-verse-stack) beschrijft.
-- De kijkgebruiker heeft de rol `platform-admin`, want de video opent Dagster en de SQL-console.
+- De kijkgebruiker heeft de rol `platform-admin`, want de video opent Dagster, de SQL-console, Marquez en Grafana.
   Geef de rol met `just demo-host-run demo-record-viewer`, ook aan een bestaande kijkgebruiker.
 - Er is geen demo bezig of in voorbereiding, want het recept wist de demodata en stopt de ontvanger enkele minuten.
 
@@ -298,6 +300,7 @@ Neem dan opnieuw op wanneer de machine rustig is.
 |---|---|---|---|---|
 | OVHcloud dev, chart `0.1.0-rc.5` | `1659cd67` | 2026-12-25 | 96,1 s | `video-2-platform-ovhcloud.webm` en `.srt` |
 | OVHcloud dev na de herbouw op `platform.cefero.nl` (#358), chart `0.1.0-rc.15` | `058615de` | 2026-12-27 | 144,5 s | `video-2-platform-ovhcloud.webm` en `.srt` |
+| OVHcloud dev na de upgrade (#672), chart `0.1.0-rc.18` | `c40af50d` | 2026-12-29 | 141,2 s | `video-2-platform-ovhcloud.webm` en `.srt` |
 
 De opname van 27 december toont het schema en de aankondiging van de foutmelding.
 De afbeelding hieronder komt uit de opname van 25 december.

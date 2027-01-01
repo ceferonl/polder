@@ -58,6 +58,7 @@ http:
       rule: 'Host(`marimo.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "no-encoded-slash"
+        - "no-authorization"
         - "zitadel-errors"
         - "zitadel-auth"
         - "no-cookies"
@@ -66,6 +67,7 @@ http:
       rule: 'Host(`streamlit.{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "no-encoded-slash"
+        - "no-authorization"
         - "zitadel-errors"
         - "zitadel-auth"
         - "no-cookies"
@@ -112,14 +114,17 @@ http:
       rule: 'Host(`marquez.{{ env "SRDP_DOMAIN" }}`)'
       # No no-encoded-slash: the UI puts names such as uc3%2Fhr_csv_delivery in the path.
       middlewares:
-        - "zitadel-errors"
-        - "zitadel-auth"
+        - "zitadel-login-errors"
+        - "zitadel-auth-token"
+        - "require-platform-admin"
+        - "strip-access-token"
         - "no-cookies"
     hub:
       service: "hub"
       rule: 'Host(`{{ env "SRDP_DOMAIN" }}`)'
       middlewares:
         - "no-encoded-slash"
+        - "no-authorization"
         - "zitadel-errors"
         - "zitadel-auth"
         - "no-cookies"
@@ -198,11 +203,26 @@ http:
         authRequestHeaders:
           - "Authorization"
           - "X-Auth-Request-Access-Token"
+    # The same check for the HR dashboard and the developer portal.
+    require-hr-reader:
+      forwardAuth:
+        address: "http://api:8000/authorize?role=hr-reader&role=platform-admin"
+        authRequestHeaders:
+          - "Authorization"
+          - "X-Auth-Request-Access-Token"
     # An empty value removes the header, so the app never sees the token.
     strip-access-token:
       headers:
         customRequestHeaders:
           X-Auth-Request-Access-Token: ""
+    # First in the chain of a page that asks only for the login, so only a browser session opens it.
+    # The API keeps the header, because a user calls it with their own token.
+    # openmetadata.yml leaves it out, because OpenMetadata reads its own token from this header.
+    # gateway.yml uses it after the role check, because Gravitee reads a token there as its own login.
+    no-authorization:
+      headers:
+        customRequestHeaders:
+          Authorization: ""
     # Last in every chain with a login check, so an app never sees the login cookie.
     # openmetadata.yml leaves it out, because OpenMetadata keeps its session in a cookie.
     no-cookies:

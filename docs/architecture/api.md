@@ -52,6 +52,8 @@ Een domein levert de gegevens via het protocol `OeapiSource`, en voor HR doet `H
 [Mapping van het HR-model naar OEAPI](../reference/oeapi-mapping.md) legt vast welk veld uit welke goudkolom komt.
 De schema's van OEAPI zijn vastgepind op tag `v6.0-rc.3`, en [de README bij die schema's](../reference/oeapi-v6/README.md) noemt de reden.
 Een geslaagd antwoord heeft het media type `application/vnd.oeapi+json`.
+Elk pad heeft één schrijfwijze, zonder `/` aan het eind.
+FastAPI zou een andere schrijfwijze doorverwijzen naar de host van de aanvraag, en achter de gateway is dat een interne naam.
 
 De OEAPI-paden hebben een eigen Traefik-router zonder forwardAuth, de inlogstap die Traefik vóór een app uitvoert.
 De gewone router van de API maakt van een 401 een doorverwijzing naar de inlogpagina en vervangt de body van een 403.
@@ -90,12 +92,15 @@ Een fout in een OEAPI-route komt terug als `application/problem+json`, zonder de
 - Het adres van de sleutels begint met `https://`: `test_non_https_jwks_url_is_rejected` in `tests/oeapi/test_auth.py`.
 - De tekst van een fout in de bron staat niet in het antwoord en niet in de log: `tests/oeapi/test_router.py:test_source_error_text_stays_hidden`.
 - Rijen uit het lake vragen een geldig token met de rol van die tabel: `tests/api/test_access.py` en `tests/projects/oeapi/test_app.py`.
+- De log van uvicorn bevat het pad van een aanroep zonder de querystring: `tests/api/test_access_log.py`.
+- Een pad met een `/` te veel aan het eind geeft 404 en geen doorverwijzing: `tests/api/test_main.py:test_trailing_slash_gives_no_redirect`.
 - De lijsten van de catalogus-API tonen het technische schema `_lake` niet: `tests/api/test_main.py:test_catalog_lists_skip_technical_schema`.
 
 ## Waar je begint met lezen
 
 - `src/srdp/api/main.py` bevat de catalogus-API en `create_app`.
 - `src/srdp/api/access.py` bevat de rolcontrole van de catalogus-API en `GET /authorize`.
+- `src/srdp/api/access_log.py` haalt de querystring uit de log van uvicorn.
 - `src/srdp/oeapi/router.py` bevat de OEAPI-routes, en `src/srdp/oeapi/source.py` het protocol voor een domein.
 - `projects/oeapi/src/api/app.py` voegt de router, de tokencontrole en de HR-bron samen.
 - `projects/hr/src/hr_model/oeapi_source.py` leest de ODS.

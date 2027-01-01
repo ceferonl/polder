@@ -655,10 +655,15 @@ def _read_private(path: Path) -> str | None:
     return path.read_text()
 
 
-def _compose_zitadel(env_path: Path, domain: str) -> ZitadelApi:
-    """Return the management API of the Compose Zitadel, with the admin token that Zitadel writes on its first start."""
+def _compose_admin_pat(env_path: Path) -> Path:
+    """Return the file with the admin token that the Compose Zitadel writes on its first start."""
     # Outside the Compose folder, because zitadel-login mounts that folder and file modes do not hold on every Docker host.
-    pat = env_path.parent.parent / "zitadel-admin" / "admin.pat"
+    return env_path.parent.parent / "zitadel-admin" / "admin.pat"
+
+
+def _compose_zitadel(env_path: Path, domain: str) -> ZitadelApi:
+    """Return the management API of the Compose Zitadel with its admin token."""
+    pat = _compose_admin_pat(env_path)
     missing = f"{pat} not found. Zitadel writes it only on its first start, so start a new stack."
     return zitadel_admin(lambda: _read_private(pat), missing, domain)
 
@@ -672,7 +677,9 @@ def _save_project_id(env_path: Path, project_id: str) -> None:
 
 
 def ensure_compose_oidc(env_path: Path, domain: str) -> None:
-    """Create or update the oauth2-proxy app and the admin role, and save the client and the project ID in ``.env``.
+    """Create or update the oauth2-proxy app, the admin role and the login policy of the Compose Zitadel.
+
+    The client and the project ID go in ``.env``.
 
     Args:
         env_path: The Compose ``.env`` file. Zitadel writes ``admin.pat`` to ``deploy/zitadel-admin`` next to its folder.
@@ -695,6 +702,7 @@ def ensure_compose_oidc(env_path: Path, domain: str) -> None:
         )
         logger.info("Saved the OIDC client in %s.", env_path)
     _save_project_id(env_path, provision_access(api, domain))
+    ensure_login_policy(zitadel_admin_api(domain, (_read_private(_compose_admin_pat(env_path)) or "").strip()))
 
 
 # The role for Dagster, the SQL console and every table without a rule, see src/srdp/api/access.py.
@@ -714,6 +722,27 @@ LOGIN_IDP = "Microsoft"
 _EQUALS = "TEXT_QUERY_METHOD_EQUALS"
 # The project fields that the project PUT of the management API accepts.
 _PROJECT_FIELDS = ("name", "projectRoleCheck", "hasProjectCheck", "privateLabelingSetting")
+
+# The settings that the login policy PUT of the admin API accepts.
+_LOGIN_POLICY_FIELDS = (
+    "allowUsernamePassword",
+    "allowRegister",
+    "allowExternalIdp",
+    "forceMfa",
+    "passwordlessType",
+    "hidePasswordReset",
+    "ignoreUnknownUsernames",
+    "defaultRedirectUri",
+    "passwordCheckLifetime",
+    "externalLoginCheckLifetime",
+    "mfaInitSkipLifetime",
+    "secondFactorCheckLifetime",
+    "multiFactorCheckLifetime",
+    "allowDomainDiscovery",
+    "disableLoginWithEmail",
+    "disableLoginWithPhone",
+    "forceMfaLocalOnly",
+)
 
 
 @dataclass(frozen=True)
@@ -961,6 +990,23 @@ def ensure_entra_idp(admin: ZitadelApi, entra: str) -> None:
         logger.info("The IdP %s is on the login screen.", LOGIN_IDP)
 
 
+def ensure_login_policy(admin: ZitadelApi) -> None:
+    """Make the default login policy of Zitadel answer every user name in the same way.
+
+    A new instance starts with this setting. An organization with its own login policy keeps that policy.
+
+    Args:
+        admin: A caller for the Zitadel admin API with an admin token.
+    """
+    policy = admin("GET", "policies/login", None)["policy"]
+    if policy.get("ignoreUnknownUsernames"):
+        return
+    # The PUT replaces the whole policy, so every other setting it accepts goes back unchanged.
+    kept = {key: policy[key] for key in _LOGIN_POLICY_FIELDS if key in policy}
+    admin("PUT", "policies/login", {**kept, "ignoreUnknownUsernames": True})
+    logger.info("The login page of Zitadel now gives one answer for every user name.")
+
+
 def _ensure_entra_login(secrets_dir: Path, domain: str, token: str) -> None:
     """Add the Entra IdP from ``entra.secrets`` in the folder, or log that the file is missing."""
     entra = _read_private(secrets_dir / "entra.secrets")
@@ -1162,7 +1208,7 @@ def ensure_openmetadata_env(env_path: Path, secrets_dir: Path, mode: str) -> Non
 
 
 def ensure_kind_oidc(namespace: str, domain: str, secrets_dir: Path | None = None) -> None:
-    """Create or update the oauth2-proxy app and the admin role, and store the client and the project ID.
+    """Create or update the oauth2-proxy app, the admin role and the login policy, and store the client and the project ID.
 
     The client goes in ``srdp-oauth2-proxy``, and oauth2-proxy restarts.
 
@@ -1194,8 +1240,9 @@ def ensure_kind_oidc(namespace: str, domain: str, secrets_dir: Path | None = Non
     if client is not None:
         roll_oauth2_proxy(namespace, *client)
     store_project_id(namespace, provision_access(api, domain))
+    token = (secret_value(namespace, "iam-admin-pat", "pat") or "").strip()
+    ensure_login_policy(zitadel_admin_api(domain, token))
     if secrets_dir is not None:
-        token = (secret_value(namespace, "iam-admin-pat", "pat") or "").strip()
         _ensure_entra_login(secrets_dir, domain, token)
 
 

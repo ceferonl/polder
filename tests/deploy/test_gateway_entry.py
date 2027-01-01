@@ -271,18 +271,49 @@ def test_gateway_entry_routes(tmp_path: Path) -> None:
     assert route["spec"]["entryPoints"] == ["websecure"]
     assert route["spec"]["tls"] == {"certResolver": "le", "secretName": "integration-gateway-client"}
     backend = {"name": "integration-gateway", "port": 443, "scheme": "https", "serversTransport": "integration-gateway"}
-    assert [(r["match"], r["middlewares"], r["services"]) for r in route["spec"]["routes"]] == [
+    gate = ["oauth-auth-token", "require-hr-reader", "strip-access-token", "no-cookies"]
+    assert [(r["match"], [m["name"] for m in r["middlewares"]], r["services"]) for r in route["spec"]["routes"]] == [
+        (f"Host(`gateway.{DEV_DOMAIN}`)", ["no-encoded-slash", "gateway-rate-limit"], [backend]),
+        # The page calls this API itself, and a background call cannot follow a redirect to the login.
         (
-            f"Host(`gateway.{DEV_DOMAIN}`)",
-            [{"name": "no-encoded-slash"}, {"name": "gateway-rate-limit"}],
+            f"Host(`portal.{DEV_DOMAIN}`) && PathPrefix(`/portal/`)",
+            ["no-encoded-slash", "portal-rate-limit", *gate],
             [backend],
         ),
         (
             f"Host(`portal.{DEV_DOMAIN}`)",
-            [{"name": "no-encoded-slash"}, {"name": "portal-rate-limit"}],
+            ["no-encoded-slash", "portal-rate-limit", "oauth-login-errors", *gate],
             [backend],
         ),
     ]
+
+
+def test_portal_gate_exists_in_the_release(tmp_path: Path) -> None:
+    """The chart makes every middleware that the entry names, in the same namespace."""
+    docs = render_flux("dev", tmp_path, NODES)
+    known = {(d["metadata"]["namespace"], d["metadata"]["name"]) for d in docs if d["kind"] == "Middleware"}
+    routes = find(docs, "IngressRoute", "integration-gateway")["spec"]["routes"]
+    used = {(m.get("namespace", "srdp"), m["name"]) for r in routes for m in r["middlewares"]}
+    assert used <= known
+
+
+def test_portal_login_callback(tmp_path: Path) -> None:
+    """The login returns to the portal host, padc-oidc finds that host, and one external-dns owns its name."""
+    ingress = find(render_flux("dev", tmp_path, NODES), "Ingress", "portal-auth-ingress")
+    assert ingress["metadata"]["namespace"] == "srdp"
+    assert ingress["metadata"]["labels"] == {"srdp-oauth2-callback": "true"}
+    assert ingress["metadata"]["annotations"] == {
+        "external-dns.kubernetes.io/controller": "none",
+        "traefik.ingress.kubernetes.io/router.middlewares": "srdp-no-encoded-slash@kubernetescrd",
+        "traefik.ingress.kubernetes.io/router.tls.certresolver": "le",
+    }
+    host = f"portal.{DEV_DOMAIN}"
+    backend = {"service": {"name": "srdp-oauth2-proxy", "port": {"number": 80}}}
+    assert ingress["spec"] == {
+        "ingressClassName": "srdp-traefik",
+        "tls": [{"hosts": [host]}],
+        "rules": [{"host": host, "http": {"paths": [{"path": "/oauth2", "pathType": "Prefix", "backend": backend}]}}],
+    }
 
 
 def test_dev_routes_refuse_encoded_slash(tmp_path: Path) -> None:
@@ -348,7 +379,7 @@ def test_gateway_entry_secret_is_watched() -> None:
 @pytest.mark.parametrize("env", ["stage", "prod"])
 def test_only_dev_has_the_entry(env: str, tmp_path: Path) -> None:
     """Stage and prod get no public entry for the gateway."""
-    names = {"integration-gateway", "gateway-rate-limit", "portal-rate-limit"}
+    names = {"integration-gateway", "gateway-rate-limit", "portal-rate-limit", "portal-auth-ingress"}
     assert not [d for d in render_flux(env, tmp_path) if d["metadata"]["name"] in names]
 
 

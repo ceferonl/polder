@@ -79,6 +79,11 @@ De chart zet `CHECK_GRAPHQL_URL` voor `hr` op de Dagster-webserver in de eigen n
 Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/srdp/ovhcloud/traefik-private/networkpolicy.yaml`).
 Die NetworkPolicy laat alleen de privé-Traefik bij de webserver.
 Onder die NetworkPolicy bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
+Op 29 december 2026 draaide het profiel `lakehouse` op OVHcloud dev met chart `0.1.0-rc.18` ([#672](https://github.com/ceferonl/polder/issues/672)).
+Een lokaal hulpscript voerde de GraphQL-aanroepen toen uit in de pod van de webserver, en de NetworkPolicy bleef ongewijzigd.
+Van de 14 tests slaagden er 13.
+`test_lineage_in_marquez` faalde, omdat Marquez op dev 85 seconden nodig had voor de lijst met jobs en de check 30 seconden wacht ([#697](https://github.com/ceferonl/polder/issues/697)).
+Met een wachttijd van 170 seconden vond dezelfde check alle 17 jobs en alle 17 datasets.
 Op Azure draait `just azure-testset` het profiel `lakehouse`.
 De eerste live run was op 24 december 2026 (#401), en daar was de hele set groen.
 Het [draaiboek voor Azure](testrun-azure.md) beschrijft de hele run, ook met het profiel `integratie`.
@@ -106,6 +111,8 @@ Op 27 december 2026 was het profiel live groen op Azure ([uitkomst](testrun-azur
 | SOAP | geen pytest-test | `just soap-send valid` met Compose, `just azure-testset integratie` op Azure, `just scaleway-testset integratie` op Scaleway | Ja, via het recept van de omgeving. Dat start een Job met de soap-stub en controleert of er een nieuw bericht op `srdp.hr.contract.changed` staat. |
 | Gateway | `test_gateway_serves_oeapi_v2` | `just testset <domein> integratie` | ja |
 | TLS van `gateway` en `portal` | `test_tls_certificate_valid_integration` | `just testset <domein> integratie` | Alleen met een publieke gateway. Met `SRDP_TESTSET_GATEWAY_URL` slaat de controle zich over, en een publieke route volgt in #444. |
+| Login op de portal | `test_portal_asks_for_the_login` | `just testset <domein> integratie` | Alleen met een publieke gateway, zoals de TLS-controle hierboven. |
+| Antwoord van de gateway op een pad met een `/` aan het eind | `test_gateway_gives_no_redirect` | `just testset <domein> integratie` | ja |
 | Monitoring | `test_gateway_metrics_in_prometheus` | `just testset <domein> integratie` | Alleen met Compose. De controle vraagt Prometheus met een curl-container op het netwerk `srdp-monitoring`. Op target `kubernetes` slaat ze zich over. |
 
 De controle op Kafka-toegang heeft twee varianten.
@@ -118,7 +125,7 @@ De controle op Kafka-toegang heeft twee varianten.
 De Job verdwijnt na afloop.
 De recepten `azure-integration-up` en `scaleway-integration-up` maken het Secret `kafka-subscriber` in de namespace van de release.
 De Job gebruikt het image van `hr`, dus dat image moet uit een release met #516 komen.
-`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.18`, en die release voldoet.
+`azure_platform_version` en `scaleway_platform_version` staan nu op `0.1.0-rc.21`, en die release voldoet.
 De controlemodule is tegen een lokale broker gedraaid.
 De Job slaagde op 27 december 2026 live op Azure (#523) en op Scaleway (#541).
 

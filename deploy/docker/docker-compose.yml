@@ -274,9 +274,10 @@ services:
         condition: service_healthy
     environment:
       ZITADEL_EXTERNALDOMAIN: auth.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}
-      ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: true
       # Nobody registers themselves; an admin adds each user.
       ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: false
+      # The login page gives one answer for every user name. `just docker-oidc` sets this on an existing instance.
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_IGNOREUNKNOWNUSERNAMES: true
       # `just docker-up` sets this to false.
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: ${SRDP_DEV_PASSWORD_CHANGE_REQUIRED:-true}
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: "${ZITADEL_ADMIN_PASSWORD}"
@@ -335,11 +336,14 @@ services:
       - --http-address=0.0.0.0:4180
       - --email-domain=*
       - --reverse-proxy=true
+      # The default format without RequestURI, because a query string can hold a token.
+      - "--request-logging-format={{.Client}} - {{.RequestID}} - {{.Username}} [{{.Timestamp}}] {{.Host}} {{.RequestMethod}} {{.Upstream}} {{.Protocol}} {{.UserAgent}} {{.StatusCode}} {{.ResponseSize}} {{.RequestDuration}}"
       - --pass-host-header=true
       - --proxy-prefix=/oauth2
       - --whitelist-domain=.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}
       - --set-xauthrequest=true
       - --provider-display-name=ZITADEL
+      - --footer=-
       - --oidc-issuer-url=https://auth.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}
       - --insecure-oidc-skip-issuer-verification=true
       - --ssl-insecure-skip-verify
@@ -348,6 +352,8 @@ services:
       - --cookie-domain=.${SRDP_DOMAIN:?set it in srdp.toml, use just docker-up}
       - --cookie-secure=true
       - --cookie-samesite=lax
+      # The default lifetime of the access token in the session.
+      - --cookie-expire=12h
       - --pass-authorization-header=false
       - --pass-access-token=true
       # Lets a request that already carries a valid Bearer token (e.g. the

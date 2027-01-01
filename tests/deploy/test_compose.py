@@ -188,6 +188,15 @@ def test_self_registration_is_off(tmp_path: Path, service: str, files: tuple[Pat
     assert environment["ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER"] == "false"
 
 
+@pytest.mark.parametrize("service", ["zitadel-init", "zitadel"])
+@pytest.mark.parametrize("files", [(COMPOSE_FILE,), (COMPOSE_FILE, DEV_OVERRIDE_FILE)])
+def test_login_gives_one_answer(tmp_path: Path, service: str, files: tuple[Path, ...]) -> None:
+    """A new Zitadel instance from Compose ignores unknown user names, whatever the .env sets."""
+    name = "ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_IGNOREUNKNOWNUSERNAMES"
+    environment = render_project(tmp_path, {name: "false"}, files=files)["services"][service]["environment"]
+    assert environment[name] == "true"
+
+
 def test_api_gets_the_domain(tmp_path: Path) -> None:
     """The API gets the domain of its own environment, for the example on its token page."""
     services = render(tmp_path, {"SRDP_DOMAIN": "dev.example.test"})

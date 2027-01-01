@@ -390,6 +390,7 @@ def test_kind_rerun_retries_the_restart(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(local_secrets, "roll_oauth2_proxy", lambda *a: rolled.append(a))
     monkeypatch.setattr(local_secrets, "provision_access", lambda *_a: "p1")
     monkeypatch.setattr(local_secrets, "store_project_id", lambda *_a: None)
+    monkeypatch.setattr(local_secrets, "zitadel_admin_api", lambda *_a: FakeDemoZitadel().admin)
 
     local_secrets.ensure_kind_oidc("srdp", "srdp.localhost")
 
@@ -461,6 +462,20 @@ def test_set_env_keeps_the_rest() -> None:
 SEARCHES = {"projects/_search": {"result": [{"id": "p1"}]}, "projects/p1/apps/_search": {"result": [{"id": "a1"}]}}
 
 
+# A default login policy of Zitadel, as the admin API returns it. It leaves out every field that is false.
+LOGIN_POLICY = {
+    "allowUsernamePassword": True,
+    "allowExternalIdp": True,
+    "passwordlessType": "PASSWORDLESS_TYPE_ALLOWED",
+    "allowDomainDiscovery": True,
+    "passwordCheckLifetime": "864000s",
+    "externalLoginCheckLifetime": "864000s",
+    "mfaInitSkipLifetime": "2592000s",
+    "secondFactorCheckLifetime": "64800s",
+    "multiFactorCheckLifetime": "43200s",
+}
+
+
 class FakeDemoZitadel:
     """Answers the management and admin API calls of the platform setup from in-memory state."""
 
@@ -472,6 +487,7 @@ class FakeDemoZitadel:
         self.grants: dict[str, list[str]] = {}
         self.idps: list[str] = []
         self.login_idps: list[str] = []
+        self.policy: dict = dict(LOGIN_POLICY)
         self.writes: list[tuple[str, str]] = []
         self.secrets = 0
 
@@ -548,9 +564,14 @@ class FakeDemoZitadel:
     def admin(self, method: str, path: str, body: dict | None) -> dict:
         """Answer an admin API call."""
         body = body or {}
-        if not path.endswith("_search"):
+        if method != "GET" and not path.endswith("_search"):
             self.writes.append((method, path))
         match method, path:
+            case "GET", "policies/login":
+                return {"policy": {**self.policy, "details": {"sequence": "1"}, "idps": []}}
+            case "PUT", "policies/login":
+                self.policy = body
+                return {}
             case "POST", "idps/templates/_search":
                 return {"result": [{"id": idp} for idp in self.idps]}
             case "POST", "idps/azure":
@@ -629,10 +650,12 @@ def test_compose_oidc_saves_project_id(tmp_path: Path, monkeypatch: pytest.Monke
     env = tmp_path / ".env"
     env.write_text("OAUTH2_PROXY_CLIENT_ID=\nOAUTH2_PROXY_CLIENT_SECRET=\n")
     monkeypatch.setattr(local_secrets, "zitadel_admin", lambda *_a: zitadel.management)
+    monkeypatch.setattr(local_secrets, "zitadel_admin_api", lambda *_a: zitadel.admin)
     monkeypatch.setattr(local_secrets, "provision_oidc", lambda *_a: ("c1", "s1"))
 
     local_secrets.ensure_compose_oidc(env, "example.test")
 
+    assert zitadel.policy["ignoreUnknownUsernames"] is True
     assert local_secrets.env_value(env.read_text(), "SRDP_PROJECT_ID") == "p1"
     assert local_secrets.env_value(env.read_text(), "OAUTH2_PROXY_CLIENT_ID") == "c1"
     assert zitadel.grants == {"a0": ["platform-admin"]}
@@ -840,6 +863,26 @@ def test_demo_grant_without_role_gets_it() -> None:
     assert zitadel.grants["u1"] == ["other", "hr-reader"]
 
 
+def test_login_policy_ignores_unknown_names() -> None:
+    """The PUT replaces the whole policy, so every other setting goes back unchanged and read-only fields stay out."""
+    zitadel = FakeDemoZitadel()
+
+    local_secrets.ensure_login_policy(zitadel.admin)
+
+    assert zitadel.policy == {**LOGIN_POLICY, "ignoreUnknownUsernames": True}
+
+
+def test_login_policy_rerun_writes_nothing() -> None:
+    """A second run finds the setting."""
+    zitadel = FakeDemoZitadel()
+    local_secrets.ensure_login_policy(zitadel.admin)
+    zitadel.writes.clear()
+
+    local_secrets.ensure_login_policy(zitadel.admin)
+
+    assert zitadel.writes == []
+
+
 def test_entra_idp_is_made_without_auto_creation() -> None:
     """The Microsoft IdP gets the tenant and verified email, no automatic creation, and a place on the login."""
     zitadel = FakeDemoZitadel()
@@ -895,7 +938,7 @@ def test_kind_oidc_sets_entra_idp(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     local_secrets.main(["oidc-kind", "srdp", "example.test", str(tmp_path)])
 
     assert kind.rolled == [("srdp", "c1", "s1")]
-    assert kind.admin_calls == [("example.test", "pat1")]
+    assert set(kind.admin_calls) == {("example.test", "pat1")}
     assert kind.zitadel.idp_body["name"] == "Microsoft"
     assert kind.zitadel.idp_body["clientSecret"] == "es1"
     assert kind.zitadel.login_idps == ["idp1"]
@@ -903,6 +946,14 @@ def test_kind_oidc_sets_entra_idp(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     kind.zitadel.writes.clear()
     local_secrets.main(["oidc-kind", "srdp", "example.test", str(tmp_path)])
     assert kind.zitadel.writes == []
+
+
+def test_kind_oidc_sets_the_login_policy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An existing kind stack gets the same login policy as a new one."""
+    kind = _KindOidc(monkeypatch)
+    local_secrets.ensure_kind_oidc("srdp", "example.test")
+    assert kind.admin_calls == [("example.test", "pat1")]
+    assert kind.zitadel.policy["ignoreUnknownUsernames"] is True
 
 
 def test_kind_oidc_saves_project_id(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -923,17 +974,17 @@ def test_kind_oidc_reports_missing_entra_file(
     local_secrets.main(["oidc-kind", "srdp", "example.test", str(tmp_path)])
 
     assert f"No entra.secrets in {tmp_path}, so Zitadel gets no Entra IdP." in caplog.messages
-    assert kind.admin_calls == []
+    assert kind.zitadel.idps == []
     assert kind.rolled == [("srdp", "c1", "s1")]
 
 
 def test_kind_oidc_without_folder_skips_entra(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without a secrets folder, oidc-kind never calls the admin API."""
+    """Without a secrets folder, oidc-kind adds no IdP."""
     kind = _KindOidc(monkeypatch)
 
     local_secrets.main(["oidc-kind", "srdp", "example.test"])
 
-    assert kind.admin_calls == []
+    assert kind.zitadel.idps == []
     assert kind.rolled == [("srdp", "c1", "s1")]
 
 
@@ -1249,6 +1300,7 @@ def test_oidc_gets_the_extra_hosts(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(local_secrets, "TRAEFIK_DYNAMIC_DIR", dynamic)
     monkeypatch.setattr(local_secrets, "zitadel_admin", lambda *_a: object())
+    monkeypatch.setattr(local_secrets, "zitadel_admin_api", lambda *_a: FakeDemoZitadel().admin)
     monkeypatch.setattr(local_secrets, "provision_oidc", provision)
     monkeypatch.setattr(local_secrets, "provision_access", lambda *_a: "p1")
 

@@ -49,7 +49,7 @@ Pad C is de productieopzet op OVHcloud, met de omgevingen dev, stage en prod.
 
 ### Inloggen
 
-Zitadel beheert de accounts en geeft de tokens uit.
+Zitadel beheert de accounts en geeft de tokens uit, en de loginpagina toont voor een account met een wachtwoord dezelfde pagina en melding als voor een onbekende naam.
 Traefik vraagt oauth2-proxy bij elke aanroep van een app of er een geldige sessie is.
 Zonder sessie stuurt Traefik de gebruiker door naar het inlogscherm.
 De app krijgt daarna de identiteit en het e-mailadres van de gebruiker in headers, en die zijn alleen bedoeld om te tonen.
@@ -68,7 +68,6 @@ Alle omgevingen met Entra delen één app-registratie, en dus één client secre
 Het logt met een echte browser in via Microsoft, zoekt de rol in het token en roept met dat token `GET /catalog/tables` aan.
 Die route toont alleen namen en controleert de rol niet, dus alleen de controle van het token bewijst de rol.
 Het recept maakt geen gebruiker aan, dus de eerste login doet een mens.
-De controle staat los van de demotest in `e2e/`, zodat die niet van de Entra-tenant afhangt.
 
 ### Rollen
 
@@ -79,15 +78,15 @@ Er zijn twee rollen, en de API leest ze uit het token van Zitadel.
 | OEAPI-API | `hr-reader` |
 | Kolommen, aantal rijen en voorbeeldrijen van `gold.hr_*` en `platinum.fte_per_ou` | `hr-reader` of `platform-admin` |
 | Kolommen, aantal rijen en voorbeeldrijen van elke andere tabel | `platform-admin` |
-| HR-dashboard | `hr-reader` of `platform-admin` |
-| Dagster en de SQL-console | `platform-admin` |
+| HR-dashboard, en de developer portal tot [#677](https://github.com/ceferonl/polder/issues/677) een basisrol maakt | `hr-reader` of `platform-admin` |
+| Dagster, de SQL-console, Marquez en Grafana | `platform-admin` |
 | Namen van schema's en tabellen, runs en assets van Dagster, `/token`, `POST /ingest/income` van `cbs-example` en de andere apps | alleen de login |
 
-Voor Dagster, de SQL-console en het HR-dashboard doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
+Voor Dagster, de SQL-console, Marquez, Grafana, het HR-dashboard en de developer portal doet Traefik na de login een tweede vraag, aan `GET /authorize` van de API.
 De API controleert het token en antwoordt met 204, 401 of 403.
 Alleen een antwoord 2xx laat de aanroep door, dus zonder werkende API gaan deze apps dicht.
 Traefik haalt het token van de sessie daarna uit de aanroep, zodat de app het niet krijgt.
-Een bearer-token dat de aanroeper zelf meestuurt, gaat wel door naar de app.
+Een bearer-token van de aanroeper werkt alleen op de API en op apps met een rolcontrole, en gaat daar door naar de app, behalve bij de portal.
 Op pad C hoort de rolcontrole van `dagster.ops.<domain>` in dezelfde commit als de nieuwe versie van de chart, omdat de chart de middlewares maakt.
 Wie de rol mist, ziet een pagina met de naam van de rol en een link om opnieuw in te loggen.
 
@@ -206,10 +205,11 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - In de chart krijgen `api`, `duckdb-ui`, `marimo` en `streamlit` geen schrijfsecret van de catalogus en geen superuser van Postgres: `tests/deploy/test_chart.py:test_no_app_gets_writer_or_superuser`.
 - Met Iceberg krijgen deze vier apps in Compose geen schrijfsecret van Iceberg: `tests/deploy/test_compose_iceberg.py:test_apps_get_no_iceberg_writer_secret`.
 - Alleen de API krijgt het toegangstoken van de gebruiker door: `tests/deploy/test_chart.py:test_only_the_api_gets_the_token`.
+- Een pagina die alleen de login vraagt, neemt geen bearer-token aan: `test_login_only_pages_take_no_bearer_token` in `tests/deploy/test_compose_access.py` en `tests/deploy/test_chart.py`.
 - Geen app achter de login krijgt cookies, behalve OpenMetadata, dat zijn eigen sessie in een cookie bewaart: `tests/deploy/test_chart.py:test_no_app_receives_the_login_cookie`.
-- Dagster en de SQL-console vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role` en `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`.
+- Dagster, de SQL-console, Marquez en Grafana vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role`, `tests/deploy/test_compose_access.py:test_marquez_asks_for_the_role`, `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`, `tests/deploy/test_chart.py:test_marquez_asks_for_the_role` en `tests/deploy/test_chart.py:test_monitoring_grafana_asks_for_the_role`.
 - Compose en de chart vragen dezelfde rollen: `tests/deploy/test_chart.py:test_role_gates_match_compose`.
-- Zelfregistratie staat uit in een nieuwe Zitadel uit de chart: `tests/deploy/test_chart.py:test_self_registration_is_off`.
+- In een nieuwe Zitadel staat zelfregistratie uit en krijgt elke gebruikersnaam hetzelfde antwoord: `test_self_registration_is_off` en `test_login_gives_one_answer` in `tests/deploy/test_compose.py` en `tests/deploy/test_chart.py`.
 - In de chart voor pad C noemt de pod van elke app en elke code location van het lake alleen het S3-secret van die dienst: `tests/deploy/test_chart.py:test_padc_service_reads_only_its_s3_key`.
 - De dienstnamen in de opslagmodule en `okms_secrets.py` zijn gelijk, en het kopcommentaar van `deploy/secrets.toml` noemt ze allemaal: `tests/deploy/test_pad_c.py:test_lake_service_names_agree`.
 - In de roots van `lakehouse/envs/` verwijzen de twee outputs voor Secret Manager niet naar de sleutel van de bucketeigenaar: `tests/deploy/test_pad_c.py:test_env_owner_key_stays_out_of_okms`.
@@ -219,8 +219,8 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Bij het vervangen van een sleutel keurt de controle een plan af dat de bucket wijzigt, of dat de gebruiker, het credential of de policy uit de state niet vervangt: `tests/setup/test_padc_s3_key_replace.py:test_other_plan_is_refused`.
 - De plancontrole van een gewone apply meldt het verwijderen van de S3-gebruiker van een dienst: `tests/setup/test_plan_guard.py:test_per_service_user_delete_stops`.
 - Het setupscript zet `isAutoCreation` uit in een nieuwe Entra-koppeling: `tests/setup/test_local_secrets.py:test_entra_idp_is_made_without_auto_creation`.
-  Zitadel toont bij de eerste login daarom eerst een formulier, en daarna kan de gebruiker het account nog steeds zelf aanmaken.
-  Het script zet daarvoor `isCreationAllowed` aan, en de test controleert die instelling niet.
+  Zitadel toont bij de eerste login daarom eerst een formulier, waarmee de gebruiker het account zelf aanmaakt dankzij `isCreationAllowed`, dat de test niet controleert.
+- Een token voor een andere doelgroep krijgt 401 op een tabel en op `/authorize`, met welke rol ook: `tests/api/test_access.py:test_foreign_audience_is_401`.
 - Een geldig token zonder de rol `hr-reader` krijgt 403 van de tokencontrole van de OEAPI-API: `tests/oeapi/test_auth.py:test_token_without_role_is_403`.
 
 ## Waar je begint met lezen
@@ -268,7 +268,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een verschil tussen het domein, de redirect in Zitadel en de uitgever in oauth2-proxy geeft een [inloglus](../07-troubleshooting.md#oauth-login-loops-or-401s).
 - Een nieuwe rol staat pas in het token nadat de gebruiker opnieuw inlogt.
 - Een ingetrokken rol werkt door tot het lopende token verloopt, want de API leest de rol alleen uit het token.
-- Zonder project-id geeft de rolcontrole 503 met `Role check not configured`, en [het recept voor de OIDC-client](../07-troubleshooting.md#dagster-or-the-sql-console-refuses-access) zet dat ID.
+- Zonder project-id geeft de rolcontrole 503 met `Role check not configured`, en [het recept voor de OIDC-client](../07-troubleshooting.md#dagster-the-sql-console-marquez-or-grafana-refuses-access) zet dat ID.
 - Met een verkeerd project-id keurt de API elk token af, en dan blijft de browser naar de inlogpagina gaan.
 - Een Entra-gebruiker bestaat pas in Zitadel na de eerste aanmelding, en kan pas daarna de rol krijgen.
 - Draaide `srdp-setup` niet, dan meldt een app [`permission denied for table ducklake_metadata`](../07-troubleshooting.md#an-app-fails-with-permission-denied-for-table-ducklake_metadata).
@@ -295,6 +295,6 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Een nieuw client secret van Entra komt niet vanzelf in een bestaande koppeling, dus [vervang het ook in Zitadel](../reference/zitadel-entra.md#het-client-secret-vervangen).
 - Een account uitschakelen in Entra blokkeert alleen een nieuwe login via Entra, en een lopende sessie van Zitadel [gaf in de spike nog nieuwe tokens](../reference/zitadel-entra.md#hoe-lang-toegang-blijft).
   Een token blijft geldig tot `exp`, want de OEAPI-API vraagt Zitadel niet per aanroep of het nog geldig is.
-- De apps achter de login hebben ook een eigen sessie in de cookie van oauth2-proxy, die in de chart 168 uur duurt en niet stopt als je de gebruiker in Zitadel deactiveert.
-  [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft hoe je alle sessies hoort te beëindigen, en dit gedrag is niet getest.
+- De apps achter de login hebben ook een eigen sessie in de cookie van oauth2-proxy, die 12 uur duurt en niet eerder stopt als je de gebruiker in Zitadel deactiveert.
+  [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft de metingen en hoe je alle sessies hoort te beëindigen.
 - Lakekeeper meldt een ontbrekend leesrecht op een tabel als [HTTP 404](../reference/lakekeeper-rechten.md#lezen-en-weigeren), alsof de tabel niet bestaat.

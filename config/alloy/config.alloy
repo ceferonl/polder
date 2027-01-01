@@ -2,8 +2,8 @@
 // Alloy of the monitoring profile, see deploy/docker/docker-compose.yml. It
 // reads the logs of the srdp Compose containers through the socket proxy and
 // pushes them to Loki, with the labels container and service. It redacts the
-// OIDC parameters code and state in logged request URIs, and the value of a
-// password, before the push.
+// OIDC parameters code and state and of a token in logged request URIs, a JWT,
+// and the value of a password, before the push.
 
 discovery.docker "srdp" {
 	host = "tcp://socket-proxy:2375"
@@ -43,10 +43,22 @@ loki.source.docker "srdp" {
 	forward_to    = [loki.process.redact.receiver]
 }
 
-// Traefik and oauth2-proxy log /oauth2/callback?code=...&state=... in full.
+// The OIDC parameters of a login, for a service that logs the query string.
 loki.process "redact" {
 	stage.replace {
 		expression = `[?&](?:code|state)=([^&\s"]+)`
+		replace    = "<redacted>"
+	}
+
+	// An app behind Traefik can log a token from a query string, also percent-encoded in a return address.
+	stage.replace {
+		expression = `(?i)(?:[?&]|%3F|%26|\\u0026)(?:access_token|id_token|id_token_hint|refresh_token|token)(?:=|%3D)([^&\s"\\%]+)`
+		replace    = "<redacted>"
+	}
+
+	// A JWT, wherever it is in a line.
+	stage.replace {
+		expression = `(eyJ[\w-]+\.[\w-]+\.[\w-]*)`
 		replace    = "<redacted>"
 	}
 

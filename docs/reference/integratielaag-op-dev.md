@@ -68,9 +68,10 @@ Het verkeer van de edge naar Gravitee blijft binnen het integratiecluster en geb
 | De edge haalt `Cookie` weg op beide hosts, en `Authorization` op de portalhost. | Niemand op internet mag het wachtwoord van `admin` kunnen raden. Gravitee mag ook de SSO-cookie van het domein niet krijgen. |
 | De publieke Traefik begrenst per client-IP. De gateway krijgt gemiddeld 120 aanroepen per minuut met burst 60, en de portal 20 per seconde met burst 100. | Deze limiet geldt ook zonder token, en komt boven op de 60 per minuut per abonnement. Traefik ziet het client-IP door de PROXY-header van de load balancer. |
 | De node-adressen gaan van OpenTofu via Secret Manager naar een EndpointSlice op het datacluster. | De publieke load balancer van dev leest node-adressen op dezelfde manier. Na een nodewissel is `just padd-apply dev` nodig. |
+| De publieke Traefik vraagt op de portalhost de login van het platform en de rol `hr-reader` of `platform-admin`. | De portal is voor ontwikkelaars met een account. De controle hangt zo niet af van wat Gravitee zelf afschermt. De gateway controleert zijn token zelf, dus die host vraagt geen login. |
 
-Door het weghalen van de headers kan niemand van buiten inloggen op de portal.
-De catalogus blijft leesbaar zonder login, omdat beide API's de zichtbaarheid `PUBLIC` hebben.
+Door het weghalen van de headers werkt de eigen login van Gravitee niet.
+De login van het platform komt ervoor in de plaats.
 
 De publieke ingang hangt van het datacluster af.
 Ligt de publieke Traefik van dev stil, dan is de gateway van buiten niet bereikbaar.
@@ -181,6 +182,7 @@ Na de test ging dev terug naar `main`, en was de ingang weer weg.
 
 De code pint inmiddels een nieuwere Traefik, en beide proxies weigeren nu ook gecodeerde tekens in een pad.
 De antwoorden op gecodeerde paden hieronder zijn van vóór die wijziging.
+De portal had toen ook nog geen login.
 
 ### Token en paden
 
@@ -266,6 +268,7 @@ Uit de test van de keten:
 
 Uit de test van de publieke ingang:
 
+- De login en de rolcontrole op de portal van dev (#715).
 - Een registratie met geldige gegevens op de portal.
 - Een nodewissel op het integratiecluster, en een tweede node.
 - Het vernieuwen van het certificaat van Let's Encrypt en van de eigen certificaten tussen de clusters.

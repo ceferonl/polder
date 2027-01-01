@@ -1157,11 +1157,17 @@ The public Traefik refuses `%2F` with the middleware `no-encoded-slash` and the 
 | `gateway.<domain>` | The gateway of Gravitee |
 | `portal.<domain>` | The developer portal and its API under `/portal/` |
 
+The public Traefik asks for the platform sign-in and for the role `hr-reader` or `platform-admin` on the portal host.
+Without a session, the page redirects to the sign-in and the API under `/portal/` answers 401.
+The gateway host asks for no sign-in, because the gateway checks the token itself.
+
 The edge has no route for `/management`, `/_node` or the console.
 The edge removes `Cookie` on both hosts, and `Authorization` on the portal host.
-Thus you cannot sign in to the portal from the internet.
-Nobody on the internet can then guess the password of `admin`.
-The catalogue stays readable without a login, because both APIs are public.
+Thus the sign-in of Gravitee itself does not work, and nobody can guess the password of `admin`.
+
+Run `just padc-oidc dev` once after the first rollout of this route.
+It registers the callback address of the portal in Zitadel, which it reads from the Ingress `portal-auth-ingress`.
+Before that, Zitadel refuses a sign-in that starts on the portal.
 
 | Host | Average per client address | Burst |
 |:---|:---|:---|
@@ -1267,7 +1273,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.18`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.21`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2450,7 +2456,7 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
-Dev pins chart `0.1.0-rc.18`, which has the role check of `platform-admin`.
+Dev pins chart `0.1.0-rc.21`, which has the role check of `platform-admin`.
 A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
 
 | Step of that section | On a new dev |
@@ -2707,7 +2713,7 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.18`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.21`, which has the monitoring and the alerts.
 
 This state was measured on 2026-12-25, when dev pinned an older chart.
 
@@ -2786,7 +2792,8 @@ Restart the Deployment `monitoring-prometheus` after you turn on the exporter in
 Prometheus does not reload its configuration by itself.
 
 Grafana has the three dashboards of Compose and the dashboard "SRDP logs per pod".
-It runs on `/grafana` of the platform domain, behind the login of the platform.
+It runs on `/grafana` of the platform domain, for users with the role `platform-admin`.
+Traefik asks the API for that role, so Grafana needs `api.enabled`.
 
 ### Postgres metrics on OVHcloud
 
@@ -2894,7 +2901,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.18`, which reads this value.
+Dev pins chart `0.1.0-rc.21`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3006,6 +3013,7 @@ Then check the pods, the logs and the access.
 2. Open the dashboard "SRDP logs per pod" and check that it lists each running pod of `srdp`.
 3. Open `https://<domain>/grafana/` without a cookie.
    It must send you to the login.
+   Sign in with an account that has the role `platform-admin`.
    `<domain>` is the value of `global.domain` in `deploy/gitops/clusters/ovhcloud/dev/apps/srdp-values.yaml`.
 4. Connect to the mesh and get the address of the ops load balancer.
    It is the output `ops_lb_ip` of OpenTofu, which the recipe `padd-netcheck` reads in the same way.
@@ -3146,7 +3154,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.18`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.21`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -3397,9 +3405,9 @@ The workflow runs these jobs in order:
    It checks that both versions are free before the first push.
 5. `verify` pulls every image and both charts without a login, runs `cosign verify` and runs `helm show chart`.
 
-A new package on ghcr.io is private, so `verify` fails on the first release that has it.
-This applies to `dagster-webserver`, `marimo` and `cbs-example`.
-Set the visibility of the package to public once, then run the job again.
+The `verify` job fails when a new package on ghcr.io is private.
+In that case, set the visibility of the package to public once, then run the job again.
+In release `0.1.0-rc.18`, the new packages `dagster-webserver`, `marimo` and `cbs-example` were public at once, and `verify` passed.
 
 The Dockerfiles build on `dhi.io`.
 The workflow logs in with the repository secrets `DHI_USERNAME` and `DHI_TOKEN`.
@@ -3511,7 +3519,10 @@ The chart fails the render when it does.
 
 Follow these steps once, when an installation upgrades to the first release with the role `platform-admin`.
 From that release, Dagster, the SQL console and the table previews of the API need that role.
+Marquez and Grafana need it from chart `0.1.0-rc.20`.
 The HR dashboard needs `hr-reader` or `platform-admin`.
+The developer portal needs one of the same two roles.
+On dev, its route comes from git and not from the chart, as [Public entry of the gateway on dev](#public-entry-of-the-gateway-on-dev) describes.
 
 1. Create the role before the upgrade, with the code of the new release.
    Run `just docker-oidc` on Compose, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
@@ -3526,11 +3537,27 @@ The HR dashboard needs `hr-reader` or `platform-admin`.
 5. Ask each user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
 
 An old session has a token without the role, so step 5 is necessary.
-Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster or the SQL console.
+Traefik asks the API for the role check, so keep `api.enabled` on when you use Dagster, the SQL console, Marquez or Grafana.
 
 On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names the middlewares of the role check.
 These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
 To go back to an older chart, revert the chart pin and the middlewares in one commit.
+
+### Upgrade to the new login settings
+
+Follow these steps once, when an installation upgrades to chart `0.1.0-rc.21` or newer from an older chart.
+
+1. Upgrade the installation.
+2. Run `just docker-oidc` on Compose, `just demo-host-oidc` on the demo-host, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
+   On another cluster, run the command `oidc-kind` of `src/srdp/setup/local_secrets.py`, as step D of section 7 shows.
+   On Compose with `docker-compose.prod.yml`, turn on *Ignore unknown Usernames* under *Default settings*, *Login Behavior and Security* in the Zitadel console.
+3. Check that the recipe logs `The login page of Zitadel now gives one answer for every user name.`
+   A second run does not log this line.
+4. Wait 15 minutes, because the login page keeps the login settings in a cache for that time.
+
+A session that is older than 12 hours ends at the upgrade, and the user signs in again.
+A script that opens the hub, Marimo, Quarto or a dashboard without a role check with a bearer token stops working.
+Such a script can call the API instead.
 
 ### Upgrade to the new Dagster names
 
@@ -3602,15 +3629,11 @@ Two chains can then load the same rows.
    ```
 
 3. Follow the run with `gh run watch <run-id> --exit-status`.
-4. After the first release, set each new package to public.
+4. If `verify` fails on a new package, set that package to public.
    GitHub has no API for this step.
    Open `https://github.com/orgs/ceferonl/packages/container/<package>/settings` and choose **Change visibility**.
-   Do this for `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard` and `charts/srdp-chart`.
-   The first release with the integration layer adds seven new packages.
-   They are `kafka-connect`, `uc3`, `camel`, `soap-stub`, `uc3-sftp-receiver`, `gravitee-setup` and `charts/integration-chart`.
-   The first release after `0.1.0-rc.17` adds `dagster-webserver`, `marimo` and `cbs-example`.
    Write the `/` in a chart name as `%2F` in the URL.
-5. Run `gh run rerun <run-id> --failed`.
+5. After a change of visibility, run `gh run rerun <run-id> --failed`.
    The `verify` job fails on the anonymous pull until every new package is public.
    The rerun needs the digest artifacts of that run, which stay for 30 days.
 
