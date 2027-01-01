@@ -28,7 +28,6 @@ De sectie [Public entry of the gateway on dev](../06-deployment.md#public-entry-
 ## Keuzes voor de portal en Gravitee
 
 De portal staat achter de login van het platform en vraagt de basisrol `platform-user` of `platform-admin`.
-Dev vraagt nog `hr-reader` of `platform-admin`, tot [de upgrade naar de basisrol](../06-deployment.md#upgrade-to-the-base-role).
 Traefik controleert de rol voor de pagina en voor de API onder `/portal/`.
 Zonder sessie stuurt de pagina door naar de login, en geeft de API 401.
 Zonder rol geven beide 403.

@@ -21,3 +21,61 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: traefik
+---
+# Each operator route asks oauth2-proxy for the login, also through the private Traefik.
+# The chart has its own policy for the public Traefik. It is here too, because this policy can arrive before the chart.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: private-login
+  namespace: srdp
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: oauth2-proxy
+      app.kubernetes.io/instance: srdp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik-private
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: srdp-srdp
+      ports:
+        - protocol: TCP
+          port: 4180
+---
+# Each operator route asks the API for the role. The public Traefik is here for the same reason as above.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: private-role
+  namespace: srdp
+spec:
+  podSelector:
+    matchLabels:
+      app: api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik-private
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: srdp-srdp
+      ports:
+        - protocol: TCP
+          port: 8000

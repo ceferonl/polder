@@ -451,7 +451,10 @@ def test_routes_are_private(env: str) -> None:
 
 @pytest.mark.parametrize("env", OPENMETADATA_LEAVES)
 def test_route_middlewares(env: str) -> None:
-    """The callback has no login, the API gets no error page and the UI gets both middlewares."""
+    """The callback has no login, the API and the UI ask for the base role, and only the UI gets the login page."""
+    gate = ",".join(
+        f"srdp-{name}@kubernetescrd" for name in ("oauth-auth-token", "require-platform-user", "strip-access-token")
+    )
     routes = {}
     for ingress in component_docs(env, "Ingress").values():
         [rule] = ingress["spec"]["rules"]
@@ -464,8 +467,8 @@ def test_route_middlewares(env: str) -> None:
         )
     assert routes == {
         "/oauth2": ("srdp-oauth2-proxy:80", None, "true"),
-        "/api": ("openmetadata:8585", "srdp-oauth-auth@kubernetescrd", None),
-        "/": ("openmetadata:8585", "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd", None),
+        "/api": ("openmetadata:8585", gate, None),
+        "/": ("openmetadata:8585", f"srdp-oauth-login-errors@kubernetescrd,{gate}", None),
     }
 
 
