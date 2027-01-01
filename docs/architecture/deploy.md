@@ -11,7 +11,7 @@ paths:
   - path: src/srdp/hub
     summary: Toont de startpagina met een overzicht van de onderdelen van het platform.
   - path: config/traefik
-    summary: Stelt de routering en TLS van Traefik in.
+    summary: Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in.
   - path: config/haproxy
     summary: Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen.
   - path: config/prometheus
@@ -43,7 +43,7 @@ paths:
 | [src/srdp/setup](../../src/srdp/setup) | Bereidt een omgeving voor met herhaalbare stappen voor databases, opslag, sleutels en het beheer van omgevingen. |
 | [src/srdp/backup](../../src/srdp/backup) | Kopieert een Postgres-dump en de DuckLake-bestanden als één paar naar de back-upbucket. |
 | [src/srdp/hub](../../src/srdp/hub) | Toont de startpagina met een overzicht van de onderdelen van het platform. |
-| [config/traefik](../../config/traefik) | Stelt de routering en TLS van Traefik in. |
+| [config/traefik](../../config/traefik) | Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in. |
 | [config/haproxy](../../config/haproxy) | Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen. |
 | [config/prometheus](../../config/prometheus) | Stelt in welke doelen Prometheus uitleest. |
 | [config/grafana](../../config/grafana) | Bevat de dashboards en databronnen van Grafana. |
@@ -121,7 +121,7 @@ Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één ve
 ### Omgeving, regio en domein
 
 De demo is één Compose-stack op één machine, met één container per dienst en met namen volgens [de regel voor `srdp`](../reference/srdp.md#waar-srdp-in-een-naam-blijft).
-De databases van het platform delen één PostgreSQL (`srdp-postgres`).
+De databases van het platform delen één PostgreSQL (`srdp-postgres`), met 1 GB [gedeeld geheugen](../07-troubleshooting.md#an-asset-fails-with-could-not-resize-shared-memory-segment).
 De HR-bron, Gravitee en OpenMetadata hebben elk een eigen PostgreSQL-container.
 Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)), voor back-up, herstel en minder gedeelde uitval.
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).

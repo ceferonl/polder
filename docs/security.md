@@ -169,6 +169,56 @@ To turn self-registration off on an existing installation:
 3. Turn off *User Registration allowed*.
 4. Turn off *Organization Registration allowed*.
 
+### Limit on login attempts
+
+Traefik limits the login attempts of each client address on `auth.<domain>`.
+One address can make 30 attempts at once.
+While its attempts continue, it gets 10 new attempts per minute.
+Traefik answers a request above the limit with HTTP 429, and the request does not reach Zitadel.
+
+The limit counts each form that the login page sends, and each request to the Zitadel API that checks a password.
+Pages, scripts, OIDC discovery, signing keys and token requests do not count.
+The login page and the API each have their own count.
+
+A login with a password or through Entra takes two attempts.
+So 15 colleagues behind one address can sign in at the same moment, and then five more per minute.
+That is about 150 colleagues in half an hour.
+A session lasts 12 hours, so most users sign in once a day.
+
+To change the limit:
+
+1. Estimate how many people behind one address sign in at the same moment.
+2. Set the burst to two times that number.
+3. On Compose and on kind, set `attempts_per_minute` and `attempts_burst` in the `[login]` table of `srdp.toml`.
+4. On another cluster, set `loginRateLimit.perMinute` and `loginRateLimit.burst` in the values of the chart.
+5. Deploy again with the recipe of your target.
+
+Keep both numbers as low as your organization allows, because a higher number also gives an attacker more guesses.
+The value 0 for the number per minute turns the limit off.
+
+Traefik counts the address of the connection and ignores `X-Forwarded-For`.
+An IPv6 client counts as its `/64` network.
+The address depends on the target:
+
+| Target | Address that Traefik counts |
+|:---|:---|
+| Path C on OVHcloud | The client, from the PROXY header of the load balancer. Traefik trusts that header only from the subnet of the environment. |
+| Another cluster with a load balancer | The client, when the Service of Traefik has `externalTrafficPolicy: Local` and the load balancer keeps the source address. `values-prod.example.yaml` sets the first part. |
+| Compose under rootless Podman, as on the demo-host | One address for all clients outside the stack, so they share one limit. |
+
+A load balancer that replaces the source address needs the PROXY protocol on both sides.
+Without it, all users share one limit.
+Rootful Docker, Docker Desktop, kind and the load balancers of other clouds are not tested.
+
+Each Traefik pod keeps its own count in memory.
+The chart runs one pod.
+With more pods, one address gets the limit once per pod, and a restart clears the count.
+
+Zitadel can also lock an account after a number of wrong passwords.
+That policy is off by default in Zitadel, and SRDP leaves it off, as [ADR-0014](adr/0014-ingress-and-login.md#when-the-login-fails) decides.
+With the policy on, anyone who knows a login name can lock a colleague out.
+The limit makes guessing slower, and it does not replace a strong password and MFA.
+
 ### Give an administrator access
 
 The recipes that create the OIDC client also create the role `platform-admin`.

@@ -109,8 +109,8 @@ On Compose, the operator uses a shell on the host.
 Two rules keep Zitadel itself recoverable.
 
 - At least two human admins exist, and both use MFA.
-- The password lockout stays off, because the login page is reachable for everyone and anyone could lock an admin account.
-  MFA and a planned rate-limit middleware on the login paths in Traefik protect against password guessing.
+- The password lockout stays off, which is the default of Zitadel 4.23.2, because the login page is reachable for everyone and anyone could lock an admin account.
+  MFA and the [limit on login attempts](../security.md#limit-on-login-attempts) in Traefik protect against password guessing.
 
 OIDC bootstrap and platform secret generation decide how SRDP creates and restores the admin role.
 Recovery of Zitadel itself, such as a changed master key or a restore from backup, is covered separately.
@@ -150,7 +150,6 @@ The same test fails when a route points at the read-write Dagster webserver.
 
 ## Not verified
 
-- Whether Zitadel ships with the password lockout off.
 - Whether Traefik's CRD provider filters `IngressRoute` objects by `spec.ingressClassName`, or only by the `kubernetes.io/ingress.class` annotation.
 
 ## Related

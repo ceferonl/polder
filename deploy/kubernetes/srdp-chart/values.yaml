@@ -1112,6 +1112,15 @@ quarto:
 zitadelIngressRoute:
   annotations: {}
 
+# Limit on login attempts per client address, on the login page and on the Zitadel API that checks a password.
+# The defaults match [login] in srdp.toml, a test checks. See docs/security.md, "Limit on login attempts".
+# Traefik must see the address of the client: set externalTrafficPolicy Local, or the PROXY protocol, on its Service.
+loginRateLimit:
+  # Attempts per minute that one address keeps. 0 turns the limit off.
+  perMinute: 10
+  # Attempts that one address can make at once. A login with a password takes two.
+  burst: 30
+
 # Setup: database/role bootstrap Job
 setup:
   resources:

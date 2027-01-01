@@ -146,6 +146,16 @@ icon: lucide/life-buoy
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
+### The login page shows `An internal error occurred`
+
+- Possible cause: one client address made more login attempts than the limit allows, and Traefik answers HTTP 429.
+  The access log of Traefik shows the 429, and the network tab of the browser shows it too.
+  Behind a shared address, such as an office network, the attempts of all colleagues count together.
+- Wait one minute, and then sign in again.
+- If this happens often, raise the limit as [Limit on login attempts](security.md#limit-on-login-attempts) describes.
+- If users at different locations get the error at the same moment, look at the client address in the access log of Traefik.
+  One address for all users means that the load balancer does not give Traefik the address of the client.
+
 ### Dagster, the SQL console, Marquez or Grafana refuses access
 
 - A page that names a role means that your account does not have that role.
@@ -208,6 +218,24 @@ icon: lucide/life-buoy
 - Fix: Check the logs of the setup Job (`kubectl -n srdp logs job/srdp-setup`) or service (`docker logs srdp-setup`) and rerun the deploy.
   Setup grants the rights and creates the catalog tables on every run.
 - With `setup.manageDatabases: false`, grant the rights yourself, as the deployment page describes.
+
+### An asset fails with `could not resize shared memory segment`
+
+An asset stops with `Failed to probe DuckLake metadata`, and the message ends with `No space left on device`.
+Postgres has no room left in `/dev/shm`.
+Each connection to DuckLake reads the whole catalog, and Postgres uses `/dev/shm` for the parallel part of that query.
+The use grows with the number of tables in the catalog and with the number of steps that run at the same time.
+
+The Compose stack gives Postgres 1 GB since #718.
+An older stack has the default of the container engine, which is 64 MB.
+
+1. Show the size and the use.
+
+   ```bash
+   docker exec srdp-postgres df -h /dev/shm
+   ```
+
+2. Deploy the current version of the stack, so that Compose creates the Postgres container again with 1 GB.
 
 ### The nightly backup fails with `LakeLockedError`
 

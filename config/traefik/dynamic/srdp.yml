@@ -38,6 +38,25 @@ http:
       rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) && PathPrefix(`/ui/v2/login`))'
       middlewares:
         - "no-encoded-slash"
+    # The form posts of the login page, each at most one password. Pages and assets are GET requests and stay free.
+    zitadel-login-attempts:
+      entryPoints:
+        - "websecure"
+      service: "zitadel-login"
+      rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) && PathPrefix(`/ui/v2/login`) && Method(`POST`))'
+      middlewares:
+        - "no-encoded-slash"
+        - "login-rate-limit"
+    # The other requests to Zitadel that check a password. Token requests stay free.
+    # The chart has the same rule in zitadel-ingressroute.yaml.
+    zitadel-password-checks:
+      entryPoints:
+        - "websecure"
+      service: "zitadel"
+      rule: 'Host(`auth.{{ env "SRDP_DOMAIN" }}`) && (((Method(`POST`) || Method(`PATCH`)) && (PathPrefix(`/v2/sessions`) || PathPrefix(`/v2beta/sessions`))) || (Method(`PUT`) && Path(`/auth/v1/users/me/password`)) || (Method(`POST`) && (PathPrefix(`/ui/login`) || PathRegexp(`^/v2(beta)?/users/[^/]+/password$`) || PathRegexp(`^/zitadel\.session\.v2(beta)?\.SessionService/(Create|Set)Session$`) || PathRegexp(`^/zitadel\.user\.v2(beta)?\.UserService/SetPassword$`) || Path(`/zitadel.auth.v1.AuthService/UpdateMyPassword`))))'
+      middlewares:
+        - "no-encoded-slash"
+        - "login-rate-limit"
     oauth2-proxy:
       service: "oauth2-proxy"
       rule: '(Host(`auth.{{ env "SRDP_DOMAIN" }}`) || Host(`marimo.{{ env "SRDP_DOMAIN" }}`) || Host(`dagster.{{ env "SRDP_DOMAIN" }}`) || Host(`streamlit.{{ env "SRDP_DOMAIN" }}`) || Host(`{{ env "SRDP_DOMAIN" }}`) || Host(`marquez.{{ env "SRDP_DOMAIN" }}`) || Host(`api.{{ env "SRDP_DOMAIN" }}`) || Host(`duckdb.{{ env "SRDP_DOMAIN" }}`)) && PathPrefix(`/oauth2/`)'
@@ -177,6 +196,16 @@ http:
     no-encoded-slash:
       encodedCharacters:
         allowEncodedSlash: false
+    # Counts per address of the connection, so a client cannot choose its address with X-Forwarded-For.
+    # Each router counts by itself. An IPv6 client counts as its /64 network.
+    login-rate-limit:
+      rateLimit:
+        average: '{{ env "SRDP_LOGIN_ATTEMPTS_PER_MINUTE" }}'
+        period: "1m"
+        burst: '{{ env "SRDP_LOGIN_ATTEMPTS_BURST" }}'
+        sourceCriterion:
+          ipStrategy:
+            ipv6Subnet: 64
     zitadel-auth:
       forwardAuth:
         address: "http://oauth2-proxy:4180/oauth2/auth"

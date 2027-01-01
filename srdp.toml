@@ -17,6 +17,15 @@ project_registry = "ghcr.io/ceferonl"
 # values derived from it) must match it, a test checks.
 domain = "srdp.localhost"
 
+# The limit on login attempts per client address. The Justfile passes it to Docker Compose
+# and to the local kind deploy. Other Kubernetes deploys set loginRateLimit in their values.
+# The defaults in docker-compose.yml and in the chart must match it, a test checks.
+[login]
+# Attempts per minute that one address keeps. 0 turns the limit off.
+attempts_per_minute = 10
+# Attempts that one address can make at once. A login with a password takes two.
+attempts_burst = 30
+
 # Read by the srdp-setup service. The chart keeps its own copy in
 # setup.databases, keep them in step.
 [setup]
