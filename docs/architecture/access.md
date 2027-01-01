@@ -207,9 +207,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Met Iceberg krijgen deze vier apps in Compose geen schrijfsecret van Iceberg: `tests/deploy/test_compose_iceberg.py:test_apps_get_no_iceberg_writer_secret`.
 - Alleen de API krijgt het toegangstoken van de gebruiker door: `tests/deploy/test_chart.py:test_only_the_api_gets_the_token`.
 - Geen app achter de login krijgt cookies, behalve OpenMetadata, dat zijn eigen sessie in een cookie bewaart: `tests/deploy/test_chart.py:test_no_app_receives_the_login_cookie`.
-- Dagster en de SQL-console vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role` en `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`.
-- Marquez vraagt `platform-admin`: `test_marquez_asks_for_the_role` in `tests/deploy/test_compose_access.py` en `tests/deploy/test_chart.py`.
-- Grafana vraagt `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role` en `tests/deploy/test_chart.py:test_monitoring_grafana_asks_for_the_role`.
+- Dagster, de SQL-console, Marquez en Grafana vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role`, `tests/deploy/test_compose_access.py:test_marquez_asks_for_the_role`, `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`, `tests/deploy/test_chart.py:test_marquez_asks_for_the_role` en `tests/deploy/test_chart.py:test_monitoring_grafana_asks_for_the_role`.
 - Compose en de chart vragen dezelfde rollen: `tests/deploy/test_chart.py:test_role_gates_match_compose`.
 - Zelfregistratie staat uit in een nieuwe Zitadel uit de chart: `tests/deploy/test_chart.py:test_self_registration_is_off`.
 - In de chart voor pad C noemt de pod van elke app en elke code location van het lake alleen het S3-secret van die dienst: `tests/deploy/test_chart.py:test_padc_service_reads_only_its_s3_key`.
