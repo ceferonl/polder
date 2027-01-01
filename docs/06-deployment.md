@@ -1290,7 +1290,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.23`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.24`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2475,7 +2475,7 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
-Dev pins chart `0.1.0-rc.23`, which has the role check of `platform-admin`.
+Dev pins chart `0.1.0-rc.24`, which has the role check of `platform-admin`.
 A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
 
 | Step of that section | On a new dev |
@@ -2732,7 +2732,7 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.23`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.24`, which has the monitoring and the alerts.
 
 This state was measured on 2026-12-25, when dev pinned an older chart.
 
@@ -2920,7 +2920,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.23`, which reads this value.
+Dev pins chart `0.1.0-rc.24`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3173,7 +3173,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.23`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.24`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
@@ -3564,7 +3564,8 @@ To go back to an older chart, revert the chart pin and the middlewares in one co
 
 ### Upgrade to the base role
 
-Follow these steps once, when an installation upgrades to the first release with the role `platform-user`.
+Follow these steps once, when an installation upgrades to platform release `0.1.0-rc.24` or newer from an older release.
+That release is the first one with the role `platform-user`.
 From that release, every app behind the sign-in asks for a role, except the hub.
 A user without a role gets a page that names the role.
 An installation without `platform-admin` first follows [Upgrade to the role check](#upgrade-to-the-role-check).
@@ -3597,7 +3598,8 @@ The extra role can stay in Zitadel.
 
 ### Upgrade to the network policies
 
-Follow these steps once, when a Kubernetes installation upgrades to the first release with `networkPolicies` in the chart.
+Follow these steps once, when a Kubernetes installation upgrades to chart `0.1.0-rc.24` or newer from an older chart.
+That chart is the first one with `networkPolicies`.
 From that release, a pod in the namespace `srdp` accepts only the connections in [Connections between services](security.md#connections-between-services).
 
 1. Find your own pods and clients that connect to a pod in the namespace `srdp`, such as a second ingress controller, a backup Job or an external Prometheus.
