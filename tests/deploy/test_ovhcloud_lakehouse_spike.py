@@ -637,12 +637,19 @@ def test_failed_dump_leaves_no_file(tmp_path: Path) -> None:
     assert not [call for call in calls if "lh_chain.py" in call]
 
 
+START_OVER = (
+    "start over with: just spike-lakehouse-destroy, then just spike-lakehouse-local, then just spike-lakehouse-up"
+)
+
+
 def test_ovh_chain_needs_the_dump(tmp_path: Path) -> None:
     """Without the dump of the local run, ovh stops before it touches the source or the lake."""
     write_dump(tmp_path, 1)
     result, calls = run_chain(tmp_path, "ovh", "chain2")
     assert result.returncode == 1, result.stderr
     assert "source-2.sql is missing" in result.stderr
+    # The local rehearsal refuses while the cloud file names a lakehouse, so the lakehouse goes first.
+    assert START_OVER in result.stderr
     assert [call for call in calls if not call.startswith("ps ")] == []
 
 
@@ -726,13 +733,16 @@ def api_prints(cloud: Cloud, code: int, *extra: str, before: str = "") -> None:
 
 
 def run_signalled(cloud: Cloud, *recipe: str) -> subprocess.CompletedProcess[str]:
-    """Run a recipe in its own process group, which one of its stubs signals, as Ctrl-C does."""
+    """Run a recipe in its own process group, which one of its stubs signals, as Ctrl-C does.
+
+    A stub that runs in another group finds the ID of this group in ``RECIPE_GROUP``.
+    """
     just = shutil.which("just")
     if just is None:
         pytest.skip("needs just")
     # Fixed argv, no shell: every argument comes from this test module.
     return subprocess.run(  # noqa: S603
-        [just, *recipe],
+        ["/bin/sh", "-c", 'export RECIPE_GROUP=$$; exec "$@"', "sh", just, *recipe],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -900,6 +910,15 @@ def test_resume_skips_the_reference(cloud: Cloud) -> None:
     assert seen == "id=lake-1"
 
 
+def test_up_without_reference_names_destroy(cloud: Cloud) -> None:
+    """With a lakehouse in the cloud file, the local rehearsal would refuse, so the lakehouse goes first."""
+    write_all(cloud)
+    cloud.stub("docker", 'case "$*" in *"lh_chain.py reference"*) exit 3 ;; esac')
+    result = run_just("spike-lakehouse-up", env=cloud.env)
+    assert result.returncode == 1, result.stderr
+    assert START_OVER in result.stderr
+
+
 def test_up_refuses_unknown_mode(cloud: Cloud) -> None:
     """A mode other than new or resume calls nothing."""
     result = run_just("spike-lakehouse-up", "again", env=cloud.env)
@@ -991,10 +1010,8 @@ def test_destroy_goes_on_after_a_wait(cloud: Cloud) -> None:
 def test_destroy_interrupted_after_the_delete(cloud: Cloud, sent: str, during: str) -> None:
     """After the delete, an interrupted `destroy` says that only the clean-up is left, and keeps every file."""
     files = write_all(cloud)
-    # The stub runs in the group of the time limit, and the session of the test has the ID of the group of the recipe.
-    cloud.stub(
-        "docker", f'case "$*" in *"{during}"*) kill -s {sent} -- "-$(ps -o sid= -p $$ | tr -d " ")"; sleep 5 ;; esac'
-    )
+    # The stub runs in the group of the time limit, so it names the group of the recipe.
+    cloud.stub("docker", f'case "$*" in *"{during}"*) kill -s {sent} -- "-$RECIPE_GROUP"; sleep 5 ;; esac')
     result = run_signalled(cloud, "spike-lakehouse-destroy")
     assert result.returncode != 0
     assert "the lakehouse is deleted" in result.stderr

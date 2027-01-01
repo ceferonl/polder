@@ -305,7 +305,7 @@ def test_reset_needs_both_duckdb_tables(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(lh_probes, "_probe_tables", lambda _conn: [("spike_probe", "duck_probe")])
     monkeypatch.setattr(lh_probes, "_locations", lambda _path, _tables: {})
     lh_probes.tables_part(lh_probes.Recorder(path), tmp_path / "findings.json")
-    [reset] = [result for result in lh_report.read_results(path) if result.step == "reset"]
+    reset = {result.step: result for result in lh_report.read_results(path)}["reset"]
     assert reset.outcome == "fails"
     assert "spike_probe_two.duck_probe" in reset.detail
 
@@ -324,6 +324,49 @@ def test_sql_endpoint_needs_rows(tmp_path, monkeypatch, rows: int, outcome: str)
     monkeypatch.setattr(lh_probes, "_count", lambda *_args: rows)
     lh_probes.sql_part(lh_probes.Recorder(path), tmp_path / "findings.json")
     assert lh_report.read_results(path)[-1].outcome == outcome
+
+
+@pytest.mark.parametrize(
+    ("part", "dies_in", "steps"),
+    [
+        ("catalog", "sign_in", ["sign-in", "schema-create", "schema-drop", "technical-schema"]),
+        (
+            "tables",
+            "_create_tables",
+            [
+                "table-create",
+                "table-location",
+                "table-replace",
+                "version-read",
+                "dlt-load",
+                "dlt-resume",
+                "reader-reads",
+                "reader-write-catalog",
+                "reader-write-bucket",
+                "reset",
+                "reset-files",
+            ],
+        ),
+        ("sql", "_sql_endpoint", ["sql-endpoint"]),
+    ],
+)
+def test_part_that_dies_keeps_no_old_pass(tmp_path, monkeypatch, part: str, dies_in: str, steps: list[str]) -> None:
+    """After a part that stops halfway, no step of it has the outcome of an earlier run, and other steps do."""
+    path = tmp_path / "steps.jsonl"
+    earlier = lh_report.Recorder(path)
+    for step in {"sign-in", "chain-1", *steps}:
+        earlier.add(lh_report.StepResult(step=step, outcome="works", seconds=1))
+
+    def die(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setenv("LH_RESULTS", str(tmp_path))
+    monkeypatch.setattr(lh_probes, dies_in, die)
+    with pytest.raises(KeyboardInterrupt):
+        lh_probes.main([part])
+    latest = {result.step: (result.outcome, result.detail) for result in lh_report.read_results(path)}
+    assert {step: latest[step] for step in steps} == dict.fromkeys(steps, ("fails", "did not finish"))
+    assert latest["chain-1"] == ("works", "")
 
 
 @pytest.mark.parametrize("account", ["writer", "admin"])

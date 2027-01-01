@@ -243,6 +243,7 @@ Volg dan de melding van het recept, of draai het opnieuw als er geen melding is.
 Na een afgebroken `just spike-lakehouse-up` gaat `just spike-lakehouse-up resume` verder.
 Een mislukte proef of controle geeft exitcode 0, dus lees altijd de tabel van `just spike-lakehouse-run <doel> report`, met `local` of `ovh` als doel.
 Alleen het deel `schemas` geeft wel een foutcode als API v2 de schema's niet maakt.
+Breekt een deel halverwege af, dan staan de stappen die niet klaar zijn in die tabel als `fails`, met `did not finish`.
 
 1. Controleer de regio, de rechten en de lijst van lakehouses met `just spike-lakehouse-check`.
 2. Draai opzet A lokaal met `just spike-lakehouse-local`, op dezelfde dag (UTC) als de run op OVHcloud.

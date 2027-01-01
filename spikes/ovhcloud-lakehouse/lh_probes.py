@@ -21,7 +21,7 @@ from urllib.parse import SplitResult, urlsplit
 import dlt
 import duckdb
 import requests
-from lh_report import STEPS_FILE, Noted, Recorder
+from lh_report import STEPS_FILE, Noted, Recorder, Step
 from lh_workaround import FINDINGS_FILE, PROBE_SCHEMAS, Findings, apply, read_findings, write_findings
 from pyarrow import fs
 from pydantic import BaseModel, ConfigDict, Field, Secret
@@ -326,11 +326,14 @@ def catalog_part(recorder: Recorder, path: Path) -> None:
         noted = schema_step(path, functools.partial(_create_schema, schema), CLOCK)
         return Noted(noted.outcome, "; ".join(filter(None, [schema, noted.detail])))
 
-    recorder.run("sign-in", signed_in)
-    recorder.run("schema-create", schema_created, needs=["sign-in"])
     drop = functools.partial(_drop_schema, schema)
-    recorder.run("schema-drop", lambda: schema_step(path, drop), needs=["schema-create"])
-    recorder.run("technical-schema", lambda: technical_schema_step(path, _create_technical_schema), needs=["sign-in"])
+    steps = [
+        Step("sign-in", signed_in),
+        Step("schema-create", schema_created, needs=["sign-in"]),
+        Step("schema-drop", lambda: schema_step(path, drop), needs=["schema-create"]),
+        Step("technical-schema", lambda: technical_schema_step(path, _create_technical_schema), needs=["sign-in"]),
+    ]
+    recorder.run_all(steps)
 
 
 # ---------------------------------------------------------------------------
@@ -680,17 +683,20 @@ def tables_part(recorder: Recorder, path: Path) -> None:
         kept = [directory for directory in listed["duckdb"] if not directory.startswith(f"{listed['dlt'][0]}/")]
         return judge_reset(before, files(listed["dlt"]), files(kept))
 
-    recorder.run("table-create", lambda: _create_tables(path), needs=["sign-in"])
-    recorder.run("table-location", lambda: _find_location(path), needs=["table-create"])
-    recorder.run("table-replace", lambda: _replace_table(path), needs=["table-create"])
-    recorder.run("version-read", lambda: _read_versions(path), needs=["table-replace"])
-    recorder.run("dlt-load", lambda: _first_load(path), needs=["table-location"])
-    recorder.run("dlt-resume", lambda: _resumed_load(path), needs=["dlt-load"])
-    recorder.run("reader-reads", lambda: _reader_reads(path), needs=["table-create"])
-    recorder.run("reader-write-catalog", lambda: _reader_insert(path), needs=["reader-reads"])
-    recorder.run("reader-write-bucket", lambda: _reader_put(path), needs=["reader-reads"])
-    recorder.run("reset", reset, needs=["table-create"])
-    recorder.run("reset-files", reset_files, needs=["reset", "dlt-load"])
+    steps = [
+        Step("table-create", lambda: _create_tables(path), needs=["sign-in"]),
+        Step("table-location", lambda: _find_location(path), needs=["table-create"]),
+        Step("table-replace", lambda: _replace_table(path), needs=["table-create"]),
+        Step("version-read", lambda: _read_versions(path), needs=["table-replace"]),
+        Step("dlt-load", lambda: _first_load(path), needs=["table-location"]),
+        Step("dlt-resume", lambda: _resumed_load(path), needs=["dlt-load"]),
+        Step("reader-reads", lambda: _reader_reads(path), needs=["table-create"]),
+        Step("reader-write-catalog", lambda: _reader_insert(path), needs=["reader-reads"]),
+        Step("reader-write-bucket", lambda: _reader_put(path), needs=["reader-reads"]),
+        Step("reset", reset, needs=["table-create"]),
+        Step("reset-files", reset_files, needs=["reset", "dlt-load"]),
+    ]
+    recorder.run_all(steps)
 
 
 # ---------------------------------------------------------------------------
@@ -790,7 +796,7 @@ def _sql_endpoint(path: Path) -> Noted | str:
 
 def sql_part(recorder: Recorder, path: Path) -> None:
     """Read a gold table through the SQL endpoint of the lakehouse."""
-    recorder.run("sql-endpoint", lambda: _sql_endpoint(path), needs=["sign-in"])
+    recorder.run_all([Step("sql-endpoint", lambda: _sql_endpoint(path), needs=["sign-in"])])
 
 
 PARTS = {"catalog": catalog_part, "tables": tables_part, "sql": sql_part}

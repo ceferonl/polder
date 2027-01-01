@@ -3056,6 +3056,9 @@ if [ -e "$cloud" ]; then
 fi
 '''
 
+# Way out when the local rehearsal is missing while the cloud secrets file names a lakehouse, because the rehearsal then refuses.
+_spike_lakehouse_start_over := 'start over with: just spike-lakehouse-destroy, then just spike-lakehouse-local, then just spike-lakehouse-up'
+
 # Recipe lines that remove the Compose project of the lakehouse spike, and then the local secrets and dumps that belong to its volumes.
 _spike_lakehouse_remove_local := _spike_lakehouse_limit + ' 60 just _spike-lakehouse-compose local --profile local --profile bootstrap --profile run --profile stack down -v --remove-orphans; rm -f ' + quote(spike_lakehouse_local_secrets) + ' ' + quote(spike_lakehouse_local_secrets + '.bak') + '; rm -rf ' + quote(spike_lakehouse_dumps)
 
@@ -3203,7 +3206,7 @@ spike-lakehouse-run target part:
 	    # docker wait answers 0 for a container that never started.
 	    if [ -n "$created" ]; then docker rm "$name" > /dev/null; container=""; fi
 	    if [ -z "$container" ]; then
-	      if [ "$target" = ovh ] && [ ! -f "$dump" ]; then echo "$dump is missing, run just spike-lakehouse-local first" >&2; exit 1; fi
+	      if [ "$target" = ovh ] && [ ! -f "$dump" ]; then echo "$dump is missing, {{_spike_lakehouse_start_over}}" >&2; exit 1; fi
 	      # Without this record, an earlier outcome would stand when this run dies before it records its own.
 	      runner /spike/lh_report.py unfinished "chain-$n"
 	      if [ "$target" = ovh ]; then
@@ -3407,7 +3410,12 @@ spike-lakehouse-up mode='new':
 	  # lh_chain.py refuses with 3.
 	  case "$code" in
 	    0) ;;
-	    3) echo "no local reference of today, run just spike-lakehouse-local first" >&2; exit 1 ;;
+	    3)
+	      way="run just spike-lakehouse-local first"
+	      if [ -n "$(get LAKEHOUSE_SPIKE_ID)" ]; then way="{{_spike_lakehouse_start_over}}"; fi
+	      echo "no local reference of today, $way" >&2
+	      exit 1
+	      ;;
 	    75) echo "the check of the local reference is not done yet, run just spike-lakehouse-up again" >&2; exit 75 ;;
 	    *) echo "the check of the local reference could not run, see the error above" >&2; exit 1 ;;
 	  esac
