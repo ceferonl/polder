@@ -85,7 +85,7 @@ Elke uitrol maakt alle containers opnieuw aan, omdat Compose een gewijzigd besta
 
 ### Kubernetes
 
-`deploy/kubernetes/srdp-chart` is de Helm-chart van het platform.
+`deploy/kubernetes/srdp-chart` is de Helm-chart van het platform, en maakt ook de [NetworkPolicies tussen de pods](../security.md#connections-between-services).
 Lagen van values-bestanden bepalen wat er aanstaat, bijvoorbeeld `values-platform.yaml` voor de platformlaag en `values-hr.yaml` voor HR.
 In de chart voegt de platformlaag alleen het image en de instellingen van de OEAPI-API toe.
 `just kind-up` en `just local-deploy` zetten de chart op een lokaal cluster.

@@ -3,8 +3,8 @@
 Demo-scoped implementation of ADR-0002's "Level 1" unified API surface: enough
 to browse what's in the catalog and what Dagster has been doing, without the
 capability tokens ADR-0002/0008 describe for a production deployment. Sits
-behind the same Traefik/oauth2-proxy edge gate as every other service. The
-routes that read a table also check a role, see `srdp.api.access`.
+behind the same Traefik/oauth2-proxy edge gate as every other service. Each
+route with catalog or Dagster data also checks a role, see `srdp.api.access`.
 
 Only the platform's own, tenant-agnostic endpoints live here. A project adds
 its own endpoints (e.g. `projects/cbs-example/api/app.py`) by building an
@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from srdp.api.access import CatalogAccess, require_table_role
+from srdp.api.access import CatalogAccess, require_base_role, require_table_role
 from srdp.api.access import router as access_router
 from srdp.api.access_log import hide_query_strings
 from srdp.io.lake import LAKE_ALIAS, TECHNICAL_SCHEMA, LakeSettings, get_lake_catalog
@@ -176,7 +176,7 @@ code {{ font-family: "JetBrains Mono", monospace; }}
 </body></html>"""
 
 
-@router.get("/catalog/schemas")
+@router.get("/catalog/schemas", dependencies=[Depends(require_base_role)])
 def list_schemas() -> dict:
     """List every schema in the DuckLake catalog.
 
@@ -192,7 +192,7 @@ def list_schemas() -> dict:
     return {"schemas": [r[0] for r in rows]}
 
 
-@router.get("/catalog/tables")
+@router.get("/catalog/tables", dependencies=[Depends(require_base_role)])
 def list_tables(schema: str | None = None) -> dict:
     """List tables in the DuckLake catalog, optionally filtered to one schema.
 
@@ -278,7 +278,7 @@ def table_preview(schema: str, table: str, limit: int = 10) -> dict:
     return {"schema": schema, "table": table, "rows": rows}
 
 
-@router.get("/dagster/runs")
+@router.get("/dagster/runs", dependencies=[Depends(require_base_role)])
 async def dagster_runs(limit: int = 10) -> dict:
     """Return the most recent Dagster runs.
 
@@ -307,7 +307,7 @@ async def dagster_runs(limit: int = 10) -> dict:
     return {"runs": data["runsOrError"].get("results", [])}
 
 
-@router.get("/dagster/assets")
+@router.get("/dagster/assets", dependencies=[Depends(require_base_role)])
 async def dagster_assets() -> dict:
     """Return the full Dagster asset key list.
 

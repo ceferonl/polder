@@ -15,6 +15,9 @@ spec:
   backoffLimit: 6
   activeDeadlineSeconds: {{ .Values.setup.activeDeadlineSeconds }}
   template:
+    metadata:
+      labels:
+        app: lakekeeper-init
     spec:
       restartPolicy: OnFailure
       automountServiceAccountToken: false

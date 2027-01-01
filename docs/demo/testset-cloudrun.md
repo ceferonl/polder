@@ -76,9 +76,10 @@ De set draait eerst de stappen 0 tot en met 5 van het demoscript (`e2e/test_demo
 Op target `kubernetes` bereikt de set de containers via `kubectl` in plaats van `docker`.
 Die weg is live getest op Azure ([uitkomst](testrun-azure.md#uitkomst-van-de-testrun-van-24-december-2026)).
 De chart zet `CHECK_GRAPHQL_URL` voor `hr` op de Dagster-webserver in de eigen namespace, zodat de set de GraphQL-API van Dagster bereikt.
-Dat geldt voor een Helm-installatie zonder de NetworkPolicy van pad C (`deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml`).
-Die NetworkPolicy laat alleen de privé-Traefik bij de webserver.
-Onder die NetworkPolicy bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
+`values-hr.yaml` opent die verbinding met `networkPolicies.codeLocationsToDagster`, en `values-padc.yaml` sluit haar weer.
+Azure en Scaleway laden `values-padc.yaml` ook en openen de verbinding daarna in hun eigen waarden, in `values-azure.yaml` en in `deploy/gitops/clusters/scaleway/lakehouse/apps/srdp-values.yaml`.
+Op OVHcloud komt alleen de privé-Traefik bij de webserver (`deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml`).
+Daar bereikt de set de GraphQL-API niet, dus target `kubernetes` wordt daar niet groen.
 Op 29 december 2026 draaide het profiel `lakehouse` op OVHcloud dev met chart `0.1.0-rc.18` ([#672](https://github.com/ceferonl/polder/issues/672)).
 Een lokaal hulpscript voerde de GraphQL-aanroepen toen uit in de pod van de webserver, en de NetworkPolicy bleef ongewijzigd.
 Van de 14 tests slaagden er 13.

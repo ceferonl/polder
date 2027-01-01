@@ -11,7 +11,7 @@ De werking staat in [Integratie](../architecture/integration.md#gravitee).
 |---|---|
 | `https://gateway.<domein>/oeapi/persons` | de OEAPI via de gateway, versie 1 (uitgefaseerd) |
 | `https://gateway.<domein>/v2/oeapi/persons` | de OEAPI via de gateway, versie 2 |
-| `https://portal.<domein>/` | de developer portal, alleen-lezen en achter de login met de rol `hr-reader` of `platform-admin` |
+| `https://portal.<domein>/` | de developer portal, alleen-lezen en achter de login met de rol `platform-user` of `platform-admin` |
 | `https://api.<domein>/persons` | de router direct, zoals in pad A |
 
 Het commando `just --evaluate domain` toont het domein.
@@ -27,7 +27,8 @@ De sectie [Public entry of the gateway on dev](../06-deployment.md#public-entry-
 
 ## Keuzes voor de portal en Gravitee
 
-De portal staat achter de login van het platform en vraagt de rol `hr-reader` of `platform-admin`, zoals het HR-dashboard.
+De portal staat achter de login van het platform en vraagt de basisrol `platform-user` of `platform-admin`.
+Dev vraagt nog `hr-reader` of `platform-admin`, tot [de upgrade naar de basisrol](../06-deployment.md#upgrade-to-the-base-role).
 Traefik controleert de rol voor de pagina en voor de API onder `/portal/`.
 Zonder sessie stuurt de pagina door naar de login, en geeft de API 401.
 Zonder rol geven beide 403.

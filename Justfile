@@ -227,7 +227,7 @@ docker-up-release version *args: docker-tls docker-secrets
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose pull
 	cd deploy/docker && SRDP_UID=$(id -u) SRDP_GID=$(id -g) SRDP_DOMAIN='{{domain}}' SRDP_REGISTRY='{{registry}}' SRDP_VERSION='{{version}}' docker compose up {{args}}
 
-# Create or update the oauth2-proxy app and the role platform-admin in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
+# Create or update the oauth2-proxy app and the roles platform-admin and platform-user in the Compose Zitadel, then recreate oauth2-proxy and the API. srdp-setup takes this over in #60.
 docker-oidc: && _api-restart
 	SSL_CERT_FILE="$(mkcert -CAROOT)/rootCA.pem" uv run --no-project python src/srdp/setup/local_secrets.py oidc-compose deploy/docker/.env '{{domain}}'
 	cd deploy/docker && SRDP_DOMAIN='{{domain}}' docker compose up -d --no-deps oauth2-proxy
@@ -4010,7 +4010,7 @@ padc-s3-key-replace env service:
 	echo "  just padc-s3-key-check $env $old_key"
 	finished=yes
 
-# Pad C (#131, #287): create the oauth2-proxy OIDC client in Zitadel, put it in Secret Manager and restart oauth2-proxy. It also sets the Entra IdP and gives demo-user the role hr-reader. Needs the mesh or the break-glass address.
+# Pad C (#131, #287): create the oauth2-proxy OIDC client in Zitadel, put it in Secret Manager and restart oauth2-proxy. It also sets the Entra IdP and gives demo-user the roles hr-reader and platform-user. Needs the mesh or the break-glass address.
 padc-oidc env:
 	#!/usr/bin/env bash
 	env={{quote(env)}}

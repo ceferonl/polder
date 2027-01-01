@@ -120,8 +120,13 @@ zitadel:
             readOnly: true
 
 api:
-  # The NetworkPolicy of the private Traefik layer closes the read-write webserver, and the OEAPI only queries Dagster.
+  # Only the private Traefik reaches the read-write webserver, and the OEAPI only queries Dagster.
   dagsterReadOnlyWebserver: true
+
+# values-hr.yaml opens the read-write webserver for the HR checks.
+# A cloud without a private Traefik opens it again in its own layer.
+networkPolicies:
+  codeLocationsToDagster: false
 
 # The image comes from the platform release, like the Dagster images below.
 marimo:

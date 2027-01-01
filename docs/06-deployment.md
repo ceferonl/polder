@@ -493,7 +493,7 @@ The recipe does these steps.
 4. It waits until Flux, the secrets and each HelmRelease are ready.
    It does not wait for the secrets in [Secrets that come later](#secrets-that-come-later).
 5. It runs `just padc-oidc <env>`, which creates the OIDC client of oauth2-proxy in Zitadel.
-   It also sets the identity provider Microsoft and gives the Entra user `demo-user` the role `hr-reader`.
+   It also sets the identity provider Microsoft and gives the Entra user `demo-user` the roles `hr-reader` and `platform-user`.
 6. It runs `just padc-openmetadata-setup <env>` if the environment has OpenMetadata, as [Pad C: OpenMetadata](#pad-c-openmetadata) describes.
 
 The recipe stops when the hub plan has changes.
@@ -2487,7 +2487,7 @@ A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role
 | 5. Sign in again | Only for a user who signed in before the user got the role. |
 
 Until step 15 is complete, the role check refuses every user on `dagster.ops.<domain>`.
-The Entra user `demo-user` gets only `hr-reader`, so that user has no access to that host.
+The Entra user `demo-user` gets only `hr-reader` and `platform-user`, so that user has no access to that host.
 
 1. Open the pull request that removes `DESTROY`, as step 6 of [Destroy through Atlantis](#destroy-through-atlantis) describes.
 2. Check that Atlantis answers on that pull request.
@@ -2568,7 +2568,7 @@ Compare the results with the measurements of the old dev.
 1. Join your own laptop to the mesh with the steps of [Join the laptops again](#join-the-laptops-again).
    Steps 5 and 10 need the mesh, and the old login server no longer exists.
 2. Sign in one time as `demo-user` with Microsoft, and then run `just padc-oidc dev` again.
-   The new Zitadel does not know this user before the first login, so the first run cannot give the role `hr-reader`.
+   The new Zitadel does not know this user before the first login, so the first run cannot give the roles `hr-reader` and `platform-user`.
    At this first login, fill in *Complete your data* as [Inloggen met Entra](reference/zitadel-entra.md#inloggen-met-entra) describes.
    `just entra-check dev` does not fill in that form, so it cannot do the first login.
    Sign in again after that run, and then run the Entra check with the project ID of the new Zitadel.
@@ -3562,6 +3562,57 @@ On pad C, `deploy/gitops/lakehouse/ovhcloud/traefik-private/ops-ingress.yaml` na
 These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
 To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
+### Upgrade to the base role
+
+Follow these steps once, when an installation upgrades to the first release with the role `platform-user`.
+From that release, every app behind the sign-in asks for a role, except the hub.
+A user without a role gets a page that names the role.
+An installation without `platform-admin` first follows [Upgrade to the role check](#upgrade-to-the-role-check).
+
+1. Create the role before the upgrade, with the code of the new release.
+   Run `just docker-oidc` on Compose, `just demo-host-oidc` on the demo-host, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
+   On the other clusters, run `just prod-demo-accounts`.
+   On Compose with `docker-compose.prod.yml`, add the role `platform-user` to the project `srdp` in the Zitadel console.
+2. Run `just demo-accounts` on Compose or `just demo-host-zitadel` on the demo-host, when that stack has the Entra user.
+   On pad C, step 1 already gives the role to `demo-user`.
+3. Give `platform-user` to each other user, as [Give a user access](security.md#give-a-user-access) describes.
+   A user with `platform-admin` does not need it.
+   A user with only `hr-reader` loses the developer portal without it.
+4. Change `streamlit.requiredRole: ""` in your own values file to `platform-user`, because the chart refuses an empty role.
+5. Upgrade the installation.
+6. Ask each user to open `https://<app>.<domain>/oauth2/sign_in` on each app and to sign in again.
+
+The old release ignores the new role, so steps 1, 2 and 3 change nothing for the users.
+An old session has a token without the new role until it ends, so a user can also do step 6 before step 5.
+
+On dev, the routes of the developer portal and OpenMetadata come from git and not from the chart.
+The middleware `require-platform-user` exists from this release, and a route that names a missing middleware does not work.
+Change these routes therefore in the commit that pins the new chart:
+
+- In `deploy/gitops/clusters/ovhcloud/dev/apps/integration-gateway/srdp-release.yaml`, replace `require-hr-reader` with `require-platform-user` in both portal routes.
+- In `deploy/gitops/openmetadata/base/ingress.yaml`, use the chain `oauth-auth-token`, `require-platform-user` and `strip-access-token` on `/api`, and put `oauth-login-errors` before it on `/`.
+
+To go back to an older chart, revert the pin and these routes in one commit.
+The extra role can stay in Zitadel.
+
+### Upgrade to the network policies
+
+Follow these steps once, when a Kubernetes installation upgrades to the first release with `networkPolicies` in the chart.
+From that release, a pod in the namespace `srdp` accepts only the connections in [Connections between services](security.md#connections-between-services).
+
+1. Find your own pods and clients that connect to a pod in the namespace `srdp`, such as a second ingress controller, a backup Job or an external Prometheus.
+2. Add a NetworkPolicy for each of them to your own deployment, and apply it together with the upgrade.
+   A NetworkPolicy also closes its pod for every client that it does not name.
+   Before the upgrade, it therefore blocks the clients of the chart.
+3. Upgrade the installation.
+4. Sign in, open each app, and start one run in Dagster.
+
+On dev, the private Traefik calls OAuth2-Proxy and the API for the sign-in and the role of each operator route.
+Add a policy for both to `deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml` in the commit that pins the new chart.
+Name the public Traefik in these policies too, so that the sign-in keeps working while Flux upgrades the chart.
+
+To go back, set `networkPolicies.enabled: false`, or pin the older chart.
+
 ### Upgrade to the new login settings
 
 Follow these steps once, when an installation upgrades to chart `0.1.0-rc.21` or newer from an older chart.
@@ -3575,7 +3626,7 @@ Follow these steps once, when an installation upgrades to chart `0.1.0-rc.21` or
 4. Wait 15 minutes, because the login page keeps the login settings in a cache for that time.
 
 A session that is older than 12 hours ends at the upgrade, and the user signs in again.
-A script that opens the hub, Marimo, Quarto or a dashboard without a role check with a bearer token stops working.
+A script that opens the hub, Marimo, Quarto or the base dashboard with a bearer token stops working.
 Such a script can call the API instead.
 
 ### Upgrade to the new topic names

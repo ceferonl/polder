@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Routing for pad D: docker-compose.integration.yml mounts this file next to srdp.yml.
 # The gateway validates the JWT itself, so its router runs no forwardAuth.
-# The portal asks for the login and for hr-reader or platform-admin.
+# The portal asks for the login and for platform-user or platform-admin.
 # Only the portal API under /portal/ of the management API gets a route; the
 # management API under /management/ stays inside the Docker network.
 # The portal page calls that API in the background, and such a call cannot
@@ -27,7 +27,7 @@ http:
         - "no-encoded-slash"
         - "zitadel-login-errors"
         - "zitadel-auth-token"
-        - "require-hr-reader"
+        - "require-platform-user"
         - "strip-access-token"
         - "no-authorization"
         - "no-cookies"
@@ -37,7 +37,7 @@ http:
       middlewares:
         - "no-encoded-slash"
         - "zitadel-auth-token"
-        - "require-hr-reader"
+        - "require-platform-user"
         - "strip-access-token"
         - "no-authorization"
         - "no-cookies"

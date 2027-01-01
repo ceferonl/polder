@@ -18,6 +18,9 @@ spec:
       # A killed `backup` container leaves `dump` waiting, so this ends the Job.
       activeDeadlineSeconds: {{ $b.activeDeadlineSeconds }}
       template:
+        metadata:
+          labels:
+            app: srdp-offsite-backup
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false

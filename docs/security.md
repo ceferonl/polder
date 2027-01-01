@@ -97,23 +97,61 @@ A manifest setting alone does not demonstrate enforcement on a running host or c
 | Secrets and database access | Local credentials come from `.env` and setup provisions database roles. | Consumers reference named Secrets, with distinct DuckLake reader and writer credentials. The code of path C gives each service its own S3 key, as [Pad C: one S3 key per service](06-deployment.md#pad-c-one-s3-key-per-service) describes. | Give each workload only its own credentials and verify denied writes to both catalog and data files. |
 | Container permissions | Services use capability drops and privilege restrictions. | Chart helpers and component values set security contexts, including read-only root filesystems and seccomp profiles for selected workloads. | Check effective permissions on every service and run, including writable mounts. |
 | Workload identity | Host and Docker administration remain trusted capabilities. | The setup Job disables automatic ServiceAccount token mounting, and other components have their own settings. | Limit API access to the Kubernetes workloads that need it and verify their effective RBAC grants. |
-| Network isolation | Published ports and Compose networks define reachable services on one host. | The PostgreSQL dependency supplies its own policies, which allow port 5432 from any source. SRDP does not yet supply a least-privilege policy for connections between its workloads. | Core ships policies for connections between SRDP workloads, as [ADR-0013](adr/0013-platform-state-and-network-needs.md) decides. The operator supplies an enforcing network plugin and the flows to external services. Verify a denied connection. |
+| Network isolation | Published ports and Compose networks define reachable services on one host. | The chart refuses every incoming connection to a pod, and opens each service for its clients, as [Connections between services](#connections-between-services) describes. | The operator supplies an enforcing network plugin and the policies for the traffic to external services, as [ADR-0013](adr/0013-platform-state-and-network-needs.md) decides. Verify a denied connection. |
 | Admission controls | Compose has no cluster admission controller. | Pod security settings describe requested permissions, and cluster admission policy is a separate operator control. | Require compatible workload manifests and demonstrate that production admission rejects an out-of-policy pod. |
 
 Kubernetes adds independent enforcement through workload identity, network policy and admission control.
 Those protections depend on cluster configuration and do not follow from installing the chart alone.
 
+### Connections between services
+
+The chart makes the NetworkPolicies in `deploy/kubernetes/srdp-chart/templates/networkpolicies.yaml`, and they are on by default.
+The policy `srdp-default-deny-ingress` refuses every incoming connection to a pod in the namespace.
+Each policy `srdp-allow-<service>` opens one service for its clients.
+
+| Service | Clients in the chart |
+|:---|:---|
+| Traefik | every client, on HTTP and HTTPS |
+| OAuth2-Proxy, the API, the hub and every app | Traefik |
+| Zitadel | Traefik, its login page and Prometheus |
+| The read-only Dagster webserver | Traefik, and the API when `api.dagsterReadOnlyWebserver` is on |
+| The read-write Dagster webserver | the API, and the code locations when `networkPolicies.codeLocationsToDagster` is on |
+| A code location | the webservers and the daemon of Dagster |
+| Marquez | its web page, the code locations and the run pods |
+| PostgreSQL, Garage and Lakekeeper | only the pods with a role, a key or an account there |
+| Prometheus and Loki | Grafana, and Alloy for Loki |
+
+`values-hr.yaml` turns on `networkPolicies.codeLocationsToDagster`, because the HR checks start runs through the GraphQL API.
+`values-padc.yaml` turns it off again, so on OVHcloud only the private Traefik reaches the read-write webserver.
+A cloud without a private Traefik loads that layer too, and turns the value on again in its own values.
+
+- The policies need a network plugin that enforces them.
+  Without one, Kubernetes accepts the policies and blocks nothing.
+- The first policy selects every pod in the namespace, so a pod that you add yourself needs a policy of its own for its clients.
+- A policy in your own deployment can only open more, because policies add up.
+- The policies do not limit outgoing traffic.
+
+Compose has no such policies.
+Its networks separate the database, the login, the container socket and the integration services from the rest, as [Networks](04-architecture.md#networks) lists.
+Containers on the same network reach each other on every port.
+Compose runs on one host, and a network for each pair of services would add a name and a place to break for each connection.
+For a stricter separation, use Kubernetes.
+
 ### Who Can Sign In
 
 The SRDP app routes sit behind Traefik with an OAuth2-Proxy forwardAuth, which needs a sign-in through Zitadel.
 OAuth2-Proxy accepts every e-mail domain (`--email-domain=*`) and checks no project role.
-Every active Zitadel user can therefore open the apps that ask only for the sign-in.
-Dagster, the SQL console, Marquez and Grafana also ask for the role `platform-admin`, and the HR dashboard and the developer portal ask for `hr-reader` or `platform-admin`.
+Every app therefore also asks for a role, and a user without a role opens only the hub.
+Marimo, Quarto, OpenMetadata, the developer portal and the base dashboard ask for `platform-user`, the base role of every colleague.
+The HR dashboard asks for `hr-reader`.
+Dagster, the SQL console, Marquez and Grafana ask for `platform-admin`, and that role opens every other app too.
+The role `hr-reader` alone does not open an app that asks for the base role.
 Traefik asks the API for that check at `GET /authorize`, after the sign-in.
 Traefik refuses the request when the API does not answer.
 The API also asks for a role before it returns the columns, the row count or the rows of a table.
 A table without a rule needs `platform-admin`.
-Marimo, Quarto, OpenMetadata and the hub ask only for the sign-in.
+The names of tables and the runs and assets of Dagster need `platform-user`.
+The hub asks only for the sign-in, because it shows only links.
 SQL in the console reaches only the lake: its data files, its catalog and, with Iceberg, the token endpoint (`src/srdp/duckdb_ui/server.py`).
 Two routes of the platform skip the forwardAuth.
 The route of the Gravitee gateway runs no forwardAuth (`config/traefik/dynamic/gateway.yml`), because the gateway checks the token itself.
@@ -125,8 +163,9 @@ Compose routes them in `config/traefik/dynamic/oeapi.yml`.
 The chart routes them in the Ingress `api-oeapi-ingress`, which exists only with `api.oeapi.enabled`.
 All other API paths keep the forwardAuth.
 OAuth2-Proxy also accepts a Zitadel token in the `Authorization` header, so that a user can call the API outside a browser.
-Traefik removes that header on the hub, Marimo, Quarto and a dashboard without a role check, so these pages open only with a browser session.
-[Toegang](architecture/access.md) lists which API paths ask only for the sign-in and which paths ask for a role.
+The same role check applies to that token.
+Traefik removes that header on the hub, Marimo, Quarto and the base dashboard, so these pages open only with a browser session.
+[Toegang](architecture/access.md#rollen) lists the role of each app and each API path.
 A token for another audience gives 401 on every path with a role check, and a token without the role gives 403.
 
 For an account with a password, the login page shows the same page and message as for an unknown user name.
@@ -141,7 +180,7 @@ An external IdP with creation allowed still creates a Zitadel user at the first 
 The Compose recipe (`just demo-accounts`) and `just azure-up` add the Entra IdP this way with `entra.secrets` in `~/.config/platform/`, and so does path C (`just padc-oidc <env>`).
 The function `ensure_entra_idp` in `src/srdp/setup/local_secrets.py` sets `isCreationAllowed`.
 The chart itself adds no IdP.
-Every account of that Entra tenant can then sign in and open every app that asks for no role.
+Every account of that Entra tenant can then sign in, and opens only the hub until an administrator gives it a role.
 The setting `AllowRegister` does not cover this path.
 Without such an IdP, a user exists only when an administrator adds one.
 
@@ -153,6 +192,7 @@ To add a user:
 4. Enter the user name, the e-mail address and the name.
 5. Set an initial password.
 6. Give the initial password to the user.
+7. Give the user the role `platform-user`, as [Give a user access](#give-a-user-access) describes.
 
 The user changes the password at the first sign-in.
 SRDP configures no SMTP server, so Zitadel sends no e-mail.
@@ -221,18 +261,22 @@ The limit makes guessing slower, and it does not replace a strong password and M
 
 ### Give an administrator access
 
-The recipes that create the OIDC client also create the role `platform-admin`.
+The recipes that create the OIDC client also create the roles `platform-admin` and `platform-user`.
 These recipes are `just docker-oidc`, `just local-oidc` and `just padc-oidc <env>`.
-They give the role to the first administrator while nobody has the role.
+They give `platform-admin` to the first administrator while nobody has the role.
 [Sign in](03-configuration.md#sign-in) gives the login name of that user.
+To give the role to another administrator, follow the steps below and select `platform-admin`.
 
-To give the role to another user:
+### Give a user access
+
+An administrator gives each colleague the role `platform-user`.
+A colleague who needs HR data also gets `hr-reader`.
 
 1. Sign in to the Zitadel console at `https://auth.<domain>/ui/console` as an administrator.
 2. Open *Projects* and select the project `srdp`.
 3. Open *Authorizations*.
 4. Select *New* and select the user.
-5. Select the role `platform-admin`, or `hr-reader` for HR data only.
+5. Select the roles of the user.
 6. Select *Save*.
 7. Ask the user to open `https://<app>.<domain>/oauth2/sign_in` and to sign in again.
 
@@ -311,7 +355,7 @@ The maintainer assessed both on 2026-12-27, and neither is a real vulnerability 
 
 | Suspicion | Reason |
 |---|---|
-| `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. The notebook calls the route inside the network without a token. Add a role check, or remove the route, before a deployment holds real data. |
+| `POST /ingest/income` in `projects/cbs-example/api/app.py` accepts each signed-in user and checks only the province names | The route demonstrates push-based ingestion and changes only the example data of `cbs-example`, which a new run restores. Since #677 the route asks for `platform-admin`, also inside the network. |
 | Three advisories for `orjson` 3.11.9 (CVE-2026-120506, CVE-2026-111182 and CVE-2026-111189) | The code of this repository does not call `orjson`, and the packages that do call it get no input from outside. The assessment per advisory is in [pull request #242](https://github.com/ceferonl/polder/pull/242) and [pull request #492](https://github.com/ceferonl/polder/pull/492). dlt 1.34.0 replaced `orjson` with `meteorjson`, so `uv.lock` no longer has it (#682). |
 
 **Trial run on the demo-host (step 1b).**
