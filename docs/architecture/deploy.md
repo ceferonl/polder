@@ -202,7 +202,7 @@ De catalogustabellen van DuckLake maakt hij dan nog wel, als het wachtwoord van 
 2. Het recept vult de secrets in Secret Manager, en External Secrets haalt ze naar het cluster.
 3. Met de router van de [operator-mesh](../11-operator-mesh.md) aan controleert het recept het hubproject, het gedeelde beheerproject op OVHcloud.
    Heeft dat project nog wijzigingen, dan stopt het recept voor een review.
-4. Flux installeert de chart, en het recept richt daarna de login in.
+4. Flux installeert de chart, en het recept richt daarna de login in, met het loginbeleid van Zitadel.
 
 `just padc-down <omgeving>` ruimt in een vaste volgorde op:
 

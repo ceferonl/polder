@@ -584,6 +584,8 @@ The versions were DuckDB 2.0.0, dlt 1.33.0, PyIceberg 0.12.0 and Lakekeeper 0.15
 ### OAuth2-Proxy
 
 - Configured as a Traefik forward-auth middleware (`zitadel-auth`).
+- Accepts a Zitadel token in the `Authorization` header on the API and on routes with a role check. The other pages need a browser session.
+- Keeps a session for 12 hours, as long as the access token in it.
 - Protects all app services (Dagster, Marimo, Streamlit, API, DuckDB UI, Marquez and the hub). Requests are redirected to Zitadel for OIDC login.
 - Logs each request without its URI, because a query string can hold a token. On Compose, the access log of Traefik has the path. In the chart, that log is off.
 - The `dagster.srdp.localhost` domain is included in the oauth2-proxy router rule alongside the other app domains.

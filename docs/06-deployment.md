@@ -3543,6 +3543,22 @@ On pad C, `deploy/gitops/srdp/ovhcloud/traefik-private/ops-ingress.yaml` names t
 These middlewares exist from chart `0.1.0-rc.17`, and a route that names a missing middleware does not work.
 To go back to an older chart, revert the chart pin and the middlewares in one commit.
 
+### Upgrade to the new login settings
+
+Follow these steps once, when an installation upgrades to the first release after chart `0.1.0-rc.20`.
+
+1. Upgrade the installation.
+2. Run `just docker-oidc` on Compose, `just demo-host-oidc` on the demo-host, `just local-oidc` on kind, or `just padc-oidc <env>` on pad C.
+   On another cluster, run the command `oidc-kind` of `src/srdp/setup/local_secrets.py`, as step D of section 7 shows.
+   On Compose with `docker-compose.prod.yml`, turn on *Ignore unknown Usernames* under *Default settings*, *Login Behavior and Security* in the Zitadel console.
+3. Check that the recipe logs `The login page of Zitadel now gives one answer for every user name.`
+   A second run does not log this line.
+4. Wait 15 minutes, because the login page keeps the login settings in a cache for that time.
+
+A session that is older than 12 hours ends at the upgrade, and the user signs in again.
+A script that opens the hub, Marimo, Quarto or a dashboard without a role check with a bearer token stops working.
+Such a script can call the API instead.
+
 ### Upgrade to the new Dagster names
 
 Follow these steps once, when a cluster upgrades to the first release with the job `chain_job`.

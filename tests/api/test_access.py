@@ -102,6 +102,20 @@ def test_forged_forwarded_token_is_401(app: FastAPI) -> None:
     assert get(app, HR_TABLE, {"X-Auth-Request-Access-Token": token}).status_code == 401
 
 
+@pytest.mark.parametrize("path", [HR_TABLE, f"{HR_TABLE}/preview", f"{OTHER_TABLE}/preview", GATE])
+@pytest.mark.parametrize("audience", [["other"], ["client-x"], []])
+@pytest.mark.parametrize("header", ["Authorization", "X-Auth-Request-Access-Token"])
+def test_foreign_audience_is_401(
+    app: FastAPI, rsa_key: rsa.RSAPrivateKey, path: str, audience: list[str], header: str
+) -> None:
+    """A token for another audience opens no table and passes no gate, whatever roles it holds."""
+    token = mint({"aud": audience, ROLE_CLAIM: {"platform-admin": {}, "hr-reader": {}}}, rsa_key)
+    value = f"Bearer {token}" if header == "Authorization" else token
+    response = get(app, path, {header: value})
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Unauthorized"}
+
+
 @pytest.mark.parametrize("path", ["/health", "/catalog/tables", "/catalog/schemas"])
 def test_routes_without_rows_need_no_role(app: FastAPI, path: str) -> None:
     """Health and the lists of names stay as they were."""

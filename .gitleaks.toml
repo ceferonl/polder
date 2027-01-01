@@ -5,3 +5,7 @@ useDefault = true
 [[allowlists]]
 description = "Made-up form key in tests/e2e/test_film_screen_browser.py, a counting row of hex digits."
 regexes = ['''^k0123456789abcdef0123456789abcdef$''']
+
+[[allowlists]]
+description = "Name of a test in tests/api/test_access.py, which the docs name after the file and a colon."
+regexes = ['''^test_foreign_audience_is_401$''']

@@ -377,12 +377,13 @@ Die 10 dagen komen uit de instellingen en zijn niet uitgezeten.
 Met de instelling op 8 seconden weigerde Zitadel na 10 seconden een stille login.
 
 De apps achter oauth2-proxy hebben daarnaast een derde vorm van toegang, de eigen sessie van oauth2-proxy in een cookie.
-In de chart duurt die sessie 168 uur, met `cookie-expire` in `deploy/kubernetes/srdp-chart/values.yaml`.
-Compose stelt geen duur in, en de [standaard van oauth2-proxy `v7.13.0`](https://github.com/oauth2-proxy/oauth2-proxy/blob/v7.13.0/docs/docs/configuration/overview.md) is ook 168 uur.
-Geen van beide zet `cookie-refresh`, en zonder die instelling controleert oauth2-proxy een lopende sessie niet opnieuw bij Zitadel.
-Een gebruiker die in Entra of Zitadel is uitgeschakeld, kan de apps daarom waarschijnlijk blijven openen tot de cookie verloopt.
+Die sessie duurt 12 uur, met `cookie-expire` in `deploy/docker/docker-compose.yml` en `deploy/kubernetes/srdp-chart/values.yaml`.
+Dat is even lang als het toegangstoken in de sessie.
+Op de demo-host met oauth2-proxy 7.15.6 en Zitadel 4.23.2 bleef een bewaarde cookie werken na uitloggen, na het einde van de sessie in Zitadel en na het deactiveren van de gebruiker.
+Een proef met `cookie-expire` op 60 seconden weigerde dezelfde cookie daarna wel.
+`cookie-refresh` staat uit, omdat die instelling zonder refresh token niets verandert aan een sessie waarvan het token nog geldig is.
 Een nieuw cookiesecret en een herstart van oauth2-proxy met dat secret horen alle sessies te beëindigen, ook die van andere gebruikers.
-Het gedrag van deze sessie en het vervangen van het cookiesecret zijn niet getest.
+Het vervangen van het cookiesecret is niet getest.
 
 ### Voorwaarden voor pad C
 

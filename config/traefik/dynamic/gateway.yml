@@ -41,12 +41,6 @@ http:
         - "strip-access-token"
         - "no-authorization"
         - "no-cookies"
-  middlewares:
-    # An empty value removes the header. Gravitee reads a token there as its own login.
-    no-authorization:
-      headers:
-        customRequestHeaders:
-          Authorization: ""
   services:
     gravitee-gateway:
       loadBalancer:
