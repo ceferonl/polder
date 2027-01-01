@@ -14,6 +14,8 @@ spec:
     metadata:
       labels:
         app: marimo
+      annotations:
+        {{- include "srdp.ducklakeChecksum" . | nindent 8 }}
     spec:
       {{- include "srdp.imagePullSecrets" . | nindent 6 }}
       {{- include "srdp.podSecurityContext" . | nindent 6 }}

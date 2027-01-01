@@ -243,6 +243,23 @@ The base `values.yaml` turns on a nightly dump of PostgreSQL to a volume in the 
 A nightly backup outside the cluster is off by default.
 [Backup and recovery](#backup-and-recovery) describes both.
 
+### Configuration changes
+
+`helm upgrade` restarts a pod when a ConfigMap of the chart that the pod reads changes.
+Each pod template has a checksum of its ConfigMap in an annotation, such as `checksum/config`.
+The pods of Dagster, Zitadel, OAuth2-Proxy and PostgreSQL get this annotation from their subcharts.
+
+The Dagster code locations are an exception, because their subchart cannot read a ConfigMap of the SRDP chart.
+A new run always reads the current ConfigMap, but the code location itself keeps the old values.
+Restart the code locations after a change of `global.domain`, `lake`, `lakekeeper`, `ducklakeStorage` or `ducklakeMaintenance`:
+
+```bash
+kubectl -n srdp rollout restart deploy -l component=user-deployments
+```
+
+The chart does not manage the ConfigMaps `srdp-oeapi`, `srdp-oeapi-ca` and `srdp-iceberg-ca`.
+Restart their readers after you change one of them by hand.
+
 ### Resource requests and limits
 
 Every container and init container of the chart has requests and limits for CPU and memory.
@@ -1273,7 +1290,7 @@ The server and client certificates are valid for one year.
 `just padd-apply dev` renews them only in the last 30 days.
 Nothing renews them automatically.
 The [alerts of dev](#alerts) watch the expiry dates ([#535](https://github.com/ceferonl/polder/issues/535)).
-The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.21`.
+The alerts need chart `0.1.0-rc.14` or newer, and dev pins `0.1.0-rc.22`.
 
 When the alert `GatewayCertificateMetricMissing` fires, Prometheus has no expiry date of that certificate.
 Check `up{job="gateway-edge"}` for the server certificate.
@@ -2458,7 +2475,7 @@ It prints the name of each one that is not ready.
 Nobody has tested the recipe live on a new dev.
 The steps below do the same work one by one.
 
-Dev pins chart `0.1.0-rc.21`, which has the role check of `platform-admin`.
+Dev pins chart `0.1.0-rc.22`, which has the role check of `platform-admin`.
 A new dev has a new Zitadel, so [Upgrade to the role check](#upgrade-to-the-role-check) applies only in part.
 
 | Step of that section | On a new dev |
@@ -2715,7 +2732,7 @@ Keep `<old-zone>` until [#425](https://github.com/ceferonl/polder/issues/425).
 
 Dev runs the monitoring ([#378](https://github.com/ceferonl/polder/issues/378)).
 The dev leaf lists the component, and the Flux Kustomization `monitoring` applies the folder of `integration-dev`.
-Dev pins chart `0.1.0-rc.21`, which has the monitoring and the alerts.
+Dev pins chart `0.1.0-rc.22`, which has the monitoring and the alerts.
 
 This state was measured on 2026-12-25, when dev pinned an older chart.
 
@@ -2903,7 +2920,7 @@ The panel `Firing alerts` of the platform dashboard on `/grafana` shows the aler
 
 The rules and the panel need a chart that knows `monitoring.prometheus.alertGroups`.
 Chart `0.1.0-rc.13` and older charts ignore this value.
-Dev pins chart `0.1.0-rc.21`, which reads this value.
+Dev pins chart `0.1.0-rc.22`, which reads this value.
 The server certificate also needs the agent of `integration-dev`.
 Without this agent, `GatewayCertificateMetricMissing` fires for `gateway-edge.internal`.
 
@@ -3156,7 +3173,7 @@ You can run the recipe again.
 
 After three failed logins, OpenMetadata blocks the admin account for ten minutes.
 The recipe keeps trying, and the block ends by itself.
-Dev pins chart `0.1.0-rc.21`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
+Dev pins chart `0.1.0-rc.22`, whose image reads `OPENMETADATA_SENSOR_AUTOSTART` and starts the sensor stopped.
 The image of chart `0.1.0-rc.7` ignores that setting, so its sensor can cause this block before the setup.
 
 The upgrade from chart `0.1.0-rc.5` renames the code location and therefore the sensor.
