@@ -203,7 +203,6 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Met S3-opslag bereikt de S3-schrijfsleutel van DuckLake in het Compose-basisbestand alleen `dagster-code` en `srdp-setup`: `tests/deploy/test_compose.py:test_s3_writer_key_reaches_only_dagster_and_the_setup_service`.
 - In de chart krijgen `api`, `duckdb-ui`, `marimo` en `streamlit` geen schrijfsecret van de catalogus en geen superuser van Postgres: `tests/deploy/test_chart.py:test_no_app_gets_writer_or_superuser`.
 - Met Iceberg krijgen deze vier apps in Compose geen schrijfsecret van Iceberg: `tests/deploy/test_compose_iceberg.py:test_apps_get_no_iceberg_writer_secret`.
-- In Compose staat het token van de inlogpagina in een eigen map, `deploy/zitadel-login`. Zitadel schrijft het, en alleen de inlogpagina leest het: `tests/deploy/test_compose.py:test_only_zitadel_and_login_mount_the_token`.
 - Alleen de API krijgt het toegangstoken van de gebruiker door: `tests/deploy/test_chart.py:test_only_the_api_gets_the_token`.
 - Een pagina die alleen de login vraagt, neemt geen bearer-token aan: `test_login_only_pages_take_no_bearer_token` in `tests/deploy/test_compose_access.py` en `tests/deploy/test_chart.py`.
 - Geen app achter de login krijgt cookies, behalve OpenMetadata, dat zijn eigen sessie in een cookie bewaart: `tests/deploy/test_chart.py:test_no_app_receives_the_login_cookie`.

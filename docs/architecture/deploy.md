@@ -238,10 +238,9 @@ Een map zonder manifest is geen bruikbare back-up.
 
 ## Invarianten
 
-- Elke service zonder `build` in `deploy/docker/docker-compose.yml` heeft standaard een image met een vaste digest: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest`.
+- In Compose heeft elke service zonder `build` uit het basisbestand standaard een image met een vaste digest, en koppelt geen service `deploy/docker` als geheel aan: `tests/deploy/test_chart.py:test_every_compose_image_is_pinned_by_digest` en `tests/deploy/test_compose_demo_host.py:test_no_service_mounts_the_compose_folder`.
 - De chart rendert geen secret van het platform zelf, met de basiswaarden, de lokale waarden en een externe Postgres: `tests/deploy/test_chart.py:test_chart_renders_no_platform_secret`.
 - marimo accepteert op Compose en in de chart alleen een WebSocket van zijn publieke adres: `tests/deploy/test_compose.py:test_marimo_accepts_its_public_origin` en `tests/deploy/test_chart.py:test_marimo_accepts_its_public_origin`.
-- Een dienst in Compose koppelt alleen de bestanden en mappen aan die hij nodig heeft, en nooit `deploy/docker` als geheel: `tests/deploy/test_compose_demo_host.py:test_no_service_mounts_the_compose_folder`.
 - Een nieuwe versie van een ConfigMap uit een chart herstart elke pod die hem leest, behalve [de code locations van Dagster](../06-deployment.md#configuration-changes): `tests/deploy/test_chart_restarts.py:test_changed_config_restarts_its_readers`.
 - De setupstap ontneemt `PUBLIC` het recht om met de catalogusdatabase te verbinden, en geeft dat recht aan de schrijfrol en de leesrol: `tests/setup/test_bootstrap.py:test_only_the_target_roles_may_connect`.
 - De back-up maakt eerst de dump, dan de kopie van het lake en als laatste het manifest: `tests/backup/test_job.py:test_order_is_dump_then_lake_then_manifest`.
