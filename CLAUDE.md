@@ -16,6 +16,7 @@
   - `docs/reference/kafka-keuzes.md`: keuzes en metingen rond de broker, Debezium, de rechten, een schema registry en Flink
   - `docs/reference/lake-op-objectopslag.md`: onderhoud, herstel, leessleutels en checksums van DuckLake en Iceberg op de objectopslag van OVHcloud
   - `docs/reference/lakekeeper-rechten.md`: login via Zitadel, rollen en rechten per tabel in Lakekeeper met OpenFGA
+  - `docs/reference/ovhcloud-beheerd-lakehouse.md`: uitkomst en advies van de spike met de HR-keten op het beheerde Lakehouse van OVHcloud, naast Lakekeeper en Data Platform
   - `docs/reference/ovhcloud-programmas.md`: Startup Program en Partner Program van OVHcloud, met tegoed, niveaus, supportprijzen en open vragen
   - `docs/reference/ovhcloud-lakehouse.md`: redenen, valkuilen en metingen van de productieopzet op OVHcloud, van netwerk en secrets tot Atlantis
   - `docs/reference/ovhcloud-netwerkproeven.md`: twee netwerkproeven met dev en demo in één vRack, met keuze, valkuilen en open metingen
