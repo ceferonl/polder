@@ -48,6 +48,11 @@ def render(tmp_path: Path, env: dict[str, str], *profiles: str) -> dict[str, Any
     return render_project(tmp_path, env, *profiles)["services"]
 
 
+def test_postgres_has_shared_memory(tmp_path: Path) -> None:
+    """Postgres gets 1 GiB in /dev/shm, more than the 64 MB that a container engine gives by default."""
+    assert int(render(tmp_path, {})["postgres"]["shm_size"]) == 1024**3
+
+
 @pytest.fixture
 def s3(tmp_path: Path) -> dict[str, Any]:
     """The stack with DUCKLAKE_STORAGE_BACKEND=s3 and the bundled Garage."""
