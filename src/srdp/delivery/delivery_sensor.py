@@ -2,7 +2,7 @@
 """Delivery sensor: reports each delivery event on Kafka as a runless materialization.
 
 The sensor (see ``make_delivery_sensor``) reads the topic of the route.
-The cursor is a ``DeliveryCursor`` as JSON: the Kafka cluster and the next offset in it.
+The cursor is a ``DeliveryCursor`` as JSON: the Kafka cluster, the topic and the next offset in it.
 The consumer never commits to the broker.
 """
 
@@ -61,16 +61,17 @@ class DeliveryEventError(ValueError):
 
 
 class DeliveryCursor(BaseModel):
-    """The next offset to read, and the Kafka cluster that it belongs to."""
+    """The next offset to read, and the Kafka cluster and the topic that it belongs to."""
 
     model_config = ConfigDict(frozen=True)
 
     cluster_id: str | None = None
+    topic: str | None = None
     next_offset: int = Field(default=OFFSET_BEGINNING, ge=OFFSET_BEGINNING)
 
 
 def _parse_cursor(text: str | None) -> DeliveryCursor:
-    """Read a stored cursor. A bare integer, the older format, is an offset without a cluster.
+    """Read a stored cursor. A bare integer, the older format, names no topic and gives an empty cursor.
 
     Raises:
         ValidationError: The text is not a cursor.
@@ -78,17 +79,19 @@ def _parse_cursor(text: str | None) -> DeliveryCursor:
     if not text:
         return DeliveryCursor()
     if text.removeprefix("-").isdigit():
-        return DeliveryCursor(next_offset=int(text))
+        return DeliveryCursor()
     return DeliveryCursor.model_validate_json(text)
 
 
-def _start_on(cursor: DeliveryCursor, cluster_id: str | None) -> DeliveryCursor:
-    """Return where to start on a cluster: at the cursor, or at the beginning when it is of another cluster."""
+def _start_on(cursor: DeliveryCursor, cluster_id: str | None, topic: str) -> DeliveryCursor:
+    """Return where to start: at the cursor, or at the beginning when it is of another topic or cluster."""
+    if cursor.topic != topic:
+        return DeliveryCursor(cluster_id=cluster_id, topic=topic)
     if cluster_id is None or cluster_id == cursor.cluster_id:
         return cursor
     if cursor.cluster_id is None:
         return cursor.model_copy(update={"cluster_id": cluster_id})
-    return DeliveryCursor(cluster_id=cluster_id)
+    return DeliveryCursor(cluster_id=cluster_id, topic=topic)
 
 
 def kafka_delivery_consumer(settings: DeliveryEventSettings, group_id: str) -> DeliveryConsumer:
@@ -185,7 +188,7 @@ def make_delivery_sensor(route: DeliveryRoute, open_consumer: Callable[[], Deliv
 
     Returns:
         A sensor whose cursor is a ``DeliveryCursor`` as JSON. It starts at the beginning of the topic
-        on another Kafka cluster, and keeps the cursor when the cluster gives no metadata.
+        on another Kafka cluster or for another topic, and keeps the cursor when the cluster gives no metadata.
     """
 
     @dg.sensor(
@@ -201,9 +204,9 @@ def make_delivery_sensor(route: DeliveryRoute, open_consumer: Callable[[], Deliv
             except KafkaException as err:
                 logger.warning("Kafka gives no cluster metadata: %s", err.args[0].name())
                 return dg.SensorResult(cursor=context.cursor)
-            start = _start_on(cursor, metadata.cluster_id)
+            start = _start_on(cursor, metadata.cluster_id, route.topic)
             events, next_offset = read_deliveries(consumer, start.next_offset, route)
-        stored = DeliveryCursor(cluster_id=start.cluster_id, next_offset=next_offset)
+        stored = DeliveryCursor(cluster_id=start.cluster_id, topic=route.topic, next_offset=next_offset)
         return dg.SensorResult(asset_events=events, cursor=stored.model_dump_json())
 
     return delivery_sensor
