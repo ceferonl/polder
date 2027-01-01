@@ -3318,7 +3318,7 @@ The Helm chart pulls `dagster-webserver`, `duckdb-ui` and the example project im
 On pad C, the chart pulls `dagster-webserver`, `marimo` and `cbs-example` from the project registry instead, as [Choosing the project images](#choosing-the-project-images) describes.
 The Dagster webserver and daemon run the same `dagster-webserver` image.
 The chart does not take `hub` and `srdp-setup` from there.
-It pulls `platform-hub` and `srdp-platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
+It pulls `platform-hub` and `platform-setup` from the project registry at the chart version, as [Tags and versions](#tags-and-versions) describes.
 `just docker-up-release <version>` starts Compose with the published images of that release, the example project images included, and `just docker-up` builds them all from source and tags them `dev`.
 With `just docker-up-release`, the hub is the upstream nginx image `ghcr.io/srdp-hub/hub`.
 That image shows the old start page and ignores the `HUB_*` variables.
@@ -3382,9 +3382,9 @@ It publishes these artifacts:
 | Artifact | Location |
 |:---|:---|
 | HR code location image | `ghcr.io/ceferonl/hr:<version>` |
-| OEAPI image | `ghcr.io/ceferonl/srdp-oeapi-api:<version>` |
-| HR dashboard image | `ghcr.io/ceferonl/srdp-hr-dashboard:<version>` |
-| Platform setup image | `ghcr.io/ceferonl/srdp-platform-setup:<version>` |
+| OEAPI image | `ghcr.io/ceferonl/oeapi-api:<version>` |
+| HR dashboard image | `ghcr.io/ceferonl/hr-dashboard:<version>` |
+| Platform setup image | `ghcr.io/ceferonl/platform-setup:<version>` |
 | Start page image | `ghcr.io/ceferonl/platform-hub:<version>` |
 | Kafka Connect image with Debezium | `ghcr.io/ceferonl/kafka-connect:<version>` |
 | UC3 image | `ghcr.io/ceferonl/uc3:<version>` |
@@ -3429,11 +3429,11 @@ In both cases, push a tag with a new version number, because a published version
 
 Two files in `deploy/kubernetes/srdp-chart/` turn the platform on.
 The file `values-platform.yaml` is the platform layer.
-It sets `api.image.repository` to `srdp-oeapi-api`, `api.image.project` to `true` and `api.oeapi.enabled` to `true`.
+It sets `api.image.repository` to `oeapi-api`, `api.image.project` to `true` and `api.oeapi.enabled` to `true`.
 With `api.oeapi.enabled`, `/persons` and `/organisations` skip the login, as [Who Can Sign In](security.md#who-can-sign-in) describes.
 The file `values-hr.yaml` is the layer of the HR domain.
 Load it after `values-platform.yaml`.
-It sets `streamlit.image.repository` to `srdp-hr-dashboard`, `streamlit.image.project` to `true` and `hrSource.enabled` to `true`.
+It sets `streamlit.image.repository` to `hr-dashboard`, `streamlit.image.project` to `true` and `hrSource.enabled` to `true`.
 It adds `hr` as a Dagster user deployment next to `cbs-example`.
 The `srdp.image` helper takes an image with `project: true` from `global.projectRegistry`.
 The Dagster user deployments of the HR layer use the Postgres host `db-postgresql` of the single-node database.
@@ -3479,7 +3479,7 @@ These tags then follow the platform version.
 
 Four recipes run the platform layer on the OVHcloud cluster of path B.
 The Job `srdp-setup` runs at `just prod-auth-only`, before the four recipes.
-The Job uses the image `srdp-platform-setup`.
+The Job uses the image `platform-setup`.
 Follow these steps in order.
 
 1. Set `setup.image.tag` and `hub.image.tag` in `values-prod.yaml` to the platform release tag.
@@ -3668,6 +3668,8 @@ helm show chart oci://ghcr.io/ceferonl/charts/integration-chart --version <versi
 A release `platform-v*` has the fourteen images and the two charts of [What the workflow publishes](#what-the-workflow-publishes).
 The image `platform-hub` exists from the first release after `0.1.0-rc.10`.
 The images `dagster-webserver`, `marimo` and `cbs-example` exist from the first release after `0.1.0-rc.17`.
+The images `oeapi-api`, `hr-dashboard` and `platform-setup` have these names from the first release after `0.1.0-rc.22`.
+Up to that release, each of these three names starts with `srdp-`.
 The release `platform-v0.1.0-rc.7` has only `hr`, `srdp-oeapi-api`, `srdp-hr-dashboard`, `srdp-platform-setup` and `charts/srdp-chart`.
 A release `<old-tag>` has only the images that its `<old-workflow>` lists.
 Use the same `cosign verify` call for `charts/srdp-chart` and `charts/integration-chart`.
@@ -3880,7 +3882,7 @@ Without a new state bucket, the recipe does not work in that project.
    ```
 
 4. Use a platform release that contains [#422](https://github.com/ceferonl/polder/issues/422) for the chart, for `setup.image.tag` and for `hub.image.tag`.
-   The Job runs in the image `srdp-platform-setup`.
+   The Job runs in the image `platform-setup`.
    The releases up to `0.1.0-rc.9` do not have the backup module.
    The releases up to `0.1.0-rc.10` have no `platform-hub`.
 5. Deploy with `just prod-full-platform <version>`, or with `just prod-full` without the platform layer.

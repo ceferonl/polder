@@ -58,12 +58,12 @@ help:
 
 # ─── Local development ────────────────────────────────────────────────────────
 
-# Build the project images (hr, srdp-oeapi-api, srdp-hr-dashboard), tagged dev, and load them into kind
+# Build the project images (hr, oeapi-api, hr-dashboard), tagged dev, and load them into kind
 kind-load-project-images: kind-up
 	{{_kind_env}} && docker build -t {{project_registry}}/hr:dev -f projects/hr/Dockerfile .
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-oeapi-api:dev -f projects/oeapi/Dockerfile .
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-hr-dashboard:dev -f projects/hr/report/Dockerfile .
-	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/srdp-oeapi-api:dev {{project_registry}}/srdp-hr-dashboard:dev --name srdp
+	{{_kind_env}} && docker build -t {{project_registry}}/oeapi-api:dev -f projects/oeapi/Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/hr-dashboard:dev -f projects/hr/report/Dockerfile .
+	{{_kind_env}} && kind load docker-image {{project_registry}}/hr:dev {{project_registry}}/oeapi-api:dev {{project_registry}}/hr-dashboard:dev --name srdp
 
 # Trust mkcert's local CA (no-op once done), generate TLS certs for the local Docker Compose stack
 # and render the Zitadel scrape job of the monitoring profile, which checks that certificate
@@ -89,7 +89,7 @@ dhi-login:
 
 # Build all images, tagged dev, and load them into kind
 kind-load-images: kind-up
-	{{_kind_env}} && docker build -t {{project_registry}}/srdp-platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
+	{{_kind_env}} && docker build -t {{project_registry}}/platform-setup:dev -f deploy/docker/srdp-setup.Dockerfile .
 	{{_kind_env}} && docker build -t {{platform_registry}}/dagster-webserver:dev -f deploy/docker/dagster-webserver.Dockerfile .
 	{{_kind_env}} && docker build -t {{platform_registry}}/duckdb-ui:dev --build-arg DUCKDB_EXTENSIONS="${DUCKDB_EXTENSIONS:-}" -f services/duckdb-ui/Dockerfile .
 	{{_kind_env}} && docker build -t {{project_registry}}/platform-hub:dev -f services/hub/Dockerfile .
@@ -98,7 +98,7 @@ kind-load-images: kind-up
 	{{_kind_env}} && docker build -t {{registry}}/srdp-api:dev -f projects/cbs-example/api/Dockerfile .
 	{{_kind_env}} && docker build -t {{registry}}/streamlit:dev -f projects/cbs-example/streamlit/Dockerfile .
 	{{_kind_env}} && kind load docker-image \
-		{{project_registry}}/srdp-platform-setup:dev \
+		{{project_registry}}/platform-setup:dev \
 		{{platform_registry}}/dagster-webserver:dev \
 		{{platform_registry}}/duckdb-ui:dev \
 		{{project_registry}}/platform-hub:dev \

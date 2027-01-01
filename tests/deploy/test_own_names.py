@@ -8,6 +8,7 @@ import pytest
 import yaml
 from tests.deploy.test_cloud_names import tracked_lines
 from tests.deploy.test_compose_integration import OverlayLoader
+from tests.deploy.test_platform_release import workflow
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HISTORY = ("docs/specs/", "docs/research/", "docs/adr/", "spikes/", "CHANGELOG.md", "DEMO-CHANGES.md")
@@ -134,6 +135,13 @@ def test_strimzi_cluster_has_own_name() -> None:
     roots = ("deploy/kubernetes/kafka-profile", "deploy/kubernetes/integration-in-cluster", "Justfile", "e2e")
     lines = tracked_lines(*roots)
     assert [f"{name}:{number}: {line}" for name, number, line in lines if "srdp-kafka" in line] == []
+
+
+def test_release_images_have_own_names() -> None:
+    """The release builds no image with srdp in its name."""
+    images = workflow()["env"]["PROJECT_IMAGES"].split()
+    assert {"oeapi-api", "hr-dashboard", "platform-setup"} <= set(images)
+    assert [image for image in images if image.startswith("srdp")] == []
 
 
 @pytest.mark.parametrize(
