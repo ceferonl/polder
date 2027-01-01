@@ -35,6 +35,17 @@ def static_configs() -> dict[str, dict[str, Any]]:
     return {"local": yaml.safe_load((TRAEFIK_DIR / "traefik.yml").read_text()), "prod": yaml.safe_load(prod)}
 
 
+@pytest.mark.parametrize("target", ["local", "prod"])
+def test_access_log_drops_the_query(target: str) -> None:
+    """The access log holds the path of a request, without the query string."""
+    assert static_configs()[target]["accessLog"] == {"fields": {"queryParameters": {"defaultMode": "drop"}}}
+
+
+def test_zitadel_has_no_access_log() -> None:
+    """Zitadel writes the query string in its access log, so the log stays off as in the chart."""
+    assert "ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED" not in (DOCKER_DIR / "docker-compose.yml").read_text()
+
+
 def test_compose_requires_srdp_domain() -> None:
     """A run without SRDP_DOMAIN must stop instead of silently serving the local default domain."""
     text = (DOCKER_DIR / "docker-compose.yml").read_text()

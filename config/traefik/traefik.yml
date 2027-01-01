@@ -13,7 +13,11 @@
 
 log:
   level: "INFO"
-accessLog: {}
+accessLog:
+  fields:
+    # A query string can hold a token, so the log has only the path.
+    queryParameters:
+      defaultMode: "drop"
 ping: {}
 
 providers:

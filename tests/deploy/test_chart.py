@@ -1203,10 +1203,10 @@ def test_postgres_exporter_needs_external_db() -> None:
     assert "monitoring.postgresExporter" in error
 
 
-def test_monitoring_grafana_behind_login(local_monitoring: list[Manifest]) -> None:
+def test_monitoring_grafana_asks_for_the_role(local_monitoring: list[Manifest]) -> None:
     ingress = find(local_monitoring, "Ingress", "monitoring-grafana-ingress")
     middlewares = ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.middlewares"]
-    assert middlewares == f"{NO_SLASH},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd,{NO_COOKIES}"
+    assert middlewares == f"{NO_SLASH},{LOGIN_ERRORS},{ADMIN_CHAIN},{NO_COOKIES}"
     [rule] = ingress["spec"]["rules"]
     assert rule["host"] == "srdp.localhost"
     [path] = rule["http"]["paths"]
@@ -2400,6 +2400,50 @@ LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
 def test_admin_routes_ask_for_the_role(local: list[Manifest], ingress: str, chain: str) -> None:
     """Dagster and the SQL console ask for platform-admin after the login."""
     assert find(local, "Ingress", ingress)["metadata"]["annotations"][MIDDLEWARES] == f"{NO_SLASH},{chain},{NO_COOKIES}"
+
+
+def test_marquez_asks_for_the_role(local: list[Manifest]) -> None:
+    """Marquez asks for platform-admin, without the slash filter that its UI cannot have."""
+    chain = find(local, "Ingress", "marquez-ingress")["metadata"]["annotations"][MIDDLEWARES]
+    assert chain == f"{LOGIN_ERRORS},{ADMIN_CHAIN},{NO_COOKIES}"
+
+
+def test_access_log_drops_the_query() -> None:
+    """The chart has no access log by default, and one that an operator turns on holds no query string."""
+    option = "--accesslog.fields.queryparameters.defaultmode=drop"
+    args = {
+        enabled: containers(
+            find(
+                render("values.yaml", set_values=(f"traefik.accessLog.enabled={enabled}",)),
+                "Deployment",
+                "srdp-traefik",
+            )["spec"]["template"]["spec"]
+        )[-1]["args"]
+        for enabled in ("true", "false")
+    }
+    assert "--accesslog=true" in args["true"]
+    assert option in args["true"]
+    assert not [arg for arg in args["false"] if "accesslog" in arg]
+
+
+def test_login_log_format_matches_compose(local: list[Manifest]) -> None:
+    """oauth2-proxy logs each request without its URI, on both targets."""
+    [container] = find(local, "Deployment", "srdp-oauth2-proxy")["spec"]["template"]["spec"]["containers"]
+    [chart] = [arg for arg in container["args"] if arg.startswith("--request-logging-format=")]
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert chart in compose["oauth2-proxy"]["command"]
+    assert "{{.StatusCode}}" in chart
+    assert "RequestURI" not in chart
+
+
+def test_marquez_request_log_matches_compose(local: list[Manifest]) -> None:
+    """Marquez logs the path of a request without the query string, on both targets."""
+    chart = yaml.safe_load(find(local, "ConfigMap", "marquez-config")["data"]["marquez.yml"])
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "marquez.yml").read_text())
+    assert chart["server"]["requestLog"] == compose["server"]["requestLog"]
+    [appender] = compose["server"]["requestLog"]["appenders"]
+    assert "%U" in appender["logFormat"]
+    assert not {"%r", "%q"} & set(appender["logFormat"].replace('"', " ").split())
 
 
 @pytest.mark.parametrize(
