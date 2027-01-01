@@ -1,57 +1,8 @@
 {{- /*
 Loki of the monitoring component, the counterpart of the loki service in
-docker-compose.yml, with the same config as config/loki/loki.yml (a test
-checks). It keeps the logs that Alloy pushes in /loki and has no route.
+docker-compose.yml. It keeps the logs that Alloy pushes in /loki and has no route.
 */ -}}
 {{- if .Values.monitoring.enabled }}
-{{- $retention := .Values.monitoring.retention }}
-{{- if hasSuffix "d" $retention }}
-{{- $retention = printf "%dh" (mul 24 (trimSuffix "d" $retention | atoi)) }}
-{{- end }}
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: monitoring-loki-config
-data:
-  loki.yml: |
-    auth_enabled: false
-
-    server:
-      http_listen_port: 3100
-
-    common:
-      path_prefix: /loki
-      storage:
-        filesystem:
-          chunks_directory: /loki/chunks
-          rules_directory: /loki/rules
-      replication_factor: 1
-      ring:
-        instance_addr: 127.0.0.1
-        kvstore:
-          store: inmemory
-
-    schema_config:
-      configs:
-        - from: 2026-12-01
-          store: tsdb
-          object_store: filesystem
-          schema: v13
-          index:
-            prefix: index_
-            period: 24h
-
-    limits_config:
-      retention_period: {{ $retention }}
-
-    compactor:
-      working_directory: /loki/compactor
-      retention_enabled: true
-      delete_request_store: filesystem
-
-    analytics:
-      reporting_enabled: false
----
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -81,6 +32,8 @@ spec:
     metadata:
       labels:
         app: monitoring-loki
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/monitoring-loki-configmap.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{- include "srdp.imagePullSecrets" . | nindent 6 }}

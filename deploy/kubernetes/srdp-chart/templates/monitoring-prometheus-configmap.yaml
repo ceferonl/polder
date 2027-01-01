@@ -1,0 +1,48 @@
+{{- /*
+The scrape jobs and alert rules of Prometheus, which reads them only at its start.
+*/ -}}
+{{- if .Values.monitoring.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-prometheus-config
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+    {{- if .Values.monitoring.prometheus.alertGroups }}
+
+    rule_files:
+      - /etc/prometheus/alerts.yml
+    {{- end }}
+
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+      # The ClusterIP Service of traefik.metrics.prometheus.service.
+      - job_name: traefik
+        static_configs:
+          - targets: ["srdp-traefik-metrics:9100"]
+      # Plain HTTP, because the chart turns Zitadel's own TLS off.
+      - job_name: zitadel
+        metrics_path: /debug/metrics
+        static_configs:
+          - targets: ["srdp-zitadel:8080"]
+      {{- if index .Values "zitadel-db" "enabled" }}
+      # The exporter Service of the zitadel-db subchart, <primary>-metrics.
+      # It needs zitadel-db.metrics.enabled: true.
+      - job_name: postgres
+        static_configs:
+          - targets: ["{{ .Values.global.postgresqlHost }}-metrics:9187"]
+      {{- else if .Values.monitoring.postgresExporter.enabled }}
+      - job_name: postgres
+        static_configs:
+          - targets: ["monitoring-postgres-exporter:9187"]
+      {{- end }}
+  {{- with .Values.monitoring.prometheus.alertGroups }}
+  # toYaml and no tpl, so the alert templates such as {{ "{{ $labels.cn }}" }} stay as they are.
+  alerts.yml: |
+    {{- toYaml (dict "groups" .) | nindent 4 }}
+  {{- end }}
+{{- end }}
