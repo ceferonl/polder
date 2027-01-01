@@ -6261,7 +6261,7 @@ prod-uninstall:
 # ─── Scaleway lakehouse testrun (#349) ────────────────────────────────────────
 
 # Platform release of the Scaleway testrun, the same version as deploy/gitops/srdp/base/helmchart.yaml.
-scaleway_platform_version := "0.1.0-rc.18"
+scaleway_platform_version := "0.1.0-rc.20"
 
 # Shell prelude of the Scaleway recipes: drop ambient credentials, read scaleway.secrets, set the paths, define the shared checks and state functions.
 _scaleway_prelude := '''
@@ -6938,7 +6938,7 @@ azure_layers := "values.yaml values-prod.example.yaml values-platform.yaml value
 # Chart version of External Secrets Operator, the same pin as deploy/gitops/platform/base/helmrelease.yaml.
 azure_eso_version := "2.15.0"
 # Platform release that publishes the project images of the Azure testrun, see platform-release.yml.
-azure_platform_version := "0.1.0-rc.18"
+azure_platform_version := "0.1.0-rc.20"
 
 # Shell prelude of the Azure recipes: umask 077, the paths in ~/.config/platform, and exit 2 when a setting is missing.
 _azure_prelude := '''
