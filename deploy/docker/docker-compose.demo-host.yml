@@ -10,7 +10,7 @@ services:
   # of the 0600 mkcert key. Under rootless Podman that uid maps to a sub-uid on
   # the host, and Compose does not pass userns_mode keep-id to Podman. Container
   # root is the host user under rootless Podman, so user 0:0 keeps the key
-  # readable and lets Zitadel write /zitadel-admin and /current-dir.
+  # readable and lets Zitadel write /zitadel-admin and /zitadel-login.
   # The base file drops all capabilities of Traefik. Docker sets the sysctl
   # below in every container network namespace and Podman does not, so Traefik
   # gets it here to bind ports 80 and 443 without NET_BIND_SERVICE.
@@ -116,14 +116,11 @@ services:
     volumes:
       - "./certs/selfsigned.crt:/etc/certs/selfsigned.crt:z"
       - "./certs/selfsigned.key:/etc/certs/selfsigned.key:z"
-      - ".:/current-dir:rw,z"
+      - "../zitadel-login:/zitadel-login:rw,z"
       - "../zitadel-admin:/zitadel-admin:rw,z"
-  zitadel-init:
-    volumes:
-      - ".:/current-dir:rw,z"
   zitadel-login:
     volumes:
-      - ".:/current-dir:ro,z"
+      - "../zitadel-login:/zitadel-login:ro,z"
   # Reads the admin token that Zitadel, as container root, writes for the host user.
   zitadel-trusted-domain:
     user: "0:0"

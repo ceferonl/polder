@@ -19,6 +19,7 @@ deploy/opentofu/**/*.tfvars
 certs/
 login-client.pat
 zitadel-admin/
+zitadel-login/
 
 # Let's Encrypt account and certificate keys (docker-compose.prod.yml)
 letsencrypt/

@@ -238,6 +238,25 @@ def test_demo_host_bind_mounts_have_selinux_z(tmp_path: Path, monkeypatch: pytes
 
 
 @pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
+@pytest.mark.parametrize("profiles", PROFILES)
+def test_no_service_mounts_the_compose_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profiles: str) -> None:
+    """A service mounts the files that it needs, and never deploy/docker or a folder of the checkout above it."""
+    for name in PLATFORM_REQUIRED_ENV:
+        monkeypatch.delenv(name, raising=False)
+    env = {**PLATFORM_REQUIRED_ENV, "COMPOSE_PROFILES": profiles}
+    services = render_project(tmp_path, env, files=tuple(demo_host_files()))["services"]
+    whole = {
+        (name, volume["source"])
+        for name, service in services.items()
+        for volume in service.get("volumes", [])
+        if volume["type"] == "bind"
+        and Path(volume["source"]).is_relative_to(REPO_ROOT)
+        and DOCKER_DIR.is_relative_to(volume["source"])
+    }
+    assert not whole
+
+
+@pytest.mark.skipif(DOCKER is None, reason="needs docker compose")
 def test_demo_host_key_readers_keep_host_uid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Services that read or write files of the host user run as container root, the host user under Podman."""
     for name in PLATFORM_REQUIRED_ENV:
