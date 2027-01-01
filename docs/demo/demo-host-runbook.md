@@ -58,7 +58,7 @@ Het eenmalig overzetten van de stack die nu draait, staat in issue #84.
    git clone "$(git remote get-url origin)" "$(just --evaluate stack_owner)"
    ```
 
-2. Verplaats `deploy/docker/.env`, `deploy/docker/certs/`, `deploy/docker/login-client.pat` en `deploy/zitadel-admin/` uit de oude checkout naar dezelfde paden in de eigenaar-clone.
+2. Verplaats `deploy/docker/.env`, `deploy/docker/certs/`, `deploy/zitadel-login/` en `deploy/zitadel-admin/` uit de oude checkout naar dezelfde paden in de eigenaar-clone.
    Gebruik daarvoor `mv`.
    Toon de inhoud van deze bestanden niet, want ze bevatten geheimen.
 3. Werk daarna niet in de eigenaar-clone.
@@ -126,7 +126,7 @@ Deze stappen wissen de Zitadel-database met alle gebruikers, apps en sleutels.
 3. Verwijder de oude tokens in `deploy/docker` van de eigenaar-clone.
 
    ```bash
-   rm -f login-client.pat ../zitadel-admin/admin.pat
+   rm -f login-client.pat ../zitadel-login/login-client.pat ../zitadel-admin/admin.pat
    ```
 
 4. Start de stack opnieuw met `just demo-host-up`.

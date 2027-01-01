@@ -212,6 +212,9 @@ local-delete:
 docker-secrets:
 	uv run --no-project python src/srdp/setup/local_secrets.py compose deploy/docker/.env deploy/docker/.env.example
 	mkdir -p -m 700 deploy/zitadel-admin
+	# The login page reads its token from this folder as another user. Zitadel writes the token only on its first start, so an older stack copies it.
+	mkdir -p -m 755 deploy/zitadel-login
+	if [ -f deploy/docker/login-client.pat ] && [ ! -e deploy/zitadel-login/login-client.pat ]; then cp -p deploy/docker/login-client.pat deploy/zitadel-login/; fi
 
 # Start the Docker Compose stack (local dev). Attached by default; pass -d to detach.
 # Builds from source and tags the platform and project images dev, whatever SRDP_VERSION says.
