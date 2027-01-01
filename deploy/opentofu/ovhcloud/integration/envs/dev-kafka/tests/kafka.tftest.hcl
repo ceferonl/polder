@@ -65,10 +65,10 @@ run "kafka_on_private_network" {
   assert {
     condition = toset(keys(ovh_cloud_project_database_kafka_acl.kafka)) == toset([
       "cdc-connect|hr-cdc.connect-*", "cdc-connect|hr-cdc.public.*", "cdc-reader|hr-cdc.public.*",
-      "publisher|srdp.gold.materialized", "uc3|srdp.gold.materialized", "uc3|srdp.uc3.dlt",
-      "uc3|srdp.uc3.delivered", "lineage|srdp.uc3.delivered", "camel-soap|srdp.hr.contract.changed",
-      "camel-soap|srdp.hr.contract.changed.dlt", "verify|srdp.hr.contract.changed",
-      "subscriber|srdp.gold.materialized",
+      "publisher|lakehouse.gold.materialized", "uc3|lakehouse.gold.materialized", "uc3|hr.employee.delivery.dlt",
+      "uc3|hr.employee.delivered", "lineage|hr.employee.delivered", "camel-soap|hr.contract.changed",
+      "camel-soap|hr.contract.changed.dlt", "verify|hr.contract.changed",
+      "subscriber|lakehouse.gold.materialized",
     ])
     error_message = "The ACLs must be the twelve topic rules of kafka-init.sh."
   }
@@ -76,8 +76,8 @@ run "kafka_on_private_network" {
   assert {
     condition = [
       for a in values(ovh_cloud_project_database_kafka_acl.kafka) : "${a.topic}|${a.permission}" if a.username == "subscriber"
-    ] == ["srdp.gold.materialized|read"]
-    error_message = "The user subscriber may only read srdp.gold.materialized."
+    ] == ["lakehouse.gold.materialized|read"]
+    error_message = "The user subscriber may only read lakehouse.gold.materialized."
   }
 
   assert {

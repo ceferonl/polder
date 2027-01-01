@@ -11,10 +11,10 @@ patches:
       apiVersion: apps/v1
       kind: Deployment
       metadata:
-        name: srdp-kafka-connect
+        name: kafka-connect
   - patch: |-
       $patch: delete
       apiVersion: v1
       kind: ConfigMap
       metadata:
-        name: srdp-kafka-connect-worker
+        name: kafka-connect-worker

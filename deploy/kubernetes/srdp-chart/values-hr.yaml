@@ -2,7 +2,7 @@
 streamlit:
   requiredRole: hr-reader
   image:
-    repository: srdp-hr-dashboard
+    repository: hr-dashboard
     project: true
 hrSource:
   enabled: true

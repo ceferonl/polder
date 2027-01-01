@@ -42,7 +42,7 @@ INTEGRATION_CHART = REPO_ROOT / "deploy" / "kubernetes" / "integration-chart"
 INTEGRATION_VALUES = "deploy/kubernetes/integration-in-cluster/values.yaml"
 UP = "azure-integration-up"
 SWITCH = "TF_VAR_integration_enabled="
-PLATFORM_VERSION = "0.1.0-rc.22"
+PLATFORM_VERSION = "0.1.0-rc.23"
 KEY_READS = 3
 ROLE_JOB_APPLY = f"kubectl apply -f {ROLE_JOB.relative_to(REPO_ROOT)}"
 STRIMZI_INSTALL = "helm upgrade --install strimzi oci://quay.io/strimzi-helm/strimzi-kafka-operator --version 1.4.0"
@@ -84,7 +84,7 @@ secret_key() {
 }
 if [ -n "$STUB_CLUSTER_DOWN" ]; then own "$@"; echo "no route to the cluster" >&2; exit 1; fi
 case "$*" in
-  *"get kafka srdp-kafka"*) own "$@"
+  *"get kafka integration"*) own "$@"
     if [ -n "$STUB_KAFKA_NOT_READY" ]; then echo '{"metadata":{"generation":2},"status":{"observedGeneration":2}}'
     else echo "{\"metadata\":{\"generation\":2},\"status\":{\"observedGeneration\":${STUB_KAFKA_OBSERVED:-2},\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\"}]}}"; fi ;;
   *"get crd"*) own "$@"
@@ -386,7 +386,7 @@ def test_integration_up_runs_in_order(cluster: Stubs) -> None:
         "job/hr-cdc-role",
         STRIMZI_INSTALL,
         "kubectl apply -k deploy/kubernetes/kafka-profile/overlays/azure",
-        "get kafka srdp-kafka",
+        "get kafka integration",
         "kubectl wait kafkauser --all --namespace kafka-profile --for=condition=Ready",
         "kubectl apply -k deploy/kubernetes/integration-in-cluster",
         "kubectl wait externalsecret --all --namespace integration --for=condition=Ready",
@@ -451,10 +451,10 @@ def test_integration_up_renders_gravitee(cluster: Stubs) -> None:
 
 
 def test_integration_up_stops_without_kafka(cluster: Stubs) -> None:
-    """With no time and no Ready, the recipe fails, names srdp-kafka and installs no chart."""
+    """With no time and no Ready, the recipe fails, names integration and installs no chart."""
     result = run_recipe(with_env(cluster, INTEGRATION_KAFKA_TIMEOUT="0", STUB_KAFKA_NOT_READY="1").env, UP)
     assert result.returncode != 0
-    assert "srdp-kafka" in result.stderr
+    assert "Kafka integration not Ready" in result.stderr
     lines = read_log(cluster.log)
     assert any(STRIMZI_INSTALL in line for line in lines)
     assert not any(CHART_INSTALL in line for line in lines)
@@ -464,7 +464,7 @@ def test_integration_up_ignores_an_old_ready(cluster: Stubs) -> None:
     """Ready of an older generation of the Kafka resource does not count."""
     result = run_recipe(with_env(cluster, INTEGRATION_KAFKA_TIMEOUT="0", STUB_KAFKA_OBSERVED="1").env, UP)
     assert result.returncode != 0
-    assert "srdp-kafka" in result.stderr
+    assert "Kafka integration not Ready" in result.stderr
 
 
 def test_integration_up_stops_on_broken_connector(cluster: Stubs) -> None:
@@ -749,7 +749,7 @@ def test_testset_integratie_sends_soap_after_the_set(cluster: Stubs) -> None:
     """The Jobs from soap-stub and kafka-verify start after the test set."""
     result = run_testset(cluster, "integratie")
     assert result.returncode == 0, result.stderr
-    assert f"new message on srdp.hr.contract.changed with timestamp {JOB_CREATED_MS + 1} ms" in result.stdout
+    assert f"new message on hr.contract.changed with timestamp {JOB_CREATED_MS + 1} ms" in result.stdout
     lines = read_log(cluster.log)
     indexes = [first_index(lines, step) for step in (SET_STARTED, "deployment/camel-soap", SOAP_SEND, SOAP_VERIFY)]
     assert indexes == sorted(indexes)
@@ -851,7 +851,7 @@ def test_cluster_soap_send_needs_a_new_message(cluster: Stubs) -> None:
     old = with_env(cluster, STUB_EVENT_MS=str(JOB_CREATED_MS - 3_600_000))
     result = run_recipe(old.env, "_cluster-soap-send", str(kubeconfig_path(cluster)))
     assert result.returncode == 1
-    assert "no new message on srdp.hr.contract.changed" in result.stderr
+    assert "no new message on hr.contract.changed" in result.stderr
     assert set(read_log(Path(cluster.env["STUB_KUBECONFIGS"]))) == {str(kubeconfig_path(cluster))}
 
 

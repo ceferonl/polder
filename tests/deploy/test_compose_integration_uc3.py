@@ -216,16 +216,16 @@ def test_init_creates_uc3_topics_before_acls() -> None:
     """Both UC3 topics exist before the first ACL, with the configs of #98."""
     lines = init_lines()
     first_acl = next(i for i, line in enumerate(lines) if line.startswith("acl "))
-    dlt = next(i for i, line in enumerate(lines) if line.startswith("topic --topic srdp.uc3.dlt "))
-    delivered = next(i for i, line in enumerate(lines) if line.startswith("topic --topic srdp.uc3.delivered "))
+    dlt = next(i for i, line in enumerate(lines) if line.startswith("topic --topic hr.employee.delivery.dlt "))
+    delivered = next(i for i, line in enumerate(lines) if line.startswith("topic --topic hr.employee.delivered "))
     assert dlt < first_acl
     assert delivered < first_acl
     assert lines[dlt] == (
-        "topic --topic srdp.uc3.dlt --config cleanup.policy=delete --config retention.ms=2592000000"
+        "topic --topic hr.employee.delivery.dlt --config cleanup.policy=delete --config retention.ms=2592000000"
         " --config retention.bytes=67108864 --config segment.ms=86400000"
     )
     assert lines[delivered] == (
-        "topic --topic srdp.uc3.delivered --config cleanup.policy=delete --config retention.ms=604800000"
+        "topic --topic hr.employee.delivered --config cleanup.policy=delete --config retention.ms=604800000"
         " --config retention.bytes=67108864 --config segment.ms=86400000 --config segment.bytes=16777216"
     )
 
@@ -234,17 +234,17 @@ def test_init_grants_uc3_and_lineage() -> None:
     """The ACLs of uc3 and lineage match the tables of #98, and uc3 cannot write gold events."""
     lines = init_lines()
     expected = [
-        "--allow-principal User:uc3 --operation Read --operation Describe --topic srdp.gold.materialized",
+        "--allow-principal User:uc3 --operation Read --operation Describe --topic lakehouse.gold.materialized",
         "--allow-principal User:uc3 --operation Read --group uc3-hr-csv-delivery",
-        "--allow-principal User:uc3 --operation Read --operation Write --operation Describe --topic srdp.uc3.dlt",
-        "--allow-principal User:uc3 --operation Write --operation Describe --topic srdp.uc3.delivered",
+        "--allow-principal User:uc3 --operation Read --operation Write --operation Describe --topic hr.employee.delivery.dlt",
+        "--allow-principal User:uc3 --operation Write --operation Describe --topic hr.employee.delivered",
         "--allow-principal User:uc3 --operation Read --group uc3-replay",
-        "--allow-principal User:lineage --operation Read --operation Describe --topic srdp.uc3.delivered",
+        "--allow-principal User:lineage --operation Read --operation Describe --topic hr.employee.delivered",
         "--allow-principal User:lineage --operation Read --group uc3-delivery-sensor",
     ]
     for grant in expected:
         assert f"acl {grant}" in lines, grant
-    uc3_gold = [line for line in lines if "User:uc3" in line and "srdp.gold.materialized" in line]
+    uc3_gold = [line for line in lines if "User:uc3" in line and "lakehouse.gold.materialized" in line]
     assert all("Write" not in line for line in uc3_gold)
     assert sum("User:uc3 " in line for line in lines) == 5
     assert sum("User:lineage " in line for line in lines) == 2
@@ -333,8 +333,8 @@ REPLAY_LOG = """\
 Step 1/9 : FROM dhi.io/maven:3-jdk21-dev
 [main] INFO org.apache.camel.main.MainSupport - Apache Camel (Main) 4.22.3 is starting
 [main] INFO org.apache.kafka.clients.consumer.ConsumerConfig - ConsumerConfig values:
-[Camel (uc3-camel) thread #1 - KafkaConsumer[srdp.uc3.dlt]] INFO uc3-deliver - wrote hr-medewerkers-r1.csv with 1 rows
-[Camel (uc3-camel) thread #1 - KafkaConsumer[srdp.uc3.dlt]] INFO uc3-report - reported hr-medewerkers-r1.csv ce_id=r1:gold/hr_employee
+[Camel (uc3-camel) thread #1 - KafkaConsumer[hr.employee.delivery.dlt]] INFO uc3-deliver - wrote hr-medewerkers-r1.csv with 1 rows
+[Camel (uc3-camel) thread #1 - KafkaConsumer[hr.employee.delivery.dlt]] INFO uc3-report - reported hr-medewerkers-r1.csv ce_id=r1:gold/hr_employee
 [main] ERROR org.example.integration.uc3.ReplayAbort - replay stops at event r2:gold/hr_employee
 [main] INFO org.apache.camel.impl.engine.AbstractCamelContext - Apache Camel 4.22.3 (uc3-camel) shutdown in 5ms
 """
@@ -358,7 +358,7 @@ def test_replay_shows_only_the_outcome(tmp_path: Path) -> None:
     assert result.returncode == 0
     assert "INFO uc3-deliver - wrote hr-medewerkers-r1.csv with 1 rows" in result.stdout
     assert "INFO uc3-report - reported hr-medewerkers-r1.csv" in result.stdout
-    assert "KafkaConsumer[srdp.uc3.dlt]" not in result.stdout
+    assert "KafkaConsumer[hr.employee.delivery.dlt]" not in result.stdout
     for noise in ("Step 1/9", "Apache Camel", "ConsumerConfig"):
         assert noise not in result.stdout + result.stderr
 

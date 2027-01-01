@@ -28,9 +28,9 @@ Het profiel `integratie` vraagt in `azure_platform_version` een release met #516
 De toegangscontrole van Kafka draait met het image van `hr` uit die release.
 De chart vraagt sinds #643 `0.1.0-rc.15` of nieuwer, omdat Traefik de rolcontrole van de API gebruikt.
 Sinds #672 vraagt de chart een release na `0.1.0-rc.17`, omdat pad C de images `dagster-webserver`, `marimo` en `cbs-example` uit de platformrelease haalt.
-De huidige waarde `0.1.0-rc.22` voldoet aan alle drie.
+De huidige waarde `0.1.0-rc.23` voldoet aan alle drie.
 De live run van 27 december 2026 gebruikte `0.1.0-rc.14`, met een chart van vóór #643.
-`0.1.0-rc.22` is nog niet live op Azure getest.
+`0.1.0-rc.23` is nog niet live op Azure getest.
 
 ### Instellingen
 
@@ -388,9 +388,10 @@ De kolom Azure beschrijft de code van de testrun van 27 december 2026.
 Deze afkortingen staan in de tabel.
 
 - **OKMS** is de secret manager van OVHcloud, die External Secrets uitleest.
-- **Bootstrap Azure** is `srdp-kafka-kafka-bootstrap.kafka-profile.svc:9093`.
+- **Bootstrap Azure** is `integration-kafka-bootstrap.kafka-profile.svc:9093`.
+  Tijdens de testrun heette het Kafka-cluster nog `srdp-kafka`.
 - **Bootstrap OVHcloud** is het adres van de managed Kafka uit het veld `bootstrap` in OKMS.
-- **Cluster-CA** is de CA van Strimzi uit het Secret `srdp-kafka-cluster-ca-cert`, die de brokers ondertekent.
+- **Cluster-CA** is de CA van Strimzi uit het Secret `integration-cluster-ca-cert`, die de brokers ondertekent.
 - **Postgres-host** is de beheerde Postgres uit het Secret `srdp-chart-values` of `integration-db`.
 
 | Koppeling | Compose | OVHcloud | Azure |

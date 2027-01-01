@@ -20,8 +20,10 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 from tests.integration_runner import recipe_runner
 
-EVENT_TOPIC = "srdp.hr.contract.changed"
-DLT_TOPIC = "srdp.hr.contract.changed.dlt"
+EVENT_TOPIC = "hr.contract.changed"
+# TODO(#624): the type follows the NL GOV profile
+EVENT_TYPE = "srdp.hr.contract.changed"
+DLT_TOPIC = "hr.contract.changed.dlt"
 RECORD_END = "|EOR|\n"
 HEADER_SEPARATOR = "|#|"
 HEADER_KV_SEPARATOR = ":"
@@ -218,10 +220,10 @@ def wait_until(condition: Callable[[], bool], window_s: int) -> bool:
 
 SYNTHETIC_DUMP = (
     "just: lease claimed\n"
-    "== srdp.hr.contract.changed\n"
+    "== hr.contract.changed\n"
     'ce_id:abc|#|ce_type:srdp.hr.contract.changed|#|ce_time:2027-01-04T09:15:00Z|K|{"fte": 1.0}|EOR|\n'
     'ce_id:def|K|{"fte": 0.8}|EOR|\n'
-    "== srdp.hr.contract.changed.dlt\n"
+    "== hr.contract.changed.dlt\n"
     "dlt_detail:Received event DTD, instead of START_ELEMENT.\n at [row,col]: [1,23]|#|dlt_reason:xsd_invalid|#|"
     "dlt_stage:validation|K|<a>\n<BerichtId>abc</BerichtId>\n</a>|EOR|\n"
     "NO_HEADERS|K|raw|EOR|\n"
@@ -311,7 +313,7 @@ def test_t1_valid_gives_one_event() -> None:
     assert len(events) == 1
     assert set(events[0].headers) == EVENT_HEADERS
     assert events[0].headers["ce_specversion"] == "1.0"
-    assert events[0].headers["ce_type"] == EVENT_TOPIC
+    assert events[0].headers["ce_type"] == EVENT_TYPE
     assert events[0].headers["ce_source"] == CE_SOURCE
     assert events[0].headers["ce_subject"] == VALID_CONTRACT_ID
     assert events[0].headers["ce_time"] == VALID_MODIFIED_AT

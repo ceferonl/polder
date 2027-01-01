@@ -86,7 +86,7 @@ services:
   # Replaces the cbs-example dashboard with the HR report. Everything else,
   # including the reader role, comes from docker-compose.yml.
   streamlit:
-    image: ${SRDP_REGISTRY:-ghcr.io/srdp-hub}/srdp-hr-dashboard:${SRDP_VERSION:-dev}
+    image: ${SRDP_REGISTRY:-ghcr.io/srdp-hub}/hr-dashboard:${SRDP_VERSION:-dev}
     build:
       context: ../../
       dockerfile: projects/hr/report/Dockerfile

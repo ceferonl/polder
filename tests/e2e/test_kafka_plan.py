@@ -292,23 +292,23 @@ def test_log_without_upgrade_is_refused(log: str) -> None:
 
 
 BROKER_LOG = (
-    "2027-01-15T08:00:01Z delete pod srdp-kafka-brokers-0\n"
-    'pod "srdp-kafka-brokers-0" deleted from kafka-profile namespace\n'
-    "2027-01-15T08:00:37Z pod srdp-kafka-brokers-0 Ready after 36 s\n"
-    "2027-01-15T08:00:37Z Kafka srdp-kafka Ready\n"
+    "2027-01-15T08:00:01Z delete pod integration-brokers-0\n"
+    'pod "integration-brokers-0" deleted from kafka-profile namespace\n'
+    "2027-01-15T08:00:37Z pod integration-brokers-0 Ready after 36 s\n"
+    "2027-01-15T08:00:37Z Kafka integration Ready\n"
 )
 BROKER_FAULT = Fault(
-    pod="srdp-kafka-brokers-0",
+    pod="integration-brokers-0",
     broker="0",
     seconds=36,
     started_at=START + timedelta(seconds=1),
     ready_at=START + timedelta(seconds=37),
 )
 NODE_LOG = (
-    f"2027-01-15T08:10:01Z hard reboot of node pool-{ADDRESS} with broker pod srdp-kafka-brokers-1\n"
-    "2027-01-15T08:10:44Z pod srdp-kafka-brokers-1 not Ready\n"
-    "2027-01-15T08:11:16Z pod srdp-kafka-brokers-1 Ready after 75 s\n"
-    "2027-01-15T08:11:16Z Kafka srdp-kafka Ready\n"
+    f"2027-01-15T08:10:01Z hard reboot of node pool-{ADDRESS} with broker pod integration-brokers-1\n"
+    "2027-01-15T08:10:44Z pod integration-brokers-1 not Ready\n"
+    "2027-01-15T08:11:16Z pod integration-brokers-1 Ready after 75 s\n"
+    "2027-01-15T08:11:16Z Kafka integration Ready\n"
 )
 
 
@@ -320,7 +320,7 @@ NODE_LOG = (
             NODE_LOG,
             "node",
             Fault(
-                pod="srdp-kafka-brokers-1",
+                pod="integration-brokers-1",
                 broker="1",
                 seconds=75,
                 started_at=START + timedelta(minutes=10, seconds=1),
@@ -380,7 +380,7 @@ def _pod(number: int, ready: str | None = "True") -> dict[str, object]:
     if ready is not None:
         conditions.append({"type": "Ready", "status": ready})
     return {
-        "metadata": {"name": f"srdp-kafka-brokers-{number}"},
+        "metadata": {"name": f"integration-brokers-{number}"},
         "spec": {"nodeName": f"pool-{ADDRESS}"},
         "status": {"podIP": ADDRESS, "conditions": conditions},
     }
@@ -400,7 +400,7 @@ def test_ready_brokers_make_a_table() -> None:
     )
 
 
-NEW_POD = {"metadata": {"name": "srdp-kafka-brokers-0"}, "status": {"phase": "Pending"}}
+NEW_POD = {"metadata": {"name": "integration-brokers-0"}, "status": {"phase": "Pending"}}
 
 
 @pytest.mark.parametrize(

@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.camel.component.kafka.KafkaConstants;
 
-/** The CloudEvent that reports a delivery on the topic srdp.uc3.delivered. */
+/** The CloudEvent that reports a delivery on the topic hr.employee.delivered. */
 public final class DeliveryEvent {
 
   private static final String SUBJECT = "uc3/hr_csv_delivery";

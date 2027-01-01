@@ -167,7 +167,7 @@ De metingen in deze sectie zijn van 2026-12-22 op `demo-host`, onder rootless Po
 | Eigen topics `srdp.*` met alleen punten | Een punt en een underscore botsen in de metrics van Kafka. `hr-cdc.public.organisation_unit` is de uitzondering, omdat Debezium de tabelnaam overneemt. |
 | `cleanup.policy=delete` op de topics met events | Elk event is een feit. Compactie zou oudere events met dezelfde key weggooien. |
 | De tabel of het contract als key | Met later meer partities blijft de volgorde per tabel of per contract behouden. |
-| Segmenten van een dag op `srdp.gold.materialized` | Kafka verwijdert alleen hele segmenten. Met de standaard van 1 GiB of 7 dagen per segment ruimt het bij dit kleine volume pas laat iets op. |
+| Segmenten van een dag op `lakehouse.gold.materialized` | Kafka verwijdert alleen hele segmenten. Met de standaard van 1 GiB of 7 dagen per segment ruimt het bij dit kleine volume pas laat iets op. |
 
 De Python-client is `confluent-kafka`.
 Een sensor van Dagster is een gewone functie, en `flush` met een tijdslimiet past daarbij zonder `asyncio`.

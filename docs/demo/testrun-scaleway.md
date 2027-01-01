@@ -199,7 +199,7 @@ Het recept doet deze stappen.
 9. Het maakt de Secrets van UC3 en SOAP in de namespace `integration`.
 10. Het installeert Gravitee.
 11. Het publiceert de brontabellen voor Debezium met `seed cdc-publication`.
-12. Het installeert de `integration-chart` met platformversie `0.1.0-rc.22`.
+12. Het installeert de `integration-chart` met platformversie `0.1.0-rc.23`.
 13. Het wacht tot de connector van Debezium draait.
 14. Het wist de oude CDC-tabellen in het lakehouse en herstart `hr`.
 15. Het herstart de twee webservers van Dagster, zodat zij de CDC-assets kennen.
@@ -247,7 +247,7 @@ Het recept leest het domein uit de state en het project-ID uit de ConfigMap `srd
 Het zet de ACL van de Kubernetes-API eerst op het huidige publieke IP.
 Tot aan de volgende kop geldt alles alleen voor het profiel `integratie`.
 Dit profiel vraagt in `scaleway_platform_version` een release met #516, want de toegangscontrole van Kafka draait met het image van `hr` uit die release.
-De huidige waarde `0.1.0-rc.22` heeft de controle met mTLS.
+De huidige waarde `0.1.0-rc.23` heeft de controle met mTLS.
 Met een oudere release wordt de testset rood bij `test_kafka_access_rules` en stopt ze daar.
 De gateway heeft op Scaleway geen publieke route (#444).
 Het recept opent daarom een port-forward op poort 18082 van de eigen machine.
@@ -477,7 +477,7 @@ De leaf geeft de job `PGOPTIONS` met `createrole_self_grant=set,inherit`, via ee
 Scaleway biedt deze instelling niet aan op de database zelf.
 De testrun op Azure (#401) liep op dezelfde fout, en de chart heeft daarvoor de waarde `setup.pgOptions`.
 De chart van de run, 0.1.0-rc.7, had die waarde nog niet.
-De nu gepinde chart 0.1.0-rc.22 heeft haar wel, en de leaf gebruikt nog de `postRenderer`.
+De nu gepinde chart 0.1.0-rc.23 heeft haar wel, en de leaf gebruikt nog de `postRenderer`.
 De extra stap van Azure voor het schema `public` was op Scaleway niet nodig.
 
 ### API-sleutels met een einddatum
@@ -589,8 +589,9 @@ De kolommen voor Compose en OVHcloud staan in [het draaiboek voor Azure](testrun
 Deze afkortingen staan in de tabel.
 
 - **OKMS** is de secret manager van OVHcloud, die External Secrets uitleest.
-- **Bootstrap Scaleway** is `srdp-kafka-kafka-bootstrap.kafka-profile.svc:9093`.
-- **Cluster-CA** is de CA van Strimzi uit het Secret `srdp-kafka-cluster-ca-cert`, die de brokers ondertekent.
+- **Bootstrap Scaleway** is `integration-kafka-bootstrap.kafka-profile.svc:9093`.
+  Tijdens de testrun heette het Kafka-cluster nog `srdp-kafka`.
+- **Cluster-CA** is de CA van Strimzi uit het Secret `integration-cluster-ca-cert`, die de brokers ondertekent.
 - **Postgres-host** is de Managed Database op het Private Network, uit het Secret `srdp-chart-values` of `integration-db`.
 - **Database-CA** is de CA `postgres-ca` uit Secret Manager.
 
