@@ -126,6 +126,7 @@ def edges(
     monkeypatch.setattr(padc_oidc, "ensure_demo_project", fake_demo_project)
     monkeypatch.setattr(padc_oidc, "provision_access", lambda _api, domain: access_calls.append(domain))
     monkeypatch.setattr(padc_oidc, "ensure_entra_idp", lambda *a: idp_calls.append(a))
+    monkeypatch.setattr(padc_oidc, "ensure_login_policy", lambda _admin: None)
     monkeypatch.setattr(padc_oidc, "zitadel_admin_api", lambda domain, token: ("admin", domain, token))
 
 
@@ -147,6 +148,15 @@ def test_main_sets_the_admin_role(edges: None, monkeypatch: pytest.MonkeyPatch, 
     store = FakeStore({OIDC_PATH: {"client-id": "keep", "client-secret": "s"}, ENTRA_PATH: dict(ENTRA)})
     _run_main(monkeypatch, store, None)
     assert access_calls == ["dev.example"]
+
+
+def test_main_sets_the_login_policy(edges: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An existing pad C gets the same login policy as a new one."""
+    policy_calls: list[object] = []
+    monkeypatch.setattr(padc_oidc, "ensure_login_policy", policy_calls.append)
+    store = FakeStore({OIDC_PATH: {"client-id": "keep", "client-secret": "s"}, ENTRA_PATH: dict(ENTRA)})
+    _run_main(monkeypatch, store, None)
+    assert policy_calls == [("admin", "dev.example", "pat")]
 
 
 def test_main_keeps_valid_client(

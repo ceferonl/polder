@@ -257,6 +257,8 @@ zitadel:
       DefaultInstance:
         LoginPolicy:
           AllowRegister: false
+          # The login page gives one answer for every user name. The OIDC recipes set this on an existing instance.
+          IgnoreUnknownUsernames: true
       Database:
         Postgres:
           Host: db-postgresql
@@ -429,9 +431,11 @@ oauth2-proxy:
     cookie-domain: ".srdp.localhost"
     whitelist-domain: ".srdp.localhost"
     cookie-samesite: "lax"
-    cookie-expire: "168h"
+    # The default lifetime of the access token in the session, the same as Compose.
+    cookie-expire: "12h"
     provider: "oidc"
     provider-display-name: "ZITADEL"
+    footer: "-"
     oidc-issuer-url: "https://auth.srdp.localhost"
     insecure-oidc-skip-issuer-verification: "true"
     ssl-insecure-skip-verify: "true"

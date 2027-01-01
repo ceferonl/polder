@@ -11,6 +11,7 @@ from srdp.setup.local_secrets import (
     DemoSetup,
     ensure_demo_project,
     ensure_entra_idp,
+    ensure_login_policy,
     env_value,
     gated_hosts,
     provision_access,
@@ -157,7 +158,7 @@ def main(argv: list[str]) -> None:
     """Provision the Zitadel client for ``argv = [namespace, domain, env]`` and write its client ID to stdout.
 
     The Entra values come from ``srdp/srdp-entra`` in Secret Manager, where ``just padc-secrets`` puts them.
-    It sets the Zitadel IdP ``Microsoft`` from them, and gives the first administrator ``platform-admin``. It also makes the demo project, gives the Entra user the role
+    It sets the login policy and the Zitadel IdP ``Microsoft``, and gives the first administrator ``platform-admin``. It also makes the demo project, gives the Entra user the role
     ``hr-reader``, writes the project ID to ConfigMap ``srdp-oeapi`` and keeps the service accounts
     in ``~/.config/platform/padc-<env>-accounts`` with mode 600.
 
@@ -184,7 +185,9 @@ def main(argv: list[str]) -> None:
         put_oidc_client(store, *new)
         logger.info("wrote %s with keys client-id, client-secret", OIDC_PATH)
     pat = (secret_value(namespace, PAT_SECRET, "pat") or "").strip()
-    ensure_entra_idp(zitadel_admin_api(domain, pat), entra.idp)
+    admin = zitadel_admin_api(domain, pat)
+    ensure_login_policy(admin)
+    ensure_entra_idp(admin, entra.idp)
     accounts_path = accounts_file(Path.home() / ".config" / "platform", env)
     provision_access(api, domain)
     setup = ensure_demo_project(api, namespace, accounts_path, entra.user)

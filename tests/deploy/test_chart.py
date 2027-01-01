@@ -1854,6 +1854,15 @@ def test_self_registration_is_off(values_files: tuple[str, ...]) -> None:
     assert yaml.safe_load(config)["DefaultInstance"]["LoginPolicy"]["AllowRegister"] is False
 
 
+@pytest.mark.parametrize(
+    "values_files", [("values.yaml",), ("values-prod.example.yaml",), ("values.yaml", "values-local.yaml")]
+)
+def test_login_gives_one_answer(values_files: tuple[str, ...]) -> None:
+    """Every install creates its Zitadel instance with unknown user names ignored."""
+    config = find(render(*values_files), "ConfigMap", "srdp-zitadel-config-yaml")["data"]["zitadel-config-yaml"]
+    assert yaml.safe_load(config)["DefaultInstance"]["LoginPolicy"]["IgnoreUnknownUsernames"] is True
+
+
 def test_one_code_location_name_everywhere(local: list[Manifest]) -> None:
     """The chart, the Compose workspace and the API default name the same Dagster code location."""
     chart_name = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["dagster"]["dagster-user-deployments"][
@@ -2386,6 +2395,7 @@ MIDDLEWARES = "traefik.ingress.kubernetes.io/router.middlewares"
 ADMIN_CHAIN = "srdp-oauth-auth-token@kubernetescrd,srdp-require-platform-admin@kubernetescrd,srdp-strip-access-token@kubernetescrd"
 NO_COOKIES = "srdp-no-cookies@kubernetescrd"
 LOGIN_ERRORS = "srdp-oauth-login-errors@kubernetescrd"
+NO_AUTHORIZATION = "srdp-no-authorization@kubernetescrd"
 
 
 @pytest.mark.parametrize(
@@ -2436,6 +2446,15 @@ def test_login_log_format_matches_compose(local: list[Manifest]) -> None:
     assert "RequestURI" not in chart
 
 
+@pytest.mark.parametrize("option", ["--footer=-", "--cookie-expire=12h"])
+def test_login_pages_match_compose(local: list[Manifest], option: str) -> None:
+    """The pages have no footer and a session ends after 12 hours, on both targets."""
+    [container] = find(local, "Deployment", "srdp-oauth2-proxy")["spec"]["template"]["spec"]["containers"]
+    compose = yaml.safe_load((REPO_ROOT / "deploy" / "docker" / "docker-compose.yml").read_text())["services"]
+    assert option in container["args"]
+    assert option in compose["oauth2-proxy"]["command"]
+
+
 def test_marquez_request_log_matches_compose(local: list[Manifest]) -> None:
     """Marquez logs the path of a request without the query string, on both targets."""
     chart = yaml.safe_load(find(local, "ConfigMap", "marquez-config")["data"]["marquez.yml"])
@@ -2449,7 +2468,7 @@ def test_marquez_request_log_matches_compose(local: list[Manifest]) -> None:
 @pytest.mark.parametrize(
     ("role", "chain"),
     [
-        ("", "srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
+        ("", f"{NO_AUTHORIZATION},srdp-oauth-errors@kubernetescrd,srdp-oauth-auth@kubernetescrd"),
         ("hr-reader", f"{LOGIN_ERRORS},{ADMIN_CHAIN.replace('platform-admin', 'hr-reader')}"),
         ("platform-admin", f"{LOGIN_ERRORS},{ADMIN_CHAIN}"),
     ],
@@ -4124,6 +4143,24 @@ def test_no_app_receives_the_login_cookie(layers: str) -> None:
     assert checked
     assert all(chain.endswith(f",{NO_COOKIES}") for chain in checked)
     assert find(manifests, "Middleware", "no-cookies")["spec"] == {"headers": {"customRequestHeaders": {"Cookie": ""}}}
+
+
+@pytest.mark.parametrize("layers", RENDERS)
+def test_login_only_pages_take_no_bearer_token(layers: str) -> None:
+    """An Ingress without a role check drops the caller's Authorization header before the login check, except the API."""
+    values_files, set_values = RENDERS[layers]
+    manifests = render(*values_files, set_values=set_values)
+    chains = {
+        m["metadata"]["name"]: m["metadata"].get("annotations", {}).get(MIDDLEWARES, "")
+        for m in manifests
+        if m["kind"] == "Ingress"
+    }
+    login_only = {n: c for n, c in chains.items() if "oauth-auth" in c and "-require-" not in c}
+    assert set(login_only) >= {"api-ingress", "hub-ingress"}
+    for name, chain in login_only.items():
+        assert chain.startswith(f"{NO_SLASH},{NO_AUTHORIZATION},") is (name != "api-ingress"), name
+    strip = find(manifests, "Middleware", "no-authorization")["spec"]
+    assert strip == {"headers": {"customRequestHeaders": {"Authorization": ""}}}
 
 
 def test_streamlit_uploads_need_no_cookie(local: list[Manifest]) -> None:

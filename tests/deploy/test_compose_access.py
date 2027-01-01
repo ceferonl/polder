@@ -5,12 +5,14 @@ import pytest
 import yaml
 from tests.deploy.test_compose import COMPOSE_FILE
 from tests.deploy.test_compose_demo_host import DEMO_HOST_FILE
-from tests.deploy.test_compose_login import routing
+from tests.deploy.test_compose_login import DYNAMIC_DIR, routing
 from tests.deploy.test_pinning import ComposeLoader
 
 HR_FILE = COMPOSE_FILE.with_name("docker-compose.hr.yml")
 DASHBOARD_MOUNT = "../../config/traefik/dynamic/hr-dashboard.yml:/etc/traefik/dynamic/hr-dashboard.yml:ro"
 IDENTITY_HEADER = "X-Auth-Request-Access-Token"
+# These two hosts take a bearer token after the login alone: the API, and OpenMetadata, which checks its own token.
+BEARER_ROUTERS = {"api", "openmetadata", "openmetadata-api"}
 
 
 def services(path) -> dict:
@@ -107,6 +109,27 @@ def test_cookies_are_stripped() -> None:
     """An empty value removes the header in Traefik."""
     headers = routing("srdp.yml")["middlewares"]["no-cookies"]["headers"]
     assert headers == {"customRequestHeaders": {"Cookie": ""}}
+
+
+def test_login_only_pages_take_no_bearer_token() -> None:
+    """A route without a role check drops the caller's Authorization header before the login check."""
+    routers = {
+        name: router.get("middlewares", [])
+        for path in sorted(DYNAMIC_DIR.glob("*.yml"))
+        if path.name != "local-tls.yml"  # holds no routes
+        for name, router in routing(path.name)["routers"].items()
+    }
+    login_only = {
+        name: chain
+        for name, chain in routers.items()
+        if {"zitadel-auth", "zitadel-auth-token"} & set(chain) and not any(m.startswith("require-") for m in chain)
+    }
+    assert set(login_only) >= {"hub", "marimo", "streamlit", *BEARER_ROUTERS}
+    for name, chain in login_only.items():
+        if name not in BEARER_ROUTERS:
+            assert chain[:2] == ["no-encoded-slash", "no-authorization"], name
+    headers = routing("srdp.yml")["middlewares"]["no-authorization"]["headers"]
+    assert headers == {"customRequestHeaders": {"Authorization": ""}}
 
 
 def test_dashboard_router_wins_but_not_over_login() -> None:
