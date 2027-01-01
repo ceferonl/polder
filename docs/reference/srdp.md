@@ -1,7 +1,7 @@
 # SRDP in deze demo
 
 Dit bestand beschrijft de SRDP-basis waar deze demo een kopie van is.
-Het noemt de uitbreidpunten die de demo gebruikt, de bekende valkuilen en de DuckDB-versie per omgeving.
+Het noemt de uitbreidpunten die de demo gebruikt, de conventies waar `srdp` in een naam blijft, de bekende valkuilen en de DuckDB-versie per omgeving.
 
 ## De basis
 
@@ -85,6 +85,22 @@ De kopie stond tot 29 december 2026 op 2.0.0, dus oudere metingen in deze docs n
   De schedule draait elke tien minuten en staat standaard aan.
   De schedule slaat een tick over zolang een ketenrun van de code location `hr` loopt.
   `just check-orchestration` bewijst de run en de tick via de daemon.
+
+## Waar `srdp` in een naam blijft
+
+De regel voor namen met `srdp` staat in [`names.instructions.md`](../../.github/instructions/names.instructions.md).
+De tabel hieronder noemt de vaste conventies van die regel, met de reden.
+
+| Conventie | Reden |
+|---|---|
+| Pakket `src/srdp`, ook voor eigen modules zoals `srdp.cdc` | #359 zette de generieke flow daar bewust neer |
+| `srdp.toml`, de prefix `SRDP_` en `*.srdp.localhost` | bestaan in SRDP, en eigen instellingen staan ernaast |
+| Chart `srdp-chart`, namespace en release `srdp`, `srdp-traefik` | bestaan in SRDP |
+| Secrets en ConfigMaps `srdp-*`, en de cloudpaden `srdp/...` en `integration/srdp-*` | de naam in `.env` ontstaat door `srdp-` van de Secret-naam te halen (`deploy/secrets.toml:2`) |
+| Compose-project `srdp` en de containers en netwerken van de lakehouse, ook OpenMetadata, Lakekeeper, Grafana en `srdp-lake-compare` | één stack met één naamvorm. `srdp-dagster-code-hr` volgt `srdp-dagster-code` uit SRDP |
+| Volumes `srdp-*` | een andere naam geeft een leeg volume |
+| Lineage-namespace `srdp`, het Zitadel-project `srdp` en de Iceberg-eigenschap `srdp.asset` | opgeslagen staat, die met een andere naam zijn verband met oude gegevens verliest |
+| Resource-adressen `.srdp` in OpenTofu voor losse clouds | intern adres zonder zichtbare naam. Een wijziging raakt de state |
 
 ## OpenMetadata (opt-in)
 
