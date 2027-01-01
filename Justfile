@@ -869,8 +869,8 @@ strix_deep_budget := "25"
 # Subdomains of the targets. The empty entry is the root domain.
 strix_hosts := "'' auth api dagster marquez duckdb marimo streamlit gateway portal openmetadata"
 
-# Run one Strix pentest against the Compose stack on the demo-host, with a retest of the draft security advisories. Mode is quick, deep or resume <run>. See deploy/pentest/strix-instructions.md.
-demo-host-pentest mode='quick' run='':
+# Run one Strix pentest against the Compose stack on the demo-host, with a retest of the draft security advisories. Mode is deep (the default), quick or resume <run>. See deploy/pentest/strix-instructions.md.
+demo-host-pentest mode='deep' run='':
 	#!/usr/bin/env bash
 	set -euo pipefail
 	case {{quote(mode)}} in

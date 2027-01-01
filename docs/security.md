@@ -272,7 +272,8 @@ The model was `chatgpt/gpt-5.6-luna` on a ChatGPT subscription, set through `STR
 The intended target was the Compose stack on the demo-host at commit `ab7f98f`, with synthetic data only.
 On that date only a white-box scan of a clone at that commit ran.
 The first live run followed on 2026-12-27.
-The recipe `just demo-host-pentest quick|deep` starts a run and reads its secrets from `~/.config/platform/strix.secrets`.
+The recipe `just demo-host-pentest` starts a `deep` run and reads its secrets from `~/.config/platform/strix.secrets`.
+`just demo-host-pentest quick` starts a short run, which is too short for all goals and only shows that the recipe works.
 No report, log or `strix_runs/` directory lands in the repository, and `.gitignore` excludes `strix_runs/`.
 Since issue #707 a `quick` or `deep` run also gets the draft security advisories of the repository.
 Strix first tests freely and then tests each known finding again.
@@ -435,12 +436,12 @@ Compose has no alert rule for an attack and no receiver for alerts, so the answe
 
 #### When we repeat a test
 
-| Moment | Mode |
-|---|---|
-| After a series of changes to an entry, a role, a key or the alert rules | `quick` |
-| Before a release that an institution starts to use | `deep` |
-| Before an environment becomes available to users for the first time | `deep`, with approval for that target |
-| At least every six months while the platform is in use, also without changes | `deep` |
+We start a `deep` run at each of these moments:
+
+- after a series of changes to an entry, a role, a key or the alert rules
+- before a release that an institution starts to use
+- before an environment becomes available to users for the first time, with approval for that target
+- at least every six months while the platform is in use, also without changes
 
 This schedule is our own choice, because no source sets a number for a platform like this one.
 The sources that name a number ask for a test at least every year, and [Zelf testen](reference/aof-verdediging.md#5-zelf-testen) lists them.
