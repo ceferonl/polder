@@ -294,7 +294,7 @@ De functie `claims` staat in [Controleren](#controleren).
 Met dit token geeft `GET https://api.srdp.localhost/catalog/tables` status 200.
 Die route vraagt `platform-user`, en met alleen `hr-reader` geeft hij 403 (gemeten op 2027-01-01 op kind, met een lokale gebruiker).
 
-Had oauth2-proxy geen sessie meer, dan logt het in met de nieuwste Zitadel-sessie.
+Had oauth2-proxy bij stap 1 al geen sessie meer, dan logt het in met de nieuwste Zitadel-sessie.
 Toont de pagina een andere gebruiker, log dan eerst in met Entra volgens de stappen hierboven.
 
 Het recept `entra-check` doet deze stappen automatisch en controleert ook `GET /catalog/tables`.
@@ -389,7 +389,7 @@ De chart op een cluster, OVHcloud en een login via Entra zijn niet getest.
 Bij Entra blijft de sessie van Microsoft bestaan, en of Microsoft daarna een wachtwoord vraagt is niet getest.
 
 Een eerdere meting gaat over de opzet met de hele sessie in de cookie, van vóór Valkey.
-Op de demo-host met oauth2-proxy 7.15.6 en Zitadel 4.23.2 bleef een bewaarde cookie toen werken na uitloggen, na het einde van de sessie in Zitadel en na het deactiveren van de gebruiker.
+Op 2027-01-01 bleef op de demo-host met oauth2-proxy 7.15.6 en Zitadel 4.23.2 een bewaarde cookie werken na uitloggen, na het einde van de sessie in Zitadel en na het deactiveren van de gebruiker.
 Een proef met `cookie-expire` op 60 seconden weigerde dezelfde cookie daarna wel.
 De duur van een sessie is nog steeds de grens voor een gedeactiveerde gebruiker die niet uitlogt, maar dat is met Valkey niet opnieuw gemeten.
 `cookie-refresh` staat uit, omdat die instelling zonder refresh token niets verandert aan een sessie waarvan het token nog geldig is.
@@ -397,7 +397,8 @@ Alle sessies direct beëindigen, ook die van andere gebruikers, gaat met een her
 Draai op een Compose-host `docker restart srdp-valkey`, en op Kubernetes `kubectl -n srdp rollout restart deployment/valkey`.
 Op de demo-host wijzig je de stack alleen via de recepten `demo-host-*`, zoals `just demo-host-down` en daarna `just demo-host-up`.
 Een browser met een lopende sessie van Zitadel komt daarna zonder wachtwoord terug, zoals een proef op de demo-host liet zien.
-Een herstart weigert dus niemand: deactiveer daarvoor eerst de gebruiker in Zitadel.
+Een herstart weigert dus niemand.
+Wil je iemand weigeren, deactiveer die gebruiker dan eerst in Zitadel.
 
 ### Voorwaarden voor pad C
 

@@ -176,6 +176,7 @@ The cookie of the browser holds only a reference to the session, and the session
 The button *Uitloggen* on the start page opens `/oauth2/sign_out`.
 OAuth2-Proxy then deletes the session in Valkey, so a copy of the cookie stops working.
 It also ends the session at Zitadel, so the next visit asks for a sign-in again.
+The session at Zitadel stays when Zitadel does not answer, as [Sign-out does not end the session](07-troubleshooting.md#sign-out-does-not-end-the-session) describes.
 With Entra, the session at Microsoft stays, and nobody has tested whether Microsoft then asks for a password.
 A token from `/token` stays valid until it expires, because sign-out does not revoke it.
 When the session of OAuth2-Proxy is already gone, the first click returns to the start page and the second click signs out.

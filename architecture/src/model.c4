@@ -478,12 +478,20 @@ model {
         link https://oauth2-proxy.github.io/oauth2-proxy/ 'OAuth2 Proxy as the preferred open source forwarding authentication service.'
       }
 
+      session-store = container 'Session Store' {
+        #adr-0002
+        description 'Holds the login sessions in memory. A restart ends every session.'
+        link https://github.com/srdp-hub/srdp/blob/main/docs/adr/0002-api-and-access-strategy.md 'ADR-0002: API and access strategy'
+        link https://valkey.io/ 'Valkey as the open source session store.'
+      }
+
       -> core 'secures'
       -> services 'secures'
       -> observability 'secures'
 
       reverse-proxy -> forward-auth 'forwards authentication check to'
       idp -> forward-auth 'provides authentication via'
+      forward-auth -> session-store 'keeps sessions in'
 
     }
   }

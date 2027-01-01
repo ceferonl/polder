@@ -9,6 +9,7 @@ views {
     srdp.security.idp -> srdp.setup 'Zitadel and its init job wait for the setup to finish'
     srdp.security.reverse-proxy -> srdp.security.idp 'Traefik waits for Zitadel'
     srdp.security.forward-auth -> srdp.security.reverse-proxy 'OAuth2 Proxy waits for Traefik and Zitadel'
+    srdp.security.forward-auth -> srdp.security.session-store 'OAuth2 Proxy waits for Valkey'
     srdp.core.orchestrator.code-location -> srdp.setup 'the Dagster code location waits for the setup'
     srdp.core.orchestrator.daemon -> srdp.core.orchestrator.code-location 'the Dagster daemon and webserver wait for the code location'
     srdp.observability.data-lineage.api -> srdp.setup 'Marquez waits for the setup'

@@ -176,6 +176,7 @@ Het recept logt in als `demo-viewer`.
 - Voor `dev`, `stage` en `prod` leest het de login uit `~/.config/platform/padc-<env>/demo-viewer.secrets`.
 
 Het bestand heeft de keys `VIEWER_LOGIN_NAME` en `VIEWER_PASSWORD` en mode 600.
+Op de demo-host maakt `just demo-host-run demo-record-viewer` het account en het bestand.
 Nog geen recept maakt dat account op een omgeving van pad C.
 Maak het account en het bestand daar dus eerst zelf.
 
