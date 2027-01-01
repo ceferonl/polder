@@ -143,7 +143,18 @@ De login was een account met een wachtwoord.
 
 Met de route voor `/logout/done` logt een geslaagde afmelding niets meer.
 
-Niet getest zijn de chart, OVHcloud, een login via Entra, veel gebruikers tegelijk en de limiet van #725.
+### Uitslag van de gebouwde versie
+
+Gemeten op 2027-01-01 op de demo-host met `just demo-host-run logout-check`, op commit `f327c4b0` en met een account met een wachtwoord.
+
+- Alle zes controles slagen.
+- Zonder `backend-logout-url` falen `password after logout` en `second click after a lost session`. De controle merkt een ontbrekende afmelding bij Zitadel dus op.
+- Bij de golf kwamen 60 van de 60 browsers zonder wachtwoord terug op de startpagina, in 3,4 seconden en zonder HTTP 429. De limiet van #725 telt een stille terugkeer niet mee.
+- Met 65 sessies nam het geheugen van Valkey toe van 1,37 MB naar 1,58 MB. Dat is 3,2 KB per sessie, dus er passen ongeveer 20.000 sessies in 64 MB.
+- Een sessie van Entra kan groter zijn, omdat de tokens dan meer gegevens bevatten.
+- De logs van oauth2-proxy, Traefik, Zitadel, de inlogpagina en Valkey bevatten geen token.
+
+Niet getest zijn de chart, OVHcloud en een login via Entra.
 
 ## 6. Tests
 
