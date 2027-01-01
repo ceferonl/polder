@@ -169,6 +169,14 @@ icon: lucide/life-buoy
 - A browser that returns to the login page again and again can mean that the project ID is wrong.
   Run the same recipe again.
 
+### A connection between two pods times out
+
+- The chart refuses a connection that `deploy/kubernetes/srdp-chart/templates/networkpolicies.yaml` does not name.
+  Run `kubectl -n srdp get networkpolicy` to see the policies.
+- For a new connection inside the chart, add the client to the policy of the service, and change the table in `tests/deploy/test_chart_network.py`.
+- For a client outside the chart, such as your own ingress controller, add a NetworkPolicy to your own deployment.
+- To find out whether a policy is the cause, set `networkPolicies.enabled: false` on a test cluster.
+
 ### Browser rejects the self-signed cert
 
 - Run `just docker-tls` or `just local-tls` again, which installs mkcert's local CA into your system trust store, and restart the browser.

@@ -38,6 +38,14 @@ global:
     runAsGroup: 65532
     fsGroup: 65532
 
+# Which pod may connect to which pod (templates/networkpolicies.yaml). Every other connection to a pod in the
+# namespace is refused, when the network plugin of the cluster enforces NetworkPolicies.
+networkPolicies:
+  enabled: true
+  # Lets the code locations start runs through the GraphQL API of the read-write Dagster webserver.
+  # Only the HR checks use this, so values-hr.yaml turns it on.
+  codeLocationsToDagster: false
+
 # The wait containers of the subcharts and of the other values files repeat these values, a test checks.
 waitContainers:
   resources: &wait-resources
@@ -162,7 +170,12 @@ zitadel-db:
       limits:
         cpu: "2"
         memory: 1Gi
+    # The policy of the subchart lets every pod in. templates/networkpolicies.yaml has the clients.
+    networkPolicy:
+      enabled: false
   primary:
+    networkPolicy:
+      enabled: false
     extendedConfiguration: *postgres-fips-tls-groups
     resources: *postgres-resources
     persistence:

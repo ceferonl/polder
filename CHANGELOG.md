@@ -25,6 +25,9 @@ All notable changes to SRDP are documented here. The format follows [Keep a Chan
   Marimo, Quarto, OpenMetadata, the developer portal and the base dashboard need the new role `platform-user` or `platform-admin`.
   The names of schemas and tables and the runs and assets of Dagster in the API need the same role, and every other path of the API host needs one of the roles.
   Users without a role lose access, so follow [Upgrade to the base role](docs/06-deployment.md#upgrade-to-the-base-role) before you upgrade.
+- The chart makes NetworkPolicies, which refuse every incoming connection between pods that SRDP does not need.
+  `networkPolicies.enabled` is on by default, and the open policy of the PostgreSQL subchart is gone.
+  A pod of your own in the namespace needs a policy for its clients, so follow [Upgrade to the network policies](docs/06-deployment.md#upgrade-to-the-network-policies) before you upgrade.
 - The developer portal needs the platform sign-in.
   Run `just docker-oidc` on Compose or `just padc-oidc <env>` on OVHcloud once after the upgrade, so Zitadel knows the callback of the portal.
 - The logs of Traefik, the API, OAuth2-Proxy and Marquez hold no query string, and Alloy redacts tokens before Loki.

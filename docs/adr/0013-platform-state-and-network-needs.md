@@ -61,16 +61,14 @@ A deployment then pulls every image of the core from one registry, and the anony
 
 ### Network policies between SRDP workloads
 
-Today the chart has no NetworkPolicies of its own.
-The policy of the Bitnami Postgres subchart accepts port 5432 from any pod.
-
 On Kubernetes, the chart ships NetworkPolicies that allow only the connections between SRDP workloads that the platform needs.
 They are on by default, because least privilege between the services protects every installation, as [ADR-0017](./0017-core-platform-and-reference-deployments.md) requires.
 
 - Each workload accepts incoming traffic only from the workloads that call it.
 - The read-write Dagster accepts no traffic from the chart's Traefik, because the core gives it no route.
 - Postgres accepts connections only from the workloads that have a role on it.
-- The chart closes the open policy of the Postgres subchart, and the policy moves with Postgres when an SRDP template replaces the subchart.
+- The policy of the Bitnami Postgres subchart accepts port 5432 from any pod.
+  The chart closes that open policy, and the policy moves with Postgres when an SRDP template replaces the subchart.
 
 The core policies cover incoming traffic only.
 The outgoing traffic to external services differs per deployment, so the deployment adds those policies from the list above.
@@ -108,8 +106,11 @@ On Compose, the Compose networks separate the services, as [ADR-0018](./0018-dep
 
 ## Not verified
 
-- The core policies need a test on kind with a network plugin that enforces them.
-- Whether `kubectl port-forward` still reaches a workload whose policies accept no incoming traffic, with the network plugin of each deployment.
+- The core policies on a managed cluster.
+  On kind, with the network plugin of kind, a fresh install, the HR chain, the probes and the monitoring worked, and 19 of 21 service ports refused an unknown pod.
+  Traefik accepted that pod on its two entry ports.
+- Whether `kubectl port-forward` still reaches a workload whose policies do not name the client, with the network plugin of each deployment.
+  On kind it does.
 
 ## Related
 

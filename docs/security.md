@@ -97,11 +97,44 @@ A manifest setting alone does not demonstrate enforcement on a running host or c
 | Secrets and database access | Local credentials come from `.env` and setup provisions database roles. | Consumers reference named Secrets, with distinct DuckLake reader and writer credentials. The code of path C gives each service its own S3 key, as [Pad C: one S3 key per service](06-deployment.md#pad-c-one-s3-key-per-service) describes. | Give each workload only its own credentials and verify denied writes to both catalog and data files. |
 | Container permissions | Services use capability drops and privilege restrictions. | Chart helpers and component values set security contexts, including read-only root filesystems and seccomp profiles for selected workloads. | Check effective permissions on every service and run, including writable mounts. |
 | Workload identity | Host and Docker administration remain trusted capabilities. | The setup Job disables automatic ServiceAccount token mounting, and other components have their own settings. | Limit API access to the Kubernetes workloads that need it and verify their effective RBAC grants. |
-| Network isolation | Published ports and Compose networks define reachable services on one host. | The PostgreSQL dependency supplies its own policies, which allow port 5432 from any source. SRDP does not yet supply a least-privilege policy for connections between its workloads. | Core ships policies for connections between SRDP workloads, as [ADR-0013](adr/0013-platform-state-and-network-needs.md) decides. The operator supplies an enforcing network plugin and the flows to external services. Verify a denied connection. |
+| Network isolation | Published ports and Compose networks define reachable services on one host. | The chart refuses every incoming connection to a pod, and opens each service for its clients, as [Connections between services](#connections-between-services) describes. | The operator supplies an enforcing network plugin and the policies for the traffic to external services, as [ADR-0013](adr/0013-platform-state-and-network-needs.md) decides. Verify a denied connection. |
 | Admission controls | Compose has no cluster admission controller. | Pod security settings describe requested permissions, and cluster admission policy is a separate operator control. | Require compatible workload manifests and demonstrate that production admission rejects an out-of-policy pod. |
 
 Kubernetes adds independent enforcement through workload identity, network policy and admission control.
 Those protections depend on cluster configuration and do not follow from installing the chart alone.
+
+### Connections between services
+
+The chart makes the NetworkPolicies in `deploy/kubernetes/srdp-chart/templates/networkpolicies.yaml`, and they are on by default.
+The policy `srdp-default-deny-ingress` refuses every incoming connection to a pod in the namespace.
+Each policy `srdp-allow-<service>` opens one service for its clients.
+
+| Service | Clients in the chart |
+|:---|:---|
+| Traefik | every client, on HTTP and HTTPS |
+| OAuth2-Proxy, the API, the hub and every app | Traefik |
+| Zitadel | Traefik, its login page and Prometheus |
+| The read-only Dagster webserver | Traefik, and the API when `api.dagsterReadOnlyWebserver` is on |
+| The read-write Dagster webserver | the API, and the code locations when `networkPolicies.codeLocationsToDagster` is on |
+| A code location | the webservers and the daemon of Dagster |
+| Marquez | its web page, the code locations and the run pods |
+| PostgreSQL, Garage and Lakekeeper | only the pods with a role, a key or an account there |
+| Prometheus and Loki | Grafana, and Alloy for Loki |
+
+`values-hr.yaml` turns on `networkPolicies.codeLocationsToDagster`, because the HR checks start runs through the GraphQL API.
+`values-padc.yaml` turns it off again, so on pad C only the private Traefik reaches the read-write webserver.
+
+- The policies need a network plugin that enforces them.
+  Without one, Kubernetes accepts the policies and blocks nothing.
+- The first policy selects every pod in the namespace, so a pod that you add yourself needs a policy of its own for its clients.
+- A policy in your own deployment can only open more, because policies add up.
+- The policies do not limit outgoing traffic.
+
+Compose has no such policies.
+Its networks separate the database, the login, the container socket and the integration services from the rest, as [Networks](04-architecture.md#networks) lists.
+Containers on the same network reach each other on every port.
+Compose runs on one host, and a network for each pair of services would add a name and a place to break for each connection.
+For a stricter separation, use Kubernetes.
 
 ### Who Can Sign In
 

@@ -90,13 +90,13 @@ Wie ook HR-gegevens bekijkt, krijgt dus beide rollen, en een rol voor een extern
 | Welke app mag de gebruiker openen? | `GET /authorize` van de API, afgedwongen door Traefik |
 | Wat mag de gebruiker in onze API? | De API zelf, per route |
 | Welke data mag een dienst lezen? | Databaserollen en S3-sleutels per dienst |
-| Welke dienst mag met welke dienst praten? | NetworkPolicies in Kubernetes |
+| Welke dienst mag met welke dienst praten? | NetworkPolicies van de chart in Kubernetes, en de netwerken van Compose op één host, [met minder scheiding](../security.md#connections-between-services) |
 
 De rol opent een app, en bepaalt niet wat de gebruiker daarbinnen ziet.
 Traefik stuurt na de login een tweede vraag naar de API, die het token controleert en antwoordt met 204, 401 of 403.
 Alleen een antwoord 2xx laat de aanroep door, dus zonder werkende API gaan alle apps behalve de startpagina dicht.
 Traefik haalt het token van de sessie daarna uit de aanroep, zodat alleen de API het krijgt.
-Een aanroeper buiten de browser stuurt een eigen bearer-token van Zitadel mee, en daarvoor geldt dezelfde rolcontrole.
+Een gebruiker buiten de browser stuurt het eigen token van `/token` als bearer-token mee, met dezelfde rolcontrole, en een serviceaccount bereikt alleen de OEAPI-paden, omdat oauth2-proxy een token voor zijn eigen client vraagt.
 De startpagina, Marimo, Quarto en een dashboard met de basisrol nemen alleen een browsersessie aan.
 Op pad C hoort de rolcontrole van `dagster.ops.<domain>` in dezelfde commit als de nieuwe versie van de chart, omdat de chart de middlewares maakt.
 Wie de rol mist, ziet een pagina met de naam van de rol en een link om opnieuw in te loggen.
@@ -154,8 +154,7 @@ De roots in `deploy/opentofu/ovhcloud/lakehouse/envs/<env>` schrijven zelf niet 
 Ze zetten hun waarden in twee gevoelige outputs, `okms_secrets` en `lake_service_secrets`.
 `just padc-secrets` leest die outputs met het plan-account en schrijft ze met het apply-account naar Secret Manager.
 Hetzelfde recept schrijft ook gegenereerde secrets en waarden uit lokale bestanden, zoals die van Entra.
-Het leest alle paden vóór de eerste schrijfactie, laat een bestaande gegenereerde waarde staan en logt alleen paden en veldnamen.
-Een waarde uit OpenTofu of uit een lokaal bestand schrijft het opnieuw als die anders is.
+Het leest alle paden vóór de eerste schrijfactie, logt alleen paden en veldnamen, laat een bestaande gegenereerde waarde staan en schrijft een andere waarde opnieuw als die afwijkt.
 External Secrets zet de waarden daarna in het cluster.
 
 Deze opzet geldt alleen voor de roots in `lakehouse/envs/`.
@@ -214,6 +213,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 - Alleen de API krijgt het toegangstoken van de gebruiker door: `tests/deploy/test_chart.py:test_only_the_api_gets_the_token`.
 - Elke route achter de login vraagt een rol, behalve de startpagina: `test_every_route_behind_the_login_asks_for_a_role` in `tests/deploy/test_compose_access.py` en `tests/deploy/test_chart.py`.
 - Een pagina voor de browser neemt geen bearer-token aan: `test_browser_pages_take_no_bearer_token` in `tests/deploy/test_compose_access.py` en `tests/deploy/test_chart.py`.
+- In de chart bereikt elke pod alleen de diensten die hij nodig heeft, en een onbekende pod alleen Traefik: `tests/deploy/test_chart_network.py:test_only_its_clients_reach_a_service` en `tests/deploy/test_chart_network.py:test_a_stranger_reaches_only_the_entry`.
 - Geen app achter de login krijgt cookies, behalve OpenMetadata, dat zijn eigen sessie in een cookie bewaart: `tests/deploy/test_chart.py:test_no_app_receives_the_login_cookie`.
 - Dagster, de SQL-console, Marquez en Grafana vragen `platform-admin`: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role`, `tests/deploy/test_compose_access.py:test_marquez_asks_for_the_role`, `tests/deploy/test_chart.py:test_admin_routes_ask_for_the_role`, `tests/deploy/test_chart.py:test_marquez_asks_for_the_role` en `tests/deploy/test_chart.py:test_monitoring_grafana_asks_for_the_role`.
 - Compose en de chart vragen dezelfde rollen: `tests/deploy/test_chart.py:test_role_gates_match_compose`.
@@ -234,7 +234,7 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
 
 ## Waar je begint met lezen
 
-- `config/traefik/dynamic/srdp.yml` bevat de inlogstap van Compose, en `deploy/kubernetes/srdp-chart/templates/ingress-auth.yaml` die van de chart.
+- `config/traefik/dynamic/srdp.yml` bevat de inlogstap van Compose, en `deploy/kubernetes/srdp-chart/templates/ingress-auth.yaml` die van de chart, met de verbindingen tussen pods in `networkpolicies.yaml` ernaast.
 - `src/srdp/setup/local_secrets.py` richt Zitadel in, en `src/srdp/setup/catalog.py` zet de rechten op de catalogus.
 - `e2e/entra_session.py` bevat de stappen en de rolcontrole van `just entra-check`, zonder de browser.
 
@@ -296,4 +296,5 @@ Deze paden met `ovh_okms_secret` staan in het domein van het dataplatform:
   Een token blijft geldig tot `exp`, want de OEAPI-API vraagt Zitadel niet per aanroep of het nog geldig is.
 - De apps achter de login hebben ook een eigen sessie in de cookie van oauth2-proxy, die 12 uur duurt en niet eerder stopt als je de gebruiker in Zitadel deactiveert.
   [Hoe lang toegang blijft](../reference/zitadel-entra.md#hoe-lang-toegang-blijft) beschrijft de metingen en hoe je alle sessies hoort te beëindigen.
+- Een nieuwe verbinding tussen twee pods werkt op Kubernetes pas met een regel in `networkpolicies.yaml`, en zonder die regel [geeft zij een time-out](../07-troubleshooting.md#a-connection-between-two-pods-times-out) terwijl Compose gewoon werkt.
 - Lakekeeper meldt een ontbrekend leesrecht op een tabel als [HTTP 404](../reference/lakekeeper-rechten.md#lezen-en-weigeren), alsof de tabel niet bestaat.

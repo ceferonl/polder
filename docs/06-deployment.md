@@ -3595,6 +3595,24 @@ Change these routes therefore in the commit that pins the new chart:
 To go back to an older chart, revert the pin and these routes in one commit.
 The extra role can stay in Zitadel.
 
+### Upgrade to the network policies
+
+Follow these steps once, when a Kubernetes installation upgrades to the first release with `networkPolicies` in the chart.
+From that release, a pod in the namespace `srdp` accepts only the connections in [Connections between services](security.md#connections-between-services).
+
+1. Find your own pods and clients that connect to a pod in the namespace `srdp`, such as a second ingress controller, a backup Job or an external Prometheus.
+2. Add a NetworkPolicy for each of them to your own deployment, and apply it together with the upgrade.
+   A NetworkPolicy also closes its pod for every client that it does not name.
+   Before the upgrade, it therefore blocks the clients of the chart.
+3. Upgrade the installation.
+4. Sign in, open each app, and start one run in Dagster.
+
+On dev, the private Traefik calls OAuth2-Proxy and the API for the sign-in and the role of each operator route.
+Add a policy for both to `deploy/gitops/lakehouse/ovhcloud/traefik-private/networkpolicy.yaml` in the commit that pins the new chart.
+Name the public Traefik in these policies too, so that the sign-in keeps working while Flux upgrades the chart.
+
+To go back, set `networkPolicies.enabled: false`, or pin the older chart.
+
 ### Upgrade to the new login settings
 
 Follow these steps once, when an installation upgrades to chart `0.1.0-rc.21` or newer from an older chart.

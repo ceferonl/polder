@@ -48,6 +48,8 @@ Placeholders use the `CHANGE_ME_*` prefix convention.
 - Domain: `global.domain` is the single source of truth.
 - TLS: check `{{ if .Values.global.certResolver }}` for ACME vs local cert.
 - IngressClass: `srdp-traefik`.
+- Network: a pod accepts only the clients in `templates/networkpolicies.yaml`.
+  Add a new connection there and to the table in `tests/deploy/test_chart_network.py`.
 
 ### Container images
 
