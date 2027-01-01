@@ -6,6 +6,7 @@ from typing import NamedTuple
 import pytest
 import yaml
 from tests.deploy.test_chart import (
+    AZURE_FILES,
     EXTERNAL_POSTGRES_FILES,
     ICEBERG_FILES,
     ICEBERG_VALUES,
@@ -13,6 +14,7 @@ from tests.deploy.test_chart import (
     PADC_SCALARS,
     RENDERS,
     Manifest,
+    azure_helm_args,
     render,
 )
 from tests.deploy.test_gitops import kustomize_build, ovhcloud
@@ -267,6 +269,12 @@ def test_padc_closes_the_read_write_webserver(padc: list[Manifest]) -> None:
     """On pad C only the private Traefik of the deployment reaches it, through a policy outside the chart."""
     assert clients(padc, "srdp-dagster-webserver", 80) == set()
     assert clients(padc, "srdp-dagster-webserver-read-only", 80) == TRAEFIK | {"api"}
+
+
+def test_hr_checks_start_runs_on_azure() -> None:
+    """Azure has no private Traefik, and the test set sends GraphQL from the HR pod."""
+    manifests = render(*AZURE_FILES, extra_args=azure_helm_args())
+    assert clients(manifests, "srdp-dagster-webserver", 80) == CODE - {"run"}
 
 
 def test_chart_and_git_share_no_policy_name(padc: list[Manifest]) -> None:

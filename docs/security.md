@@ -122,7 +122,8 @@ Each policy `srdp-allow-<service>` opens one service for its clients.
 | Prometheus and Loki | Grafana, and Alloy for Loki |
 
 `values-hr.yaml` turns on `networkPolicies.codeLocationsToDagster`, because the HR checks start runs through the GraphQL API.
-`values-padc.yaml` turns it off again, so on pad C only the private Traefik reaches the read-write webserver.
+`values-padc.yaml` turns it off again, so on OVHcloud only the private Traefik reaches the read-write webserver.
+Azure and Scaleway load that layer too, have no private Traefik, and turn the value on again in their own values.
 
 - The policies need a network plugin that enforces them.
   Without one, Kubernetes accepts the policies and blocks nothing.

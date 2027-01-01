@@ -36,6 +36,10 @@ spec:
           publishedService:
             enabled: true
       additionalArguments: []
+    # values-padc.yaml closes this, because OVHcloud has a private Traefik for it. Scaleway has none,
+    # and the HR checks and the test set send GraphQL from the HR pod.
+    networkPolicies:
+      codeLocationsToDagster: true
     ducklakeStorage:
       s3:
         prefix: lakehouse

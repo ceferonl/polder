@@ -24,6 +24,11 @@ ducklakeStorage:
       marimo: srdp-ducklake-s3-reader
       streamlit: srdp-ducklake-s3-reader
 
+# values-padc.yaml closes this, because OVHcloud has a private Traefik for it. Azure has none,
+# and the HR checks and the test set send GraphQL from the HR pod.
+networkPolicies:
+  codeLocationsToDagster: true
+
 # One Garage node on a PVC of the default AKS storage class (managed-csi).
 garage:
   enabled: true

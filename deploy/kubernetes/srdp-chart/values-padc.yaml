@@ -124,6 +124,7 @@ api:
   dagsterReadOnlyWebserver: true
 
 # values-hr.yaml opens the read-write webserver for the HR checks.
+# A cloud without a private Traefik opens it again in its own layer.
 networkPolicies:
   codeLocationsToDagster: false
 
