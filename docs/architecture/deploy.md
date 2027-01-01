@@ -120,7 +120,7 @@ Compose is daarin geschikt voor ontwikkeling, evaluatie en productie op één ve
 ### Omgeving, regio en domein
 
 De demo is één Compose-stack op één machine, met één container per dienst.
-De databases van het platform delen één PostgreSQL (`srdp-postgres`).
+De databases van het platform delen één PostgreSQL (`srdp-postgres`), met 1 GB [gedeeld geheugen](../07-troubleshooting.md#an-asset-fails-with-could-not-resize-shared-memory-segment).
 De HR-bron, Gravitee en OpenMetadata hebben elk een eigen PostgreSQL-container.
 Pad C heeft managed PostgreSQL per omgeving ([#126](https://github.com/ceferonl/polder/issues/126)), voor back-up, herstel en minder gedeelde uitval.
 Dev draait, en stage en prod staan in [#134](https://github.com/ceferonl/polder/issues/134).
