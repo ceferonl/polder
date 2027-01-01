@@ -115,6 +115,7 @@ Hij geeft het token door, zodat de router de handtekening en de rol zelf nog con
 Een client zonder abonnement krijgt een 401, ook met een geldig token.
 De gateway laat alleen de paden van de OEAPI door, omdat zijn achterliggende dienst de hele API-app is.
 Op dev begrenst de publieke Traefik ook per client-IP, en die limiet geldt ook zonder token.
+Traefik zet de developer portal achter de login van het platform met [een rol](access.md#rollen), en de eigen login van Gravitee werkt er niet.
 De metrics van de gateway hebben de labels `code` (instelling `http_code`) en `local`, en [API-gateway](../demo/api-gateway.md#monitoring) beschrijft het dashboard.
 
 ### Integratielaag op OVHcloud
@@ -173,6 +174,7 @@ Een domein kan ook eigen zilverassets op brons bouwen, zoals [HR](hr.md#twee-rou
 - De Camel-services van UC3 delen in Compose geen netwerk met Dagster: `tests/deploy/test_compose_integration_uc3.py:test_camel_networks_skip_dagster`.
 - De gateway staat per abonnement zestig aanroepen per minuut toe: `tests/deploy/test_gravitee_setup.py:test_plan_limits_the_rate`.
 - Het plan van de gateway laat alleen `/persons` en `/organisations` met hun subpaden door: `tests/deploy/test_gravitee_setup.py:test_plan_passes_only_oeapi_paths`.
+- De portal vraagt de login en een rol, en de gateway vraagt alleen een token: `tests/deploy/test_compose_access.py:test_router_asks_for_the_role`, `tests/deploy/test_compose_integration.py:test_gateway_runs_no_forward_auth` en, voor dev, `tests/deploy/test_gateway_entry.py:test_gateway_entry_routes`.
 - De setup zet zelfregistratie op de portal uit: `tests/deploy/test_gravitee_setup.py:test_portal_keeps_registration_off`.
 - De eigen config van de management-API heeft als enige vaste gebruiker `admin`: `tests/deploy/test_compose_integration.py:test_management_config_has_admin_only`.
 - De configuratie van de gateway in Compose zet alleen de metriclabels `http_code` en `local` aan: `tests/deploy/test_compose_integration_monitoring.py:test_gateway_metrics_labels_are_bounded`.

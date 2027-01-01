@@ -111,6 +111,8 @@ Op 27 december 2026 was het profiel live groen op Azure ([uitkomst](testrun-azur
 | SOAP | geen pytest-test | `just soap-send valid` met Compose, `just azure-testset integratie` op Azure, `just scaleway-testset integratie` op Scaleway | Ja, via het recept van de omgeving. Dat start een Job met de soap-stub en controleert of er een nieuw bericht op `srdp.hr.contract.changed` staat. |
 | Gateway | `test_gateway_serves_oeapi_v2` | `just testset <domein> integratie` | ja |
 | TLS van `gateway` en `portal` | `test_tls_certificate_valid_integration` | `just testset <domein> integratie` | Alleen met een publieke gateway. Met `SRDP_TESTSET_GATEWAY_URL` slaat de controle zich over, en een publieke route volgt in #444. |
+| Login op de portal | `test_portal_asks_for_the_login` | `just testset <domein> integratie` | Alleen met een publieke gateway, zoals de TLS-controle hierboven. |
+| Antwoord van de gateway op een pad met een `/` aan het eind | `test_gateway_gives_no_redirect` | `just testset <domein> integratie` | ja |
 | Monitoring | `test_gateway_metrics_in_prometheus` | `just testset <domein> integratie` | Alleen met Compose. De controle vraagt Prometheus met een curl-container op het netwerk `srdp-monitoring`. Op target `kubernetes` slaat ze zich over. |
 
 De controle op Kafka-toegang heeft twee varianten.
