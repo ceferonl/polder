@@ -12,6 +12,28 @@ spec:
   entryPoints:
     - websecure
   routes:
+    # The form posts of the login page, each at most one password. Pages and assets are GET requests and stay free.
+    - match: Host(`auth.{{ .Values.global.domain }}`) && (PathPrefix(`/ui/v2/login`) || PathPrefix(`/ui/login/v2`)) && Method(`POST`)
+      kind: Rule
+      priority: 120
+      middlewares:
+        - name: no-encoded-slash
+        - name: login-rate-limit
+      services:
+        - name: srdp-zitadel-login
+          port: 3000
+    # The other requests to Zitadel that check a password. Token requests stay free.
+    # Compose has the same rule in config/traefik/dynamic/srdp.yml.
+    - match: Host(`auth.{{ .Values.global.domain }}`) && (((Method(`POST`) || Method(`PATCH`)) && (PathPrefix(`/v2/sessions`) || PathPrefix(`/v2beta/sessions`))) || (Method(`PUT`) && Path(`/auth/v1/users/me/password`)) || (Method(`POST`) && (PathPrefix(`/ui/login`) || PathRegexp(`^/v2(beta)?/users/[^/]+/password$`) || PathRegexp(`^/zitadel\.session\.v2(beta)?\.SessionService/(Create|Set)Session$`) || PathRegexp(`^/zitadel\.user\.v2(beta)?\.UserService/SetPassword$`) || Path(`/zitadel.auth.v1.AuthService/UpdateMyPassword`))))
+      kind: Rule
+      priority: 110
+      middlewares:
+        - name: no-encoded-slash
+        - name: login-rate-limit
+      services:
+        - name: srdp-zitadel
+          port: 8080
+          scheme: h2c
     - match: Host(`auth.{{ .Values.global.domain }}`) && (PathPrefix(`/ui/v2/login`) || PathPrefix(`/ui/login/v2`))
       kind: Rule
       priority: 100

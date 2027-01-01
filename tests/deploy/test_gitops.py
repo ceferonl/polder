@@ -168,7 +168,7 @@ def test_no_leaf_holds_a_secret_value() -> None:
     assert not [d for d in docs if d.get("kind") == "Secret" or "stringData" in d or "data" in d]
 
 
-SRDP_BASE = GITOPS / "srdp/base"
+SRDP_BASE = GITOPS / "lakehouse/base"
 SECRETS_TF = REPO_ROOT / "deploy/opentofu/ovhcloud/lakehouse/modules/secrets/main.tf"
 PADC_VALUES = REPO_ROOT / "deploy/kubernetes/srdp-chart/values-padc.yaml"
 
@@ -237,7 +237,7 @@ def opentofu_chart_values() -> set[str]:
 
 def chart_values_template() -> dict:
     """Return the template of the ExternalSecret srdp-chart-values."""
-    docs = yaml.safe_load_all((GITOPS / "srdp/ovhcloud/externalsecrets.yaml").read_text())
+    docs = yaml.safe_load_all((GITOPS / "lakehouse/ovhcloud/externalsecrets.yaml").read_text())
     secret = next(d for d in docs if d and d["metadata"]["name"] == "srdp-chart-values")
     return secret["spec"]["target"].get("template", {})
 
@@ -286,11 +286,11 @@ def test_srdp_base_builds() -> None:
 
 
 SECRETS_TOML = REPO_ROOT / "deploy/secrets.toml"
-SRDP_OVHCLOUD = GITOPS / "srdp/ovhcloud"
+SRDP_OVHCLOUD = GITOPS / "lakehouse/ovhcloud"
 # Pad C has one S3 key per service, so it has no shared DuckLake writer or reader key.
 SHARED_S3_SECRETS = {"srdp-ducklake-s3-writer", "srdp-ducklake-s3-reader"}
 NO_PADC_SECRETS = {"srdp-garage", "srdp-backup-s3-writer"} | SHARED_S3_SECRETS
-# The dev component of the monitoring holds the ExternalSecrets of these, not srdp/ovhcloud.
+# The dev component of the monitoring holds the ExternalSecrets of these, not lakehouse/ovhcloud.
 DEV_MONITORING_SECRETS = {"srdp-postgres-monitoring", "srdp-monitoring-write"}
 EXTRA_PADC_SECRETS = {"postgres-ca", "srdp-chart-values"} | {f"srdp-ducklake-s3-{name}" for name in LAKE_SERVICES}
 KAFKA_SECRETS = {
@@ -1507,7 +1507,7 @@ def test_leaf_values_render_the_chart(tmp_path: Path) -> None:
     assert env["gravitee-setup"]["GRAVITEE_UPSTREAM"] == f"https://api.dev.{DOMAIN_ROOT}"
 
 
-TRAEFIK_PRIVATE = GITOPS / "srdp/ovhcloud/traefik-private"
+TRAEFIK_PRIVATE = GITOPS / "lakehouse/ovhcloud/traefik-private"
 PRIVATE_NAMESPACE = "traefik-private"
 PRIVATE_VALUES_NAME = "srdp-traefik-private-values"
 PRIVATE_DNS_NAME = "srdp-traefik-private-dns"
@@ -1917,4 +1917,4 @@ def test_only_ovhcloud_skips_the_group_check() -> None:
         and path.suffix in {".yaml", ".yml", ".tf", ".toml", ".env", ".example"}
         and any(n in path.read_text() for n in ("skip-foreign-group-check", "SKIP_FOREIGN_GROUP_CHECK"))
     }
-    assert hits == {"gitops/srdp/ovhcloud/kafka-access-check.yaml"}
+    assert hits == {"gitops/lakehouse/ovhcloud/kafka-access-check.yaml"}

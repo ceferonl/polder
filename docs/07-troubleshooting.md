@@ -146,6 +146,16 @@ icon: lucide/life-buoy
 - Run `just docker-oidc` or `just local-oidc` again.
   It adds missing redirect URIs and gives OAuth2-Proxy the client of the Zitadel app.
 
+### The login page shows `An internal error occurred`
+
+- Possible cause: one client address made more login attempts than the limit allows, and Traefik answers HTTP 429.
+  The access log of Traefik shows the 429, and the network tab of the browser shows it too.
+  Behind a shared address, such as an office network, the attempts of all colleagues count together.
+- Wait one minute, and then sign in again.
+- If this happens often, raise the limit as [Limit on login attempts](security.md#limit-on-login-attempts) describes.
+- If users at different locations get the error at the same moment, look at the client address in the access log of Traefik.
+  One address for all users means that the load balancer does not give Traefik the address of the client.
+
 ### Dagster, the SQL console, Marquez or Grafana refuses access
 
 - A page that names a role means that your account does not have that role.

@@ -11,7 +11,7 @@ paths:
   - path: src/srdp/hub
     summary: Toont de startpagina met een overzicht van de onderdelen van het platform.
   - path: config/traefik
-    summary: Stelt de routering en TLS van Traefik in.
+    summary: Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in.
   - path: config/haproxy
     summary: Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen.
   - path: config/prometheus
@@ -43,7 +43,7 @@ paths:
 | [src/srdp/setup](../../src/srdp/setup) | Bereidt een omgeving voor met herhaalbare stappen voor databases, opslag, sleutels en het beheer van omgevingen. |
 | [src/srdp/backup](../../src/srdp/backup) | Kopieert een Postgres-dump en de DuckLake-bestanden als één paar naar de back-upbucket. |
 | [src/srdp/hub](../../src/srdp/hub) | Toont de startpagina met een overzicht van de onderdelen van het platform. |
-| [config/traefik](../../config/traefik) | Stelt de routering en TLS van Traefik in. |
+| [config/traefik](../../config/traefik) | Stelt de routering, TLS en de limiet op inlogpogingen van Traefik in. |
 | [config/haproxy](../../config/haproxy) | Beperkt via een socketproxy welke delen van de container-API Alloy kan lezen. |
 | [config/prometheus](../../config/prometheus) | Stelt in welke doelen Prometheus uitleest. |
 | [config/grafana](../../config/grafana) | Bevat de dashboards en databronnen van Grafana. |
@@ -146,10 +146,10 @@ De code staat op GitHub, en Lighthouse ondersteunt Forgejo nog niet, zoals [een 
 ### Flux
 
 In pad C en op Scaleway installeert Flux het platform.
-Flux leest de manifesten uit deze repository en haalt de chart uit het register.
+Flux haalt de chart uit het register en de manifesten uit deze repository.
 Elk cluster met Flux volgt precies één map onder `deploy/gitops/clusters`.
 Flux controleert de handtekening van de chart voordat het die installeert.
-Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform.
+Op het datacluster van pad C past de Kustomization `infra` eerst External Secrets toe, en `apps` daarna het platform uit `deploy/gitops/lakehouse`.
 Het integratiecluster heeft ook `config` en `network`, en in dev `monitoring`.
 Netwerkwaarden komen uit Secret Manager, omdat adressen niet in git staan.
 In pad B installeren de `just prod-*`-recepten de chart met Helm, en installeert Flux alleen External Secrets.

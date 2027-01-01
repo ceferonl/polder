@@ -636,7 +636,7 @@ def test_kafka_secret_names_match_manifests(chain_sandbox: Sandbox) -> None:
     gitops = REPO_ROOT / "deploy" / "gitops"
     for cluster, path in (
         ("padd -n integration", gitops / "clusters/ovhcloud/integration-dev/apps/externalsecret-kafka.yaml"),
-        ("padc -n srdp", gitops / "srdp/ovhcloud/externalsecrets.yaml"),
+        ("padc -n srdp", gitops / "lakehouse/ovhcloud/externalsecrets.yaml"),
     ):
         names = {doc["metadata"]["name"] for doc in yaml.safe_load_all(path.read_text())}
         (line,) = [line for line in chain_sandbox.log if f"kubectl {cluster} delete secrets " in line]
