@@ -186,7 +186,7 @@ Maak het account en het bestand daar dus eerst zelf.
 
 De controle met een Entra-account blijft handmatig.
 Het recept is op 2027-01-01 getest met Compose op de demo-host en met een verse uitrol van de chart op kind, met een account met een wachtwoord.
-Een upgrade van een bestaande release van de chart, OVHcloud en een login via Entra zijn niet getest.
+OVHcloud en een login via Entra zijn niet getest.
 
 ## Demo-video van de run
 

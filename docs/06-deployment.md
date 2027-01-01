@@ -3642,8 +3642,12 @@ From that release, OAuth2-Proxy keeps each session in Valkey, and it does not st
    - On path C, follow the steps below. Flux syncs the ExternalSecret from git before it applies a chart pin.
    - The recipes that create the other platform Secrets also create this one, such as `just local-deploy` on kind and `just azure-up`.
    - On Compose, `just docker-up`, `just docker-up-release` and `just demo-host-up` fill `VALKEY_PASSWORD` in `deploy/docker/.env`.
+     Without that variable every Compose command stops, also `just docker-down`.
+     Run `just docker-secrets` first in that case.
    - On another cluster, create the Secret yourself.
 2. Upgrade the installation.
+   Without the Secret, the new pods of OAuth2-Proxy and Valkey wait with `CreateContainerConfigError`, and the old pod of OAuth2-Proxy keeps running.
+   The new pods start when the Secret exists.
 3. Tell the users that each of them passes the login page once.
 
 On path C, do these steps for step 1:
@@ -3656,8 +3660,8 @@ On path C, do these steps for step 1:
    kubectl -n srdp annotate externalsecret srdp-valkey force-sync="$(date +%s)" --overwrite
    ```
 
-The upgrade was tested only on Compose, on the demo-host.
-Nobody has tested the upgrade of the chart on a cluster.
+On 2027-01-01, the upgrade was tested on Compose on the demo-host, and with the chart on kind.
+Nobody has tested the upgrade on OVHcloud or on another cloud.
 
 To go back, set `oauth2-proxy.sessionStorage.type: cookie` in your values file.
 Each user then passes the login page once more.

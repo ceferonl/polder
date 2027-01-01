@@ -166,7 +166,13 @@ Gemeten op 2027-01-01 op kind, met een verse uitrol van de chart en een account 
 - Loki toont de mislukte afmelding met `id_token_hint=<redacted>` en zonder token.
 - Zonder Valkey is de pod van oauth2-proxy na ongeveer 40 seconden niet meer Ready. Aanroepen met een Bearer-token werkten in één run 90 seconden door, en liepen in een andere na 53 seconden op een time-out.
 
-Niet getest zijn een upgrade van een bestaande release van de chart, OVHcloud en een login via Entra.
+Daarna is een release met de chart van `main` bijgewerkt naar commit `846360e0`.
+
+- Zonder Secret `srdp-valkey` bleven de nieuwe pods staan op `CreateContainerConfigError`. De oude pod van oauth2-proxy bleef draaien.
+- Zodra het Secret bestond, startten de nieuwe pods vanzelf en slaagden alle zes controles.
+- Een GET op `/logout/done` geeft de afmeldpagina, en een POST geeft 404. Dat geldt ook op de demo-host.
+
+Niet getest zijn OVHcloud en een login via Entra.
 
 ## 6. Tests
 
