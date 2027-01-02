@@ -1190,10 +1190,12 @@ Geen controle toetst de volgende uitspraken uit het beeld en de ondertitels.
 | Omgeving | Commit | Datum | Duur | Bestandsnaam |
 |---|---|---|---|---|
 | OVHcloud dev, chart `0.1.0-rc.9` | `a78b2079` | 2026-12-25 | 61,7 s | `video-7-integratielaag.webm` en `.srt` |
+| OVHcloud dev na de upgrade met de nieuwe topics (#462), chart `0.1.0-rc.24` | `be05e3bf` | 2027-01-02 | 61,8 s | `video-7-integratielaag.webm` en `.srt` |
 
-De opname staat op de machine die opnam, in de map `20261225-093747`.
-De opnamecode zelf stond toen nog niet in een commit.
-De stap `soap` is gefilmd vóór de stap `uc3`, terwijl de video ze andersom toont.
+De opnames staan op de machine die opnam, in de mappen `20261225-093747` en `20270102-100923`.
+De opnamecode stond op 25 december nog niet in een commit.
+In beide opnames is de stap `soap` gefilmd vóór de stap `uc3`, terwijl de video ze andersom toont.
+De afbeelding hieronder komt uit de opname van 2 januari 2027.
 
 ![Begin, midden en einde van video 7](images/video-7.jpg)
 

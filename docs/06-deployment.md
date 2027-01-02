@@ -3681,6 +3681,8 @@ On pad C and pad D, follow these steps.
 4. Turn on Kafka with `just padd-kafka-up <env> --yes`.
    OpenTofu makes the topics and the access rules with the new names.
 
+Dev got the new names with these steps, and [the verification note](reference/integratielaag-op-dev.md#upgrade-met-de-nieuwe-topics-en-images-op-2-januari-2027) has the results.
+
 To go back, turn off Kafka first.
 Then revert the pins, and the topics and the access rules in `deploy/opentofu/ovhcloud/integration/envs/dev-kafka`, in one commit.
 That commit also reverts `tests/deploy/test_own_names.py`, because the test refuses the old names.
