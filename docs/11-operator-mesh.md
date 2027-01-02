@@ -152,6 +152,12 @@ SRDP_DOMAIN=<domain> scripts/padc-mesh-session.sh <env> <command> [args...]
 The session has its own Headscale user `probe`, with a key that expires after 10 minutes.
 It has its own userspace `tailscaled`, so the system daemon stays untouched.
 The ACL gives `probe` access to the operator hosts only while `TF_VAR_operators` holds it.
+`probe` stays in `TF_VAR_operators` while the mesh serves only environments with synthetic data.
+An agent can then check dev in a controller-run, without a hub account and a hub apply.
+This was tested on 2027-01-02, with `just padc-mesh-probe dev` in a sandbox with the settings of a controller-run.
+
+Each person or agent with the SSH key of the hub can start a session, and then reaches the operator hosts and the Kubernetes API.
+[Remove `probe` from the mesh](#remove-probe-from-the-mesh) before an environment gets real data.
 
 The command gets these variables.
 
@@ -203,7 +209,7 @@ See [Pad C: private Traefik for operator routes](06-deployment.md#pad-c-private-
 
 ![The read-write Dagster of dev through the mesh, with the Reload buttons of the code locations](images/ovhcloud-dagster-ops.png)
 
-To test the route, put `probe` in `TF_VAR_operators` as steps 4 to 6 and 8 to 9 of "Reach the Atlantis UI" describe.
+To test the route, put `probe` in `TF_VAR_operators` as steps 4 to 6 and 8 of "Reach the Atlantis UI" describe.
 The live proof is in [#236](https://github.com/ceferonl/polder/issues/236#issuecomment-8043956341).
 
 ## Reach the Atlantis UI
@@ -217,12 +223,12 @@ The firewall of the VM opens port 4141 on `tailscale0` only.
    The name `atlantis-<server>.nodes.mesh.internal` then resolves.
 3. Open `http://atlantis-<server>.nodes.mesh.internal:4141`.
 4. To test the access, add `probe` to `TF_VAR_operators` in `~/.config/platform/ovhcloud-hub.secrets`.
+   If `probe` is already there, go to step 7.
 5. Run `just padc-hub-plan -exclude=ovh_iam_policy.dns`.
    The plan replaces only `terraform_data.headscale_files`, which holds the policy.
 6. Run `just padc-hub-apply`.
 7. Run `just padc-atlantis-probe <server>`.
-8. Remove `probe` from `TF_VAR_operators`.
-9. Run `just padc-hub-plan -exclude=ovh_iam_policy.dns`, check the plan, and run `just padc-hub-apply`.
+8. If an environment holds real data, [remove `probe` from the mesh](#remove-probe-from-the-mesh).
 
 The probe runs six checks.
 
@@ -511,6 +517,9 @@ Use the shell that saved the plan, because it holds `f`.
    Both files hold secrets in readable text.
 
 ### Remove probe from the mesh
+
+Skip step 1 while the mesh serves only environments with synthetic data.
+Do the other steps, because the hub apply also gives Atlantis the new values of the environment.
 
 1. Remove `probe` from `TF_VAR_operators`.
 2. Run `just padc-hub-plan -exclude=ovh_iam_policy.dns`.
