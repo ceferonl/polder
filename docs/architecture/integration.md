@@ -297,4 +297,10 @@ Over goud-events en leveringen:
 - Een ander Kafka-cluster en een ander topic beginnen bij de eerste offset.
   De leveringssensor bewaart daarom ook het id van het cluster en het topic, en begint vooraan als een van beide verandert.
 
+Over de Java-bibliotheken:
+
+- WSS4J 4.0.3 brengt via `cryptacular` Bouncy Castle 1.82 mee, met de kritieke CVE-2025-14813 en CVE-2026-8763.
+  `integration/pom.xml` zet daarom een eigen versie vast, en de drie jars van Bouncy Castle moeten dezelfde versie hebben.
+  Alleen de image `soap-stub` bevat die jars (gemeten in [#683](https://github.com/ceferonl/polder/issues/683)).
+
 De overige valkuilen staan bij [de SOAP-koppeling](../demo/soap-contractmutatie.md#valkuilen-van-de-koppeling) en bij [de gateway](../demo/api-gateway.md#valkuilen-van-de-gateway).
