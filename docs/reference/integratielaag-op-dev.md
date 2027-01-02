@@ -1,7 +1,7 @@
 # De integratielaag op dev: ontwerp en testresultaten
 
 Deze pagina is de naslag voor de integratielaag op het integratiecluster van dev bij OVHcloud.
-Zij beschrijft waarom de onderdelen zo zijn gekozen, wat op 25 december 2026 is gemeten en wat niet getest is.
+Zij beschrijft waarom de onderdelen zo zijn gekozen, wat op 25 december 2026 en daarna is gemeten en wat niet getest is.
 De plaats van de integratielaag in het platform staat in [Integratie](../architecture/integration.md).
 De keuzes rond Kafka staan in [Keuzes rond Kafka, schema registry en Flink](kafka-keuzes.md).
 De bediening staat in [Kafka op dev](../06-deployment.md#kafka-on-dev) en [de publieke ingang van de gateway](../06-deployment.md#public-entry-of-the-gateway-on-dev).
@@ -255,6 +255,36 @@ Kubernetes was `v1.35.11` op beide clusters, en `srdp-chart` was `0.1.0-rc.15`.
 
 De paden met `..`, de login op de portal en de lege EndpointSlice zijn bij deze installatie niet herhaald.
 
+## Upgrade met de nieuwe topics en images op 2 januari 2027
+
+Dev kreeg de namen van [#462](https://github.com/ceferonl/polder/issues/462) als upgrade van een bestaande installatie, met `0.1.0-rc.23` en daarna `0.1.0-rc.24`.
+De test liep op `0.1.0-rc.24`, met Flux op beide clusters op commit `be05e3bf` en met synthetische data.
+Managed Kafka stond tijdens de upgrade uit en is voor deze test opnieuw aangemaakt.
+De topics waren dus nieuw, en er was geen oud topic om leeg te lezen of te verwijderen.
+
+| Controle | Gemeten |
+|---|---|
+| Kustomizations en HelmReleases op beide clusters | Allemaal `Ready`, met `srdp` en `integration` op `0.1.0-rc.24` |
+| Images op beide clusters | `oeapi-api` en `hr-dashboard` in het datacluster, en `uc3`, `camel`, `kafka-connect`, `soap-stub` en `uc3-sftp-receiver` in het integratiecluster, allemaal op `0.1.0-rc.24`. Er is geen image met een oude naam. |
+| Topics in managed Kafka | `lakehouse.gold.materialized`, `hr.contract.changed`, `hr.contract.changed.dlt`, `hr.employee.delivered`, `hr.employee.delivery.dlt` en drie topics `hr-cdc.public.*` |
+| `just padd-netcheck dev` | Elke controle `OK`, ook voor Kafka met en zonder clientcertificaat |
+| `just padd-soap-send dev` | Een nieuw bericht op `hr.contract.changed` |
+| Eerste `just padd-uc3-check dev` | Een CSV-bestand met 200 medewerkers en een regel met kolomnamen, na 424 s |
+| Tweede `just padd-uc3-check dev`, tijdens de opname | Een CSV-bestand met alleen de gewijzigde medewerker, na 610 s |
+| Cursor van `uc3_delivery_sensor` | Topic `hr.employee.delivered`, met `next_offset` 1 na de eerste levering en 2 na de tweede |
+| Materialisatie van `uc3/hr_csv_delivery` | 200 rijen na de eerste levering en 1 rij na de tweede |
+| Toegangscontrole op Kafka, als Job in het datacluster | `subscriber_cannot_publish` en `foreign_certificate_is_denied` slaagden |
+| `just padd-kafka-up dev` | 39 resources, ongeveer 10 minuten |
+| `just padd-kafka-down dev` | 39 resources verwijderd in 145 s, daarna een lege state |
+| Geheugen van de node van het integratiecluster met Kafka aan | 4172 Mi, 70 % |
+
+De toegangscontrole slaat `foreign_group_is_denied` over, omdat managed Kafka een vreemde consumer group kan accepteren.
+De testset `integratie` als geheel draaide niet, want de NetworkPolicy van dev blokkeert de aanroep die vóór elke test de schedule pauzeert.
+De controles hierboven draaiden daarom los.
+
+Kafka bestond ongeveer 31 minuten, wat berekend neerkomt op ongeveer € 0,43 zonder btw.
+[Video 7](../demo/videos.md#video-7-de-integratielaag-op-dev) toont deze test.
+
 ## Niet getest
 
 Uit de test van de keten:
@@ -265,6 +295,12 @@ Uit de test van de keten:
 - De inhoud van het bericht op het topic voor contractmutaties.
   `padd-soap-send` leest alleen het tijdstip.
 - Stage en prod (#280).
+
+Uit de test van de nieuwe topics:
+
+- De overstap van een draaiende managed Kafka met oude topics.
+  Op de demo-host is die overstap wel getest, zie [het runbook](../demo/demo-host-runbook.md#overstappen-op-de-nieuwe-topics).
+- Het herstel van een mislukte levering met `just padd-uc3-replay dev`.
 
 Uit de test van de publieke ingang:
 
