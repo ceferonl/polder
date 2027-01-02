@@ -3662,7 +3662,8 @@ On path C, do these steps for step 1:
    ```
 
 On 2027-01-01, the upgrade was tested on Compose on the demo-host, and with the chart on kind.
-Nobody has tested the upgrade on OVHcloud or on another cloud.
+On 2027-01-02, the upgrade from `0.1.0-rc.24` to `0.1.0-rc.25` was tested on OVHcloud dev.
+Nobody has tested the upgrade on another cloud.
 
 To go back, set `oauth2-proxy.sessionStorage.type: cookie` in your values file.
 Each user then passes the login page once more.
@@ -3758,11 +3759,13 @@ Two chains can then load the same rows.
    ```
 
 3. Follow the run with `gh run watch <run-id> --exit-status`.
-4. If `verify` fails on a new package, set that package to public.
+4. If `chart` fails with `failed to perform "Tag" on destination` and `not found`, run `gh run rerun <run-id> --failed`.
+   The release of `0.1.0-rc.25` had this error once, and the rerun passed.
+5. If `verify` fails on a new package, set that package to public.
    GitHub has no API for this step.
    Open `https://github.com/orgs/ceferonl/packages/container/<package>/settings` and choose **Change visibility**.
    Write the `/` in a chart name as `%2F` in the URL.
-5. After a change of visibility, run `gh run rerun <run-id> --failed`.
+6. After a change of visibility, run `gh run rerun <run-id> --failed`.
    The `verify` job fails on the anonymous pull until every new package is public.
    The rerun needs the digest artifacts of that run, which stay for 30 days.
 

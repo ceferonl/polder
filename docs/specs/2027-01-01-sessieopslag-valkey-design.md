@@ -172,7 +172,27 @@ Daarna is een release met de chart van `main` bijgewerkt naar commit `846360e0`.
 - Zodra het Secret bestond, startten de nieuwe pods vanzelf en slaagden alle zes controles.
 - Een GET op `/logout/done` geeft de afmeldpagina, en een POST geeft 404. Dat geldt ook op de demo-host.
 
-Niet getest zijn OVHcloud en een login via Entra.
+### Uitslag op OVHcloud dev
+
+Gemeten op 2027-01-02 op OVHcloud dev, na een upgrade van chart `0.1.0-rc.24` naar `0.1.0-rc.25`.
+
+- Alle zes controles van `just logout-check dev` slagen, met een account met een wachtwoord.
+- Bij de golf kwamen 60 van de 60 browsers terug, in 9,2 seconden en zonder HTTP 429.
+- Het Secret `srdp-valkey` stond klaar vóór de nieuwe chart. De oude pod van oauth2-proxy bleef draaien tot de nieuwe klaar was.
+- De nieuwe pod van oauth2-proxy herstartte één keer, omdat Valkey nog startte.
+- Met 66 sessies gebruikt Valkey 1,46 MB van de 64 MB.
+
+De controle is daarna twee keer herhaald met het Entra-testaccount, met *Aangemeld blijven* op nee.
+
+- De cookie is ook bij Entra 176 tekens.
+- Een kopie van de cookie gaf 200 voor het uitloggen en een verwijzing naar de login erna.
+- Zitadel toont na het uitloggen de loginpagina.
+- Een klik op *Microsoft* opent daarna de startpagina zonder wachtwoord, want de sessie bij Microsoft loopt door.
+
+Uitloggen sluit dus de sessie op het platform, en de sessie bij Microsoft blijft open.
+Een video van het uitloggen staat in [Video's](../demo/videos.md#opname-van-het-uitloggen).
+
+Niet getest zijn Azure en Scaleway.
 
 ## 6. Tests
 

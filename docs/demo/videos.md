@@ -1323,6 +1323,21 @@ De scène met het commando toont de openbare GitHub-naam van wie het commando ge
 In deze opname stopte de apply van Atlantis met een fout nadat 47 van de 50 onderdelen weg waren.
 De laatste drie zijn met de hand verwijderd, en de video zegt dat.
 
+## Opname van het uitloggen
+
+Deze korte video toont dat uitloggen de sessie beëindigt, met het account `demo-viewer`.
+Een kopie van de cookie opent de startpagina vóór het uitloggen, en daarna niet meer.
+De opname komt uit een eenmalig script dat niet in de repository staat.
+De startpagina staat in beeld iets lager dan in het echt, zodat het AI-label de knop *Uitloggen* niet bedekt.
+
+| Omgeving | Commit | Datum | Duur | Bestandsnaam |
+|---|---|---|---|---|
+| OVHcloud dev, chart `0.1.0-rc.25` | `14348eb6` | 2027-01-02 | 32,2 s | `uitloggen-dev-rc25.webm` en `.srt` |
+
+De opname staat op de machine die opnam, in de map `20270102-105739`.
+
+![Begin, midden en einde van de video over uitloggen](images/uitloggen-dev.jpg)
+
 ## De video van de hersteltest
 
 Deze video toont het platform vóór het verlies en na het herstel uit een back-up.
