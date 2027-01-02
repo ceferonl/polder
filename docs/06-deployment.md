@@ -3663,7 +3663,7 @@ On path C, do these steps for step 1:
 
 On 2027-01-01, the upgrade was tested on Compose on the demo-host, and with the chart on kind.
 On 2027-01-02, the upgrade from `0.1.0-rc.24` to `0.1.0-rc.25` was tested on OVHcloud dev.
-Nobody has tested the upgrade on Azure or Scaleway.
+Nobody has tested the upgrade on another cloud.
 
 To go back, set `oauth2-proxy.sessionStorage.type: cookie` in your values file.
 Each user then passes the login page once more.
