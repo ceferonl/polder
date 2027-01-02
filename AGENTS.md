@@ -36,6 +36,17 @@ An idle stack keeps the demo-host warm, because its health checks run every few 
 - Do not stop the stack while another worktree holds the lease.
 - Before your last message, run `docker ps --filter name=srdp`. Stop each container that you started.
 
+## Remove a worktree
+
+The issue holds each version of a spec or plan. The copy in `.lighthouse/work/` is temporary.
+
+- Remove a finished worktree together with the specs, plans and review logs in its `.lighthouse/work/`.
+- Do not ask the user about those files, and do not report them as unique work.
+- Post a spec or plan to its issue first, when no version is there.
+- Put a spec or plan of a security advisory in the advisory. Do not post it to an issue.
+- Treat caches, such as `.venv/`, `.terraform/` and downloaded charts, in the same way as review logs.
+- Ask the user first when the worktree holds another ignored file, such as a key or a state file.
+
 ## Test runs on a cloud
 
 - Make a demo video of every test run on a cloud. A test run without a video is not complete.
