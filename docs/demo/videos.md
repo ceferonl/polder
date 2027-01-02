@@ -256,7 +256,8 @@ De video knipt het invullen van het e-mailadres en het wachtwoord weg.
 
 ### Opnemen
 
-De gebruiker `probe` heeft alleen tijdens de opname toegang tot het beheeradres.
+De gebruiker `probe` heeft vast toegang tot het beheeradres zolang de mesh alleen omgevingen met synthetische data bedient.
+Staat `probe` al in `TF_VAR_operators`, doe dan alleen stap 6.
 
 1. Maak het tijdelijke service-account met zijn policy.
    Zet de keys `OVH_CLIENT_ID` en `OVH_CLIENT_SECRET` in `~/.config/platform/ovhcloud-hub.secrets`.
@@ -277,7 +278,7 @@ De gebruiker `probe` heeft alleen tijdens de opname toegang tot het beheeradres.
 8. Herhaal de stappen 3 tot en met 5.
 9. Verwijder daarna het service-account, de policy en de twee regels met de keys.
 
-Doe de stappen 7 tot en met 9 ook als de opname is mislukt.
+Heb je `probe` voor de opname toegevoegd, doe de stappen 7 tot en met 9 dan ook als de opname is mislukt.
 
 [Het runbook van de mesh](../11-operator-mesh.md#reach-the-atlantis-ui) beschrijft de toegang van `probe`.
 

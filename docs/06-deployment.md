@@ -1033,8 +1033,8 @@ To test the address of the integration API, use the SOCKS5 port of a separate `t
 5. Run `curl -sk --socks5-hostname localhost:<port> https://<integration-api-host>/version`.
    It must answer HTTP 200.
 6. Delete the node and the Headscale user `probe`.
-7. Remove `probe` from `TF_VAR_operators`.
-8. Run `just padc-hub-plan -exclude=ovh_iam_policy.dns`, check the plan, and run `just padc-hub-apply`.
+7. If an environment holds real data, remove `probe` from `TF_VAR_operators`.
+8. After step 7, run `just padc-hub-plan -exclude=ovh_iam_policy.dns`, check the plan, and run `just padc-hub-apply`.
    If a change renames the DNS policy, follow [the rule for the DNS policy](#pad-c-build-and-remove-an-environment) instead.
 
 Before any teardown of pad C, remove pad D first.
